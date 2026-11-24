@@ -96,6 +96,8 @@ const HERO_PERKS: Record<string, PerkKind[]> = {
   bunny: ['killHaste', 'shardSense', 'revive'],
   nimbus: ['slowAura', 'timeSlow', 'regen'],
   glitch: ['dodge', 'momentum', 'secretSight'],
+  debug: ['revive', 'regen', 'secretSight'],
+  gambler: ['crit', 'shardSense'],
   ghost: ['dodge', 'killHaste'],
   grimsby: ['shardSense', 'revive'],
   corsair: ['momentum', 'crit'],

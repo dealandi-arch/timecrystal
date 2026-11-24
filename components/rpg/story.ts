@@ -624,6 +624,20 @@ const ARCS: Record<string, PersonalArc> = {
     clash: [v("Delete! Delete! DELETE!"), h("You cannot delete what is in two places at once."), n("Glitch flickers through Admin Zero’s firewall, flips one tiny bit, and every deletion order she ever wrote is cancelled.")],
     ending: [h("I am still here. Still a bug."), o("Good. Some mistakes are worth keeping."), h("I am going to frame that.")],
   },
+  debug: {
+    nemesis: 'zero',
+    intro: [h("Glitch says something is wrong with the timeline, Oren. Mum always said: when your brother finds a bug, you go and fix it."), o("Your mother is the Mage?"), h("She is. And I am the one in the family who reads the error logs.")],
+    rival: [v("Another one. Debug, is it? I will delete you both."), h("Admin Zero. You have the logs backwards. My brother is not the error."), v("Everything that is not perfect is an error.")],
+    clash: [v("Delete! Delete! DELETE!"), h("Found it. Line one: you."), n("Debug traces every one of Admin Zero’s deletion orders back to a single stuck command, and fixes it with one tiny patch. Her firewall goes quiet.")],
+    ending: [h("All patched. Glitch will be unbearable about it."), o("Does he get the credit?"), h("He gets to keep being a bug. That is plenty.")],
+  },
+  gambler: {
+    nemesis: 'rocco',
+    intro: [h("Gamer and I had a bet on who would finish the run first, Oren. Then the whole world froze."), o("Who was winning?"), h("Me. Obviously. And I am going to make sure he finds out.")],
+    rival: [v("Place your bets! Every table in this timeline is rigged, and I own the house."), h("Big Rocco. You bought every fight. You cannot buy luck."), v("Luck is only a price nobody has paid yet.")],
+    clash: [v("The house always wins!"), h("Only when the dice are not mine."), n("Gambler flips her loaded dice off three walls at once. Every one lands on the winning number, and Rocco’s rigged tables fall apart.")],
+    ending: [h("Double or nothing, Oren?"), o("On what?"), h("That Gamer still owes me a rematch.")],
+  },
   vector: {
     nemesis: 'rook',
     intro: [h('I was built to run the timeline’s maintenance network, Oren. Someone has taken it over.'), o('Taken it over how?'), h('Every machine reports to a new overseer. It is not me.')],

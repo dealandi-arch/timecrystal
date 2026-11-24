@@ -127,6 +127,8 @@ export const SIGNATURE_WEAPONS: Record<string, WeaponDef> = {
   bunny: W({ name: 'Carrot Barrage', desc: 'Two carrots that hop off walls three times and curve toward enemies.', kind: 'shot', color: '#fb923c', cooldownMs: 380, damage: 0.8, count: 2, spreadDeg: 10, speed: 13, range: 12, bounce: 3, homing: 2, size: 5 }, 'carrot'),
   nimbus: W({ name: 'Cloudburst', desc: 'A rain cloud settles around her, soaking and slowing every enemy within 2 tiles.', kind: 'zone', color: '#93c5fd', cooldownMs: 1500, damage: 1, radius: 2, durationMs: 3500, freezeMs: 600 }, 'cloud'),
   glitch: W({ name: 'Bit Flip', desc: 'A glitched bolt that phases through every enemy in line, then arcs to 2 more.', kind: 'shot', color: '#e879f9', cooldownMs: 600, damage: 2, speed: 20, range: 14, pierce: Infinity, chain: 2, size: 4 }, 'bitflip'),
+  debug: W({ name: 'Hotfix', desc: 'A ring of corrective code ripples out 4 tiles, hitting hard and freezing every enemy it passes.', kind: 'pulse', color: '#2dd4bf', cooldownMs: 600, damage: 2, radius: 4, freezeMs: 1300 }, 'hotfix'),
+  gambler: W({ name: 'Loaded Dice', desc: 'Two dice that bounce off walls twice and burst where they land.', kind: 'shot', color: '#fde047', cooldownMs: 520, damage: 1.1, count: 2, spreadDeg: 22, speed: 11, range: 10, bounce: 2, explode: 1, explodeAtEnd: true, size: 5 }, 'dice'),
   vector: W({ name: 'Ricochet Disc', desc: 'A disc that bounces from enemy to enemy, up to 3 more times.', kind: 'shot', color: '#94a3b8', cooldownMs: 600, damage: 2, speed: 14, range: 10, ricochet: 3, size: 5 }, 'disc'),
 };
 

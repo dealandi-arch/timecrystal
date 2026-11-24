@@ -752,11 +752,30 @@ const RAW_CHARACTERS: CharacterDef[] = [
     palette: { o: '#2e1065', y: '#e879f9', d: '#22d3ee', e: '#f0abfc' },
     stats: { maxHp: 5, moveMs: 115, attackCooldownMs: 170, attackDurationMs: 130, invulnS: 1.1, bulletSpeed: 16, passiveName: 'Frame Skip', passiveDesc: 'Moves and shoots like the rules don’t apply.' },
   },
+  {
+    id: 'debug',
+    name: 'Debug',
+    description:
+      "He is Glitch's brother, and like Glitch he is a child of the Mage, raised between the shelves of the Temporal Archive. Where his brother is the mistake in the code of time, Debug is the one who finds it, traces it and fixes it. When the crystal shattered he read the error logs of the whole world, and he walked out with a patch in one hand and a very long list of things to repair. He is steady, careful and hard to rattle.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#042f2e', y: '#2dd4bf', d: '#0f766e', e: '#fef08a' },
+    stats: { maxHp: 8, moveMs: 100, attackCooldownMs: 140, attackDurationMs: 105, invulnS: 1.6, bulletSpeed: 17, passiveName: 'Stack Trace', passiveDesc: 'The best of every stat: tough, fast, quick to shoot, slow to be hurt. Spots hidden things and shrugs off trouble.' },
+  },
+  {
+    id: 'gambler',
+    name: 'Gambler',
+    description:
+      "She is Gamer's oldest friend, and the only person who has ever beaten him at a game he did not know she was playing. She bets on everything: the weather, the next jump, which of them reaches the first shard. When the crystal broke she bet Gamer she would find it before he did, and she has not stopped grinning since. Her dice are loaded, her luck is not, and every shot she fires is a gamble that sometimes pays off enormously.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#1c0a0a', y: '#e11d48', d: '#881337', e: '#fde68a' },
+    stats: { maxHp: 4, moveMs: 145, attackCooldownMs: 210, attackDurationMs: 150, invulnS: 0.9, bulletSpeed: 12, passiveName: 'Lucky Streak', passiveDesc: 'Every shot is a gamble: sometimes it hits big.' },
+  },
 ];
 
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
 // (30% faster than the baseline, a 2.1s recovery window) and skip the scaling.
-const FIXED_STATS = new Set(['parkster']);
+// Debug's numbers are fixed too: he is the strongest Secret hero by design.
+const FIXED_STATS = new Set(['parkster', 'debug']);
 export const CHARACTERS: CharacterDef[] = RAW_CHARACTERS.map((c) => (FIXED_STATS.has(c.id) ? c : { ...c, stats: balanceStats(c.stats, rarityOf(c.id)) }));
 
 // Human look (story mode). Each character gets a unique 16×16 sprite assembled from layers:
@@ -1099,6 +1118,8 @@ const HUMAN_LOOKS: Record<string, HumanLook> = {
   bunny: { layers: [BROAD, HEAD, MESSY, BUNNY_EARS], s: '#ffdbac', h: '#f8fafc', a: '#f9a8d4' },
   nimbus: { layers: [FLOAT, HEAD, LIPS, LONG, CLOUD], s: '#e2e8f0', h: '#94a3b8', a: '#f8fafc' },
   glitch: { layers: [BROAD, HEAD, SPIKY, VISOR], s: '#d6d3d1', h: '#a21caf', a: '#22d3ee' },
+  debug: { layers: [BROAD, HEAD, SHORT, SPECTACLES], s: '#d6d3d1', h: '#0f766e', a: '#2dd4bf' },
+  gambler: { layers: [SLIM, HEAD, LIPS, BOB, TOP_HAT], s: '#f1c27d', h: '#111827', a: '#facc15' },
 };
 
 const DEFAULT_HUMAN: HumanLook = HUMAN_LOOKS.wanderer;

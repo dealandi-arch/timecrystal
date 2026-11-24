@@ -5,12 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '15.1';
+export const CURRENT_UPDATE = '16';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🧩',
+    title: 'Two new heroes: Debug and Gambler',
+    text: 'Debug is Glitch’s brother, and the two are the Mage’s children. He is the strongest Secret hero (0.5% to drop from a cleared level): tough, fast and quick to shoot, with a hard-hitting Hotfix ring that freezes enemies. Gambler is Gamer’s oldest friend, a Rare hero in the gacha whose Loaded Dice bounce and burst. Both have their own story.',
+    href: '/gacha',
+  },
   {
     icon: '⬆️',
     title: 'Max level 30 and Total OVRL',
