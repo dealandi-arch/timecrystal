@@ -649,7 +649,7 @@ const ARCS: Record<string, PersonalArc> = {
     nemesis: 'tick',
     intro: [h("People think I want things to end, Oren. I do not."), o("What do you want?"), h("For endings to happen when they are due. Someone is selling them early.")],
     rival: [v("Gameover! Business partner! I charge by the second, and you could finish so many seconds."), h("Baron Tick. You do not get to sell people their own time."), v("Everyone runs out. I merely send the bill.")],
-    clash: [v("Your time is up, boy!"), h("Wrong way round. Continue?"), n("Gameover swings once. Baron Tick’s tolls stop mid-count, and every second he took goes back to its owner.")],
+    clash: [v("Your time is up, girl!"), h("Wrong way round. Continue?"), n("Gameover swings once. Baron Tick’s tolls stop mid-count, and every second he took goes back to its owner.")],
     ending: [h("I gave everyone one more try."), o("And Tick?"), h("Even him. He had better use it well.")],
   },
   gambler: {

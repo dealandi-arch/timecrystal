@@ -14,7 +14,7 @@ const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   {
     icon: '👨‍👩‍👧‍👦',
     title: 'Error, Hacker and Gameover join the family',
-    text: 'Three new Secret heroes, all children of the Mage and siblings of Glitch and Debug. Error bursts a freezing red warning around her (0.4% to drop from a cleared level), Hacker fires three beams of code (0.3%), and Gameover swings a great scythe all around him (0.15%). Each has their own story.',
+    text: 'Three new Secret heroes, all children of the Mage and siblings of Glitch and Debug. Error bursts a freezing red warning around him (0.4% to drop from a cleared level), Hacker fires three beams of code (0.3%), and Gameover swings a great scythe all around her (0.15%). Each has their own story.',
     href: '/heroes',
   },
   {
