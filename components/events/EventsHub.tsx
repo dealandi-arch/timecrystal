@@ -85,7 +85,7 @@ export default function EventsHub() {
         <h2>🎁 Secret hero trial</h2>
         <p>
           There are {SECRET_CHARACTERS.length} Secret heroes. They never appear in the Gacha or the Shop: every level you clear has a small
-          chance to give you one you don’t have yet (Bunny {(SECRET_DROP_CHANCES.bunny * 100).toFixed(1)}%, Glitch {(SECRET_DROP_CHANCES.glitch * 100).toFixed(1)}%, Nimbus {(SECRET_DROP_CHANCES.nimbus * 100).toFixed(1)}%, Debug {(SECRET_DROP_CHANCES.debug * 100).toFixed(1)}%, Parkster {(SECRET_DROP_CHANCES.parkster * 100).toFixed(1)}%), and once you have one it’s yours to keep.
+          chance to give you one you don’t have yet (Bunny {(SECRET_DROP_CHANCES.bunny * 100).toFixed(1)}%, Glitch {(SECRET_DROP_CHANCES.glitch * 100).toFixed(1)}%, Nimbus {(SECRET_DROP_CHANCES.nimbus * 100).toFixed(1)}%, Debug {(SECRET_DROP_CHANCES.debug * 100).toFixed(1)}%, Parkster {(SECRET_DROP_CHANCES.parkster * 100).toFixed(1)}%, Error {(SECRET_DROP_CHANCES.error * 100).toFixed(1)}%, Hacker {(SECRET_DROP_CHANCES.hacker * 100).toFixed(1)}%, Gameover {(SECRET_DROP_CHANCES.gameover * 100).toFixed(2)}%), and once you have one it’s yours to keep.
         </p>
         <p>Got a code? Redeem it for a free {TRIAL_DAYS}-day trial of a Secret hero.</p>
         <form

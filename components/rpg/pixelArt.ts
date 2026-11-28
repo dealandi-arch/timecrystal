@@ -770,6 +770,33 @@ const RAW_CHARACTERS: CharacterDef[] = [
     palette: { o: '#1c0a0a', y: '#e11d48', d: '#881337', e: '#fde68a' },
     stats: { maxHp: 4, moveMs: 145, attackCooldownMs: 210, attackDurationMs: 150, invulnS: 0.9, bulletSpeed: 12, passiveName: 'Lucky Streak', passiveDesc: 'Every shot is a gamble: sometimes it hits big.' },
   },
+  {
+    id: 'error',
+    name: 'Error',
+    description:
+      "She is a child of the Mage and sister to Glitch, Debug, Hacker and Gameover. Where Glitch slips through the rules, Error breaks them loudly: the world stops, shows a red warning and waits for her to say what happens next. When the crystal shattered, every clock in the Temporal Archive flashed her name. She is blunt, fearless and impossible to ignore.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#2b0505', y: '#ef4444', d: '#991b1b', e: '#fef2f2' },
+    stats: { maxHp: 6, moveMs: 135, attackCooldownMs: 200, attackDurationMs: 150, invulnS: 1.2, bulletSpeed: 13, passiveName: 'Fatal Exception', passiveDesc: 'Loud, tough and very hard to ignore.' },
+  },
+  {
+    id: 'hacker',
+    name: 'Hacker',
+    description:
+      "He is a child of the Mage and brother to Glitch, Debug, Error and Gameover. His mother taught him to read the mathematics of time, and he taught himself to rewrite it. No door in any timeline stays locked to him for long. When the crystal shattered, he was already inside its code, looking for the way back. He is quiet, quick and always three steps ahead.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#020617', y: '#1f2937', d: '#052e16', e: '#4ade80' },
+    stats: { maxHp: 4, moveMs: 120, attackCooldownMs: 175, attackDurationMs: 130, invulnS: 1, bulletSpeed: 16, passiveName: 'Root Access', passiveDesc: 'Quick feet and quicker fingers.' },
+  },
+  {
+    id: 'gameover',
+    name: 'Gameover',
+    description:
+      "He is a child of the Mage and brother to Glitch, Debug, Error and Hacker. He is the last screen anyone sees: when Gameover arrives, the fight is finished. He does not like how heavy that is, so he always offers one more try before he ends anything. When the crystal shattered, he refused to let time itself end that way. He is calm, patient and hits very hard.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#030712', y: '#4c1d95', d: '#1e1b4b', e: '#f87171' },
+    stats: { maxHp: 8, moveMs: 160, attackCooldownMs: 240, attackDurationMs: 170, invulnS: 1.3, bulletSpeed: 12, passiveName: 'Final Screen', passiveDesc: 'Slow and sturdy. When he swings, it is over.' },
+  },
 ];
 
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
@@ -1119,6 +1146,9 @@ const HUMAN_LOOKS: Record<string, HumanLook> = {
   nimbus: { layers: [FLOAT, HEAD, LIPS, LONG, CLOUD], s: '#e2e8f0', h: '#94a3b8', a: '#f8fafc' },
   glitch: { layers: [BROAD, HEAD, SPIKY, VISOR], s: '#d6d3d1', h: '#a21caf', a: '#22d3ee' },
   debug: { layers: [BROAD, HEAD, SHORT, SPECTACLES], s: '#d6d3d1', h: '#0f766e', a: '#2dd4bf' },
+  error: { layers: [SLIM, HEAD, LIPS, PONYTAIL, VISOR], s: '#d6d3d1', h: '#b91c1c', a: '#fecaca' },
+  hacker: { layers: [BROAD, HEAD, HOOD, SPECTACLES], s: '#d6d3d1', h: '#111827', a: '#4ade80' },
+  gameover: { layers: [BULKY, HEAD, HOOD, SHADOW_FACE], s: '#a8a29e', h: '#1e1b4b', a: '#f87171' },
   gambler: { layers: [SLIM, HEAD, LIPS, BOB, TOP_HAT], s: '#f1c27d', h: '#111827', a: '#facc15' },
 };
 

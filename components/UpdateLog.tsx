@@ -5,12 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '17.1';
+export const CURRENT_UPDATE = '18';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '👨‍👩‍👧‍👦',
+    title: 'Error, Hacker and Gameover join the family',
+    text: 'Three new Secret heroes, all children of the Mage and siblings of Glitch and Debug. Error bursts a freezing red warning around her (0.4% to drop from a cleared level), Hacker fires three beams of code (0.3%), and Gameover swings a great scythe all around him (0.15%). Each has their own story.',
+    href: '/heroes',
+  },
   {
     icon: '👑',
     title: 'Godly Admin: every hero, maxed',

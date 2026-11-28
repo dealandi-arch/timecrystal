@@ -52,8 +52,8 @@ export const CHARACTER_RARITY: Record<string, GachaRarity> = {
 
 // Secret heroes: never in the gacha or the shop. Every level you clear gives each Secret hero you don't have
 // yet its own small chance; they stay hidden from the hero list until you've got one (or a trial).
-export const SECRET_CHARACTERS = ['bunny', 'nimbus', 'glitch', 'debug', 'parkster'];
-export const SECRET_DROP_CHANCES: Record<string, number> = { bunny: 0.003, glitch: 0.007, nimbus: 0.001, debug: 0.005, parkster: 0.002 }; // 0.3%, 0.7%, 0.1%, 0.5%, 0.2%
+export const SECRET_CHARACTERS = ['bunny', 'nimbus', 'glitch', 'debug', 'parkster', 'error', 'hacker', 'gameover'];
+export const SECRET_DROP_CHANCES: Record<string, number> = { bunny: 0.003, glitch: 0.007, nimbus: 0.001, debug: 0.005, parkster: 0.002, error: 0.004, hacker: 0.003, gameover: 0.0015 }; // 0.3%, 0.7%, 0.1%, 0.5%, 0.2%, 0.4%, 0.3%, 0.15%
 
 export function isSecret(characterId: string): boolean {
   return SECRET_CHARACTERS.includes(characterId);

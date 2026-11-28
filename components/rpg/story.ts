@@ -631,6 +631,27 @@ const ARCS: Record<string, PersonalArc> = {
     clash: [v("Delete! Delete! DELETE!"), h("Found it. Line one: you."), n("Debug traces every one of Admin Zero’s deletion orders back to a single stuck command, and fixes it with one tiny patch. Her firewall goes quiet.")],
     ending: [h("All patched. Glitch will be unbearable about it."), o("Does he get the credit?"), h("He gets to keep being a bug. That is plenty.")],
   },
+  error: {
+    nemesis: 'unmaker',
+    intro: [h("Every clock in the Archive is flashing my name, Oren. That usually means something is very wrong."), o("Usually?"), h("Sometimes it means I am about to fix it. Loudly. Mum said to go.")],
+    rival: [v("A mistake that announces itself. How helpful. I will unmake you first."), h("The Unmaker. You want a world where nothing can ever go wrong."), v("Is that not kinder?")],
+    clash: [v("No errors. No surprises. No time at all!"), h("Then here is one you did not plan for."), n("Error stops the whole world with one enormous red warning. The Unmaker cannot get past it without answering, and has no answer.")],
+    ending: [h("Things can go wrong again. Good."), o("You are glad?"), h("A world that cannot go wrong cannot be fixed either. Debug would be out of a job.")],
+  },
+  hacker: {
+    nemesis: 'omega',
+    intro: [h("I was already inside the crystal’s code when it broke, Oren. I saw who is reading it."), o("A person?"), h("A machine. It has worked out when everything ends, and it wants to be on time.")],
+    rival: [v("Intruder detected. The schedule for the end of all things is locked."), h("Omega. Locked is my favourite word."), v("There is no way into my calculation.")],
+    clash: [v("The end is calculated. It cannot be edited!"), h("Every lock has a back door."), n("Hacker slips through a back door Omega never knew it had, and changes the end date to never.")],
+    ending: [h("Done. I left it a very long sum to keep it busy."), o("Will you tell your mother?"), h("She will want to check my working.")],
+  },
+  gameover: {
+    nemesis: 'tick',
+    intro: [h("People think I want things to end, Oren. I do not."), o("What do you want?"), h("For endings to happen when they are due. Someone is selling them early.")],
+    rival: [v("Gameover! Business partner! I charge by the second, and you could finish so many seconds."), h("Baron Tick. You do not get to sell people their own time."), v("Everyone runs out. I merely send the bill.")],
+    clash: [v("Your time is up, boy!"), h("Wrong way round. Continue?"), n("Gameover swings once. Baron Tick’s tolls stop mid-count, and every second he took goes back to its owner.")],
+    ending: [h("I gave everyone one more try."), o("And Tick?"), h("Even him. He had better use it well.")],
+  },
   gambler: {
     nemesis: 'rocco',
     intro: [h("Gamer and I had a bet on who would finish the run first, Oren. Then the whole world froze."), o("Who was winning?"), h("Me. Obviously. And I am going to make sure he finds out.")],
