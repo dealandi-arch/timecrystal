@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { LIVE_START_DELAY_MS, NO_SHOW_MS, type MatchRow, type PosRow, loadMatch, matchView, requirePlayer, settleMatch } from '../../../../lib/pvp';
-import { ARENA_D, ARENA_W, FIGHT_MS, MAX_HITS_SENT, MAX_SHOTS_SENT } from '../../../../components/pvp/arenaConfig';
+import { ARENA_D, ARENA_W, FIGHT_MS, MAX_HEIGHT, MAX_HITS_SENT, MAX_SHOTS_SENT } from '../../../../components/pvp/arenaConfig';
 import { type HitEvent, abilityOf, fightStatsOf, simulateHp } from '../../../../components/pvp/fightHeroes';
 import { UNLOCKABLE_CHARACTERS } from '../../../../components/rpg/gacha';
 
@@ -19,13 +19,13 @@ const num = (v: unknown, lo: number, hi: number, fallback = lo) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
 };
-const count = (v: unknown, previous: number) => Math.min(MAX_HITS_SENT, Math.max(previous, Math.min(previous + 3, Math.floor(num(v, 0, 9999)))));
+const count = (v: unknown, previous: number) => Math.min(MAX_HITS_SENT, Math.max(previous, Math.min(previous + 8, Math.floor(num(v, 0, 9999)))));
 
 // Ability hits can't outrun the hero's cooldown: each use lands at most `perCast` hits.
 function abilityCount(v: unknown, previous: number, hero: string, elapsedMs: number) {
   const a = abilityOf(hero);
   const cap = a ? (Math.floor(Math.max(0, elapsedMs) / (a.cooldownMs * 0.8)) + 1) * a.perCast : 0;
-  return Math.min(cap, Math.max(previous, Math.min(previous + 3, Math.floor(num(v, 0, 9999)))));
+  return Math.min(cap, Math.max(previous, Math.min(previous + 6, Math.floor(num(v, 0, 9999)))));
 }
 
 function cleanShots(raw: unknown) {
@@ -35,7 +35,7 @@ function cleanShots(raw: unknown) {
     return {
       n: Math.floor(num(s?.n, 0, 1e6)),
       x: num(s?.x, 0, ARENA_W),
-      y: num(s?.y, 0, 5),
+      y: num(s?.y, 0, MAX_HEIGHT + 5),
       z: num(s?.z, 0, ARENA_D),
       dx: num(s?.dx, -1, 1, 0) / len,
       dy: num(s?.dy, -1, 1, 0) / len,
@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
       ms: Math.round(num(body?.ms, -1, 60 * 60 * 1000, -1)),
       at: now,
       hero,
+      h: num(body?.h, 0, MAX_HEIGHT, 0),
       yaw: num(body?.yaw, -10, 10, 0),
       landed: count(body?.landed, Number(previous?.landed ?? 0)),
       abilityLanded: abilityCount(body?.abilityLanded, Number(previous?.abilityLanded ?? 0), hero, match.start_at ? now - new Date(match.start_at).getTime() : 0),
@@ -151,7 +152,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     match: await matchView(match, me),
     arena: {
-      opponent: theirs ? { x: theirs.x, z: theirs.y, yaw: theirs.yaw ?? 0, hero: theirs.hero ?? null, landed: theirs.landed ?? 0, shots: theirs.shots ?? [] } : null,
+      opponent: theirs ? { x: theirs.x, z: theirs.y, h: theirs.h ?? 0, yaw: theirs.yaw ?? 0, hero: theirs.hero ?? null, landed: theirs.landed ?? 0, shots: theirs.shots ?? [] } : null,
       ability: abilityOf((iAmA ? match.a_pos : match.b_pos)?.hero),
       hpMe: Math.round(iAmA ? f.simA.hp : f.simB.hp),
       hpMaxMe: iAmA ? f.maxA : f.maxB,

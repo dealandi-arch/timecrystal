@@ -684,10 +684,10 @@ const RAW_CHARACTERS: CharacterDef[] = [
     id: 'parkster',
     name: 'Parkster',
     description:
-      "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is thirty percent faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide.",
+      "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide. Few ever meet him.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1c1917', y: '#f97316', d: '#9a3412', e: '#fef3c7' },
-    stats: { maxHp: 6, moveMs: 115, attackCooldownMs: 190, attackDurationMs: 140, invulnS: 2.1, bulletSpeed: 18, passiveName: 'Free Runner', passiveDesc: '30% faster than anyone, a 2.1-second recovery window after every hit, and fast shots.' },
+    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive: twice the health, a 2.6-second recovery window after every hit, and very fast shots.' },
   },
   {
     id: 'ovenhead',
@@ -705,7 +705,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He has finished every game in every timeline on the hardest setting, and he was halfway through a world-record run when the crystal shattered and the screen went dark. Gamer treats the broken timeline like one more level to beat: learn the patterns, find the shortcuts, and never, ever stop to read the tutorial.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#052e16', y: '#22c55e', d: '#15803d', e: '#f0fdf4' },
-    stats: { maxHp: 4, moveMs: 140, attackCooldownMs: 200, attackDurationMs: 150, invulnS: 0.8, bulletSpeed: 13, passiveName: 'Speedrun', passiveDesc: 'Quick hands and a sharp eye for shortcuts.' },
+    stats: { maxHp: 6, moveMs: 125, attackCooldownMs: 160, attackDurationMs: 120, invulnS: 1.1, bulletSpeed: 16, passiveName: 'Speedrun', passiveDesc: 'Quick hands, a sharp eye for shortcuts, and combos that never drop.' },
   },
   {
     id: 'jbsoo',
@@ -759,7 +759,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He is Glitch's brother, and like Glitch he is a child of the Mage, raised between the shelves of the Temporal Archive. Where his brother is the mistake in the code of time, Debug is the one who finds it, traces it and fixes it. When the crystal shattered he read the error logs of the whole world, and he walked out with a patch in one hand and a very long list of things to repair. He is steady, careful and hard to rattle.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#042f2e', y: '#2dd4bf', d: '#0f766e', e: '#fef08a' },
-    stats: { maxHp: 8, moveMs: 100, attackCooldownMs: 140, attackDurationMs: 105, invulnS: 1.6, bulletSpeed: 17, passiveName: 'Stack Trace', passiveDesc: 'The best of every stat: tough, fast, quick to shoot, slow to be hurt. Spots hidden things and shrugs off trouble.' },
+    stats: { maxHp: 12, moveMs: 85, attackCooldownMs: 110, attackDurationMs: 85, invulnS: 2.4, bulletSpeed: 18, passiveName: 'Stack Trace', passiveDesc: 'The best of every stat: tough, fast, quick to shoot, slow to be hurt. Spots hidden things and shrugs off trouble.' },
   },
   {
     id: 'gambler',

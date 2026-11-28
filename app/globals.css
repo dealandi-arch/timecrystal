@@ -1899,3 +1899,10 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 .fight-ability span { font-weight: 800; }
 .fight-ability-btn { right: 6.2rem; background: rgba(168, 85, 247, 0.45); }
 @media (pointer: coarse) { .fight-ability { display: none; } }
+
+/* Fight: jump button (phones) */
+.fight-jump-btn { bottom: 6rem; right: 1rem; background: rgba(168, 85, 247, 0.45); }
+.fight-view-pick { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+.fight-view-pick .on { outline: 2px solid #67e8f9; }
+
+.char-rank { font-size: 0.78rem; font-weight: 700; color: #fde047; }

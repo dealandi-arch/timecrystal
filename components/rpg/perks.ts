@@ -87,11 +87,11 @@ const HERO_PERKS: Record<string, PerkKind[]> = {
   // rare: two perks
   briar: ['magnet', 'regen'],
   wraith: ['dodge', 'frenzy'],
-  gamer: ['echoShot', 'overcharge'],
+  gamer: ['echoShot', 'overcharge', 'crit'],
   ovenhead: ['regen', 'thorns'],
   jbsoo: ['knockback', 'stunTouch'],
   leboro: ['deathBurst', 'frenzy', 'lastStand'],
-  parkster: ['killHaste', 'magnet', 'dodge'],
+  parkster: ['killHaste', 'revive', 'dodge'],
   // secret: three perks, strongest of all
   bunny: ['killHaste', 'shardSense', 'revive'],
   nimbus: ['slowAura', 'timeSlow', 'regen'],

@@ -7,6 +7,7 @@ import { useProfile } from '../profile/ProfileContext';
 type Challenge = { id: number; kind: 'race' | 'arena'; opponent: { name: string } | null; status: string };
 
 const POLL_MS = 8000;
+const FAST_POLL_MS = 2000; // while a challenge you sent is waiting, so you're pulled in quickly when it's accepted
 
 // Shows on every page (home included) for signed-in players:
 //  - a challenge sent to you pops up with Accept / Decline (it stays open for 10 minutes),
@@ -19,6 +20,7 @@ export default function ChallengeWatcher() {
   const [incoming, setIncoming] = useState<Challenge[]>([]);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState<number[]>([]);
+  const [waitingOnReply, setWaitingOnReply] = useState(false);
   const entered = useRef<Set<number>>(new Set());
 
   const check = useCallback(async () => {
@@ -26,6 +28,7 @@ export default function ChallengeWatcher() {
       const res = await fetch('/api/pvp/challenge', { cache: 'no-store' });
       const data = await res.json();
       setIncoming(data.challenges ?? []);
+      setWaitingOnReply(((data.outgoing ?? []) as Challenge[]).some((m) => m.status === 'waiting'));
       // My challenge was accepted: go to the match (once per match; the PvP page handles it from there).
       for (const m of (data.outgoing ?? []) as Challenge[]) {
         if (m.status === 'ready' && !entered.current.has(m.id) && !pathname.startsWith('/pvp')) {
@@ -42,14 +45,14 @@ export default function ChallengeWatcher() {
   useEffect(() => {
     if (!profile) return;
     check();
-    const timer = window.setInterval(check, POLL_MS);
+    const timer = window.setInterval(check, waitingOnReply ? FAST_POLL_MS : POLL_MS);
     const onFocus = () => check();
     window.addEventListener('focus', onFocus);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
-  }, [profile, check]);
+  }, [profile, check, waitingOnReply]);
 
   const shown = incoming.filter((c) => !hidden.includes(c.id));
   if (!profile || pathname.startsWith('/pvp') || shown.length === 0) return null;

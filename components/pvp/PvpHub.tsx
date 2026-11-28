@@ -53,6 +53,23 @@ export default function PvpHub() {
   const [friend, setFriend] = useState('');
   const [friendKind, setFriendKind] = useState<'race' | 'arena'>('arena');
   const [fightHero, setFightHero] = useState<string | null>(null);
+  // 2D (top-down) or 3D (over the shoulder). You and your opponent can use different views in the same fight.
+  const [fightView, setFightView] = useState<'2d' | '3d'>('3d');
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('timeCrystalFightView') === '2d') setFightView('2d');
+    } catch {
+      /* no storage: stays 3D */
+    }
+  }, []);
+  function chooseView(v: '2d' | '3d') {
+    setFightView(v);
+    try {
+      window.localStorage.setItem('timeCrystalFightView', v);
+    } catch {
+      /* ignore */
+    }
+  }
 
   // Live race plumbing (refs so the game loop always sees the latest).
   const oppRef = useRef<{ x: number; y: number } | null>(null);
@@ -249,6 +266,15 @@ export default function PvpHub() {
           </button>{' '}
           <strong>⚔️ Player Fight vs {view.opponent?.name ?? 'your opponent'}</strong>
         </p>
+        <div className="fight-view-pick" role="group" aria-label="View">
+          <strong>View:</strong>
+          <button className={fightView === '3d' ? 'ability-btn on' : 'ability-btn'} onClick={() => chooseView('3d')}>
+            🎮 3D (over the shoulder)
+          </button>
+          <button className={fightView === '2d' ? 'ability-btn on' : 'ability-btn'} onClick={() => chooseView('2d')}>
+            🗺️ 2D (top-down)
+          </button>
+        </div>
         <CharacterSelectScreen
           title="Pick your fighter"
           subtitle="Every hero fights differently: sturdy heroes have more health and hit softer, quick heroes run faster, and every hero has their own ability (their signature weapon). Your health comes back a few seconds after the last hit. The fight starts when you’ve both picked."
@@ -293,7 +319,7 @@ export default function PvpHub() {
             Your hero: {stats.hp} health · speed {stats.speed} · {stats.damage} damage per hit{heroAbility ? ` · ability: ${heroAbility.name} (${heroAbility.damage} damage, ${Math.round(heroAbility.cooldownMs / 1000)}s cooldown)` : ''}
           </p>
         )}
-        <FightGame3D key={`${view.id}-${fightHero}`} matchId={view.id} side={view.side} heroId={fightHero} opponentName={view.opponent?.name ?? 'Opponent'} onMatch={apply} />
+        <FightGame3D key={`${view.id}-${fightHero}-${fightView}`} view={fightView} matchId={view.id} side={view.side} heroId={fightHero} opponentName={view.opponent?.name ?? 'Opponent'} onMatch={apply} />
       </div>
     );
   }
@@ -383,7 +409,10 @@ export default function PvpHub() {
       </button>
 
       <h2>⚔️ Player Fight (PvP)</h2>
-      <p>Fight another player live in a 3D arena. Each of you picks a hero, aims with the crosshair, and fires. Your health slowly comes back when you stop getting hit. Win: +6 Emerald Shards. You can also challenge a friend below.</p>
+      <p>
+        Fight another player live on the Crystal Plaza, in 3D or 2D. Each of you picks a hero and fires three bullets at a time. Jump on crates, climb the ramps to the towers and snipe from the high ground. Your health slowly comes
+        back when you stop getting hit. Win: +6 Emerald Shards. You can also challenge a friend below.
+      </p>
       <button className="event-play" disabled={busy} onClick={() => findLive('arena')}>
         Find a fight
       </button>

@@ -5,12 +5,24 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '16';
+export const CURRENT_UPDATE = '17';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🏰',
+    title: 'Crystal Plaza: a much bigger Player Fight',
+    text: 'The arena is now huge, with towers, ramps, bridges and crates you can climb and jump onto, and snipe from the high ground. Every shot fires three bullets with much longer range, and shots near your opponent snap onto them to make aiming easier. You can play in 3D or in a new top-down 2D view. Look around from the towers: you can see a Zoo, a Casino, a Castle, a Windmill Farm, a Beach Harbor, a Rocket Pad and a Graveyard.',
+    href: '/pvp',
+  },
+  {
+    icon: '💪',
+    title: 'Parkster is Secret, Gamer is upgraded, and a Hero Power Ranking',
+    text: 'Parkster is now a Secret hero (0.2% to drop) and the strongest hero in the game, with twice the health, faster everything and a much stronger Rockslide. Gamer is upgraded to Mythic with better stats, five bouncing shots and a third perk. The new Hero Power Ranking scores every hero: Parkster is #1, Debug #2 and Gamer #3. Players who already own Parkster keep him.',
+    href: '/heroes',
+  },
   {
     icon: '🧩',
     title: 'Two new heroes: Debug and Gambler',

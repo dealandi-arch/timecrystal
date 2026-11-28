@@ -10,6 +10,7 @@ import { clearOldLevelEdits, getTestLevel } from './testLevels';
 import { customRewardWeight } from './customLevels';
 import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
+import { powerRanks } from './heroRank';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
 import { LEVELS_3D, isRankedLevelId } from './levels3d';
@@ -1881,6 +1882,7 @@ export function CharacterSelectScreen({
             <div className="char-portrait">
               <SpritePreview char={c} appearance={appearance} />
               <div className="char-portrait-name">{c.name}</div>
+              <div className="char-rank">Power rank #{powerRanks().get(c.id)}</div>
               {signedIn && unlocked && (
                 <div className="char-level">Lv {levelOf(c.id)} &nbsp;·&nbsp; OVRL {heroSnapshot(c, levelOf(c.id)).power}</div>
               )}

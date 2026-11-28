@@ -8,8 +8,9 @@ import { getSignatureWeapon } from '../rpg/weapons';
 export interface FightStats {
   hp: number;
   speed: number; // world units per second
-  fireMs: number; // time between shots
-  damage: number; // per hit
+  fireMs: number; // time between shots (each shot fires three bullets)
+  damage: number; // per bullet
+  punch: number; // what a whole three-bullet shot adds up to (abilities are scaled from this)
 }
 
 export const REGEN_DELAY_MS = 3500; // health starts coming back this long after the last hit...
@@ -19,11 +20,13 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
   const hero = CHARACTERS.find((c) => c.id === heroId);
   if (!hero) return null;
   const s = hero.stats;
+  const punch = Math.min(20, Math.max(9, 18 - (s.maxHp - 4) * 0.8));
   return {
     hp: Math.round(Math.min(200, Math.max(80, 100 + (s.maxHp - 4) * 12))),
-    speed: Math.round(Math.min(9, Math.max(4.5, 7 * (140 / s.moveMs))) * 10) / 10,
-    fireMs: Math.round(300 + s.attackCooldownMs * 1.4),
-    damage: Math.round(Math.min(20, Math.max(9, 18 - (s.maxHp - 4) * 0.8))),
+    speed: Math.round(Math.min(9.5, Math.max(5, 7.5 * (140 / s.moveMs))) * 10) / 10,
+    fireMs: Math.round(260 + s.attackCooldownMs * 1.2),
+    damage: Math.max(4, Math.round(punch * 0.5)),
+    punch,
   };
 }
 
@@ -71,12 +74,12 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
     color: w.color,
     kind: 'volley',
     cooldownMs: Math.round(clamp(w.cooldownMs * 7, 4000, 12000)),
-    damage: Math.round(base.damage * mul),
+    damage: Math.round(base.punch * mul),
     perCast: 1,
     count: 1,
     spreadDeg: 0,
-    speed: 26,
-    life: 1.1,
+    speed: 40,
+    life: 1.6,
     homing: 0,
     pierce: 0,
     freezeMs: w.freezeMs ?? 0,
@@ -92,8 +95,8 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
       out.kind = 'volley';
       out.count = clamp(w.count ?? 1, 1, 5);
       out.spreadDeg = w.spreadDeg ?? 0;
-      out.speed = clamp((w.speed ?? 10) * 2.4, 16, 40);
-      out.life = clamp(((w.range ?? 14) * 1.5) / out.speed, 0.4, 1.6);
+      out.speed = clamp((w.speed ?? 10) * 3.4, 30, 62);
+      out.life = clamp(((w.range ?? 14) * 3.2) / out.speed, 0.9, 2.4);
       out.homing = w.homing ?? 0;
       out.pierce = w.pierce === Infinity ? 99 : w.pierce ?? 0;
       out.perCast = out.count;
@@ -105,12 +108,12 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
       out.kind = 'strike';
       out.circle = w.pattern === 'spin';
       out.dash = w.pattern === 'dash';
-      out.reach = out.circle ? 3.6 : out.dash ? 7 : 4;
+      out.reach = out.circle ? 4.4 : out.dash ? 9 : 5;
       out.damage = Math.round(out.damage * 1.1);
       break;
     case 'beam':
       out.kind = 'beam';
-      out.reach = 40;
+      out.reach = 90;
       out.damage = Math.round(out.damage * 1.2);
       break;
     case 'nova':
@@ -119,11 +122,11 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
     case 'orbit':
     case 'eruption':
       out.kind = 'burst';
-      out.radius = clamp((w.radius ?? 3) * 1.7 + 1, 4, 9);
+      out.radius = clamp((w.radius ?? 3) * 2 + 1.5, 5, 11);
       break;
     default: // zone, mine, vortex, meteor, rockfall
       out.kind = 'blast';
-      out.radius = clamp((w.radius ?? 2) * 1.6 + 1.5, 3.5, 8);
+      out.radius = clamp((w.radius ?? 2) * 1.8 + 2, 4.5, 9.5);
       out.delayMs = 900;
       out.atFeet = w.kind === 'mine';
       out.damage = Math.round(out.damage * 1.2);
