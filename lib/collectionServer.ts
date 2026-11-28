@@ -4,7 +4,7 @@ import { getSupabase, isBackendConfigured } from './supabase';
 import { SESSION_COOKIE_NAME, verifySessionToken } from './session';
 import { type Cards, UNLOCKABLE_CHARACTERS, cleanCards } from '../components/rpg/gacha';
 import { selectWithFallback } from './profileFields';
-import { allOwnedHeroes, hasEverything } from './maxedAccounts';
+import { godlyOwned, hasEverything } from './maxedAccounts';
 
 export interface Collection {
   shards: number;
@@ -39,7 +39,7 @@ export async function loadCollection(profileId: string): Promise<Collection | nu
   const row = data as unknown as { nickname?: string; emerald_shards: number | null; owned_characters: string[] | null; hero_cards?: unknown };
   return {
     shards: row.emerald_shards ?? 0,
-    owned: hasEverything(row.nickname) ? allOwnedHeroes() : (row.owned_characters ?? []).filter((id) => UNLOCKABLE_CHARACTERS.includes(id)),
+    owned: (hasEverything(row.nickname) ? godlyOwned(row.owned_characters ?? []) : row.owned_characters ?? []).filter((id) => UNLOCKABLE_CHARACTERS.includes(id)),
     cards: cleanCards(row.hero_cards),
     cardsReady: upToDate,
   };

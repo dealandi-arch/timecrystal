@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { allOwnedHeroes, hasEverything } from '../../../lib/maxedAccounts';
+import { godlyOwned, hasEverything } from '../../../lib/maxedAccounts';
 import { getSupabase } from '../../../lib/supabase';
 import { loadCollection, requireSession, saveCollection } from '../../../lib/collectionServer';
 import { addNotification } from '../../../lib/notify';
@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
       if ((mine.cards[id] ?? 0) < n) return NextResponse.json({ error: `You only have ${mine.cards[id] ?? 0} ${heroName(id)} card(s).` }, { status: 400 });
     }
     const them = other as { nickname?: string; owned_characters?: string[] };
-    const theirOwned: string[] = hasEverything(them.nickname) ? allOwnedHeroes() : them.owned_characters ?? [];
+    const theirOwned: string[] = hasEverything(them.nickname) ? godlyOwned(them.owned_characters ?? []) : them.owned_characters ?? [];
     for (const id of Object.keys(want.cards)) {
       if (theirOwned.includes(id)) return NextResponse.json({ error: `They own ${heroName(id)}, so they can’t trade those cards.` }, { status: 400 });
     }

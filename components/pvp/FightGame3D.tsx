@@ -56,6 +56,7 @@ interface Bullet {
   pierce: number;
   freezeMs: number;
   spent: boolean;
+  boulder: number; // 0 for a normal shot, otherwise the rolling rock's radius
   mesh: THREE.Mesh;
 }
 
@@ -139,7 +140,7 @@ function makeFighter(heroId: string, name: string, color: string, topDown: boole
 export default function FightGame3D({ matchId, side, heroId, opponentName, view, onMatch }: Props) {
   const holderRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const touch = useRef({ moveX: 0, moveY: 0, fire: false, ability: false, jump: false });
+  const touch = useRef({ moveX: 0, moveY: 0, fire: false, ability: false, jump: false, dash: false });
   const onMatchRef = useRef(onMatch);
   onMatchRef.current = onMatch;
   const view2d = view === '2d';
@@ -238,10 +239,19 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
     const keys = new Set<string>();
     let mouseFire = false;
     let abilityQueued = false;
+    let jumpQueued = false;
+    let dashQueued = false;
+    let touchJumpWas = false;
+    let airJumps = 0; // extra jumps used since leaving the ground (parkour: one)
+    let dashUntil = 0;
+    let dashReadyAt = 0;
+    const dashDir = { x: 0, z: 1 };
     const kd = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       if (k === 'e' && !keys.has('e')) abilityQueued = true;
+      if (k === 'q' && !keys.has('q')) dashQueued = true;
+      if ((k === ' ' || k === 'k') && !keys.has(k)) jumpQueued = true;
       keys.add(k);
     };
     const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -360,9 +370,12 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       const color = mine ? ab?.color ?? '#67e8f9' : ab?.color ?? '#fb923c';
       if (kind === 's') {
         const isAb = !!s.ab && !!ab;
-        const mesh = new THREE.Mesh(bulletGeo, isAb ? new THREE.MeshBasicMaterial({ color }) : mine ? mineMat : theirMat);
+        const rock = isAb && ab!.kind === 'boulder';
+        const mesh = rock
+          ? new THREE.Mesh(new THREE.DodecahedronGeometry(1.6), new THREE.MeshLambertMaterial({ color, flatShading: true }))
+          : new THREE.Mesh(bulletGeo, isAb ? new THREE.MeshBasicMaterial({ color }) : mine ? mineMat : theirMat);
         mesh.position.set(s.x, s.y, s.z);
-        if (isAb) mesh.scale.setScalar(1.3);
+        if (isAb && !rock) mesh.scale.setScalar(1.3);
         scene.add(mesh);
         bullets.push({
           x: s.x, y: s.y, z: s.z, dx: s.dx, dy: s.dy, dz: s.dz, age,
@@ -374,8 +387,23 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
           pierce: isAb ? ab!.pierce : 0,
           freezeMs: isAb ? ab!.freezeMs : 0,
           spent: false,
+          boulder: rock ? ab!.radius : 0,
           mesh,
         });
+        return;
+      }
+      if (kind === 'm' && !s.ab) {
+        // A kick (a normal attack for heroes who don't shoot).
+        const reach = (mine ? myStats : oppStats)?.melee?.reach ?? 0;
+        if (!reach) return;
+        sectorFx(s.x, s.y, s.z, s.dx, s.dz, reach, false, '#fb923c');
+        const t = targetOf(mine);
+        if (!t || Math.abs(t.y - s.y) > 3.2) return;
+        const rx = t.x - s.x;
+        const rz = t.z - s.z;
+        const dist = Math.hypot(rx, rz);
+        const along = (rx * s.dx + rz * s.dz) / (Math.hypot(s.dx, s.dz) || 1);
+        if (dist < reach + hitRadius(mine) * 0.5 && (dist < 1.4 || Math.acos(Math.min(1, Math.max(-1, along / (dist || 1)))) < Math.PI / 2.5)) registerHit(mine, false, 0);
         return;
       }
       if (!ab) return;
@@ -544,6 +572,15 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         }
         return;
       }
+      if (ab.kind === 'boulder') {
+        const bx = view2d ? aim.dx : fx_;
+        const bz = view2d ? aim.dz : fz_;
+        const l = Math.hypot(bx, bz) || 1;
+        const s: ArenaShot = { n: ++shotN, x: me.x + (bx / l) * 2, y: me.y + 1.4, z: me.z + (bz / l) * 2, dx: bx / l, dy: 0, dz: bz / l, k: 's', ab: 1 };
+        pushShot(s);
+        resolveAttack(s, true, ab);
+        return;
+      }
       if (ab.kind === 'strike') {
         const fx2 = view2d ? aim.dx : fx_;
         const fz2 = view2d ? aim.dz : fz_;
@@ -644,19 +681,57 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
           const nz = me.z + moveZ * speed * dt;
           if (!walkBlocked(me.x, nz, me.y, PLAYER_R)) me.z = nz;
         }
-        if ((keys.has(' ') || keys.has('k') || touch.current.jump) && me.grounded) {
-          me.vy = JUMP_SPEED;
+        if (touch.current.jump && !touchJumpWas) jumpQueued = true;
+        touchJumpWas = touch.current.jump;
+        const jumpHeld = keys.has(' ') || keys.has('k') || touch.current.jump;
+        if (me.grounded) airJumps = 0;
+        if (me.grounded && (jumpHeld || jumpQueued)) {
+          me.vy = JUMP_SPEED * (myStats!.parkour ? 1.15 : 1);
           me.grounded = false;
+        } else if (jumpQueued && myStats!.parkour && airJumps < 1) {
+          airJumps++;
+          me.vy = JUMP_SPEED * 1.1;
         }
+        // Wall run: hold jump while pushing into a wall and Parkster climbs it.
+        if (myStats!.parkour && jumpHeld && len > 0.01 && (walkBlocked(me.x + moveX * 0.5, me.z, me.y, PLAYER_R) || walkBlocked(me.x, me.z + moveZ * 0.5, me.y, PLAYER_R))) {
+          me.vy = Math.max(me.vy, 9);
+          me.grounded = false;
+          airJumps = 0;
+        }
+        // Free Run: a burst of speed the way you're moving (or facing).
+        if (myStats!.parkour && (dashQueued || touch.current.dash) && now >= dashReadyAt) {
+          dashReadyAt = now + 2500;
+          dashUntil = now + 230;
+          dashDir.x = len > 0.01 ? moveX : fx_;
+          dashDir.z = len > 0.01 ? moveZ : fz_;
+        }
+        if (now < dashUntil) {
+          const nx = me.x + dashDir.x * 46 * dt;
+          if (!walkBlocked(nx, me.z, me.y, PLAYER_R)) me.x = nx;
+          const nz = me.z + dashDir.z * 46 * dt;
+          if (!walkBlocked(me.x, nz, me.y, PLAYER_R)) me.z = nz;
+        }
+        jumpQueued = false;
+        dashQueued = false;
         // The hero's ability.
         if ((abilityQueued || touch.current.ability) && now >= abilityReadyAt) castAbility(now, fx_, fz_);
         abilityQueued = false;
         // Normal shot: three bullets where the crosshair points.
         if ((mouseFire || keys.has('f') || touch.current.fire) && now - lastFire > myStats!.fireMs) {
           lastFire = now;
-          fireBasic(fx_, fz_);
+          if (myStats!.melee) {
+            const aim = aimDirection(fx_, fz_);
+            const l = Math.hypot(aim.dx, aim.dz) || 1;
+            const s: ArenaShot = { n: ++shotN, x: me.x, y: me.y, z: me.z, dx: aim.dx / l, dy: 0, dz: aim.dz / l, k: 'm', ab: 0 };
+            pushShot(s);
+            resolveAttack(s, true, null);
+          } else fireBasic(fx_, fz_);
         }
-      } else abilityQueued = false;
+      } else {
+        abilityQueued = false;
+        jumpQueued = false;
+        dashQueued = false;
+      }
 
       // Gravity and ground: walk up ramps, hop onto crates, drop off ledges.
       const ground = surfaceHeightAt(me.x, me.z);
@@ -698,8 +773,21 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         b.y += b.dy * b.speed * dt;
         b.z += b.dz * b.speed * dt;
         b.age += dt;
-        let gone = b.age > b.life || pointBlocked(b.x, b.y, b.z);
-        if (!gone && open && !b.spent && target && b.y > target.y - 0.3 && b.y < target.y + PLAYER_H && Math.hypot(b.x - target.x, b.z - target.z) < hitRadius(b.mine)) {
+        let gone = b.age > b.life;
+        let touching = false;
+        if (b.boulder) {
+          // It follows the floor (up ramps, down ledges) and only a real wall stops it.
+          const floorY = surfaceHeightAt(b.x, b.z);
+          if (floorY > b.y - 1.4 + 1.6 || b.x < 0 || b.z < 0 || b.x > ARENA_W || b.z > ARENA_D) gone = true;
+          else b.y = floorY + 1.4;
+          b.mesh.rotation.x += dt * 9;
+          b.mesh.rotation.z += dt * 4;
+          touching = !!target && Math.abs(target.y - (b.y - 1.4)) < 3 && Math.hypot(b.x - target.x, b.z - target.z) < b.boulder + hitRadius(b.mine) * 0.4;
+        } else {
+          gone = gone || pointBlocked(b.x, b.y, b.z);
+          touching = !!target && b.y > target.y - 0.3 && b.y < target.y + PLAYER_H && Math.hypot(b.x - target.x, b.z - target.z) < hitRadius(b.mine);
+        }
+        if (!gone && open && !b.spent && touching) {
           registerHit(b.mine, b.ability, b.freezeMs);
           b.spent = true; // one bullet can only hit once
           if (b.pierce > 0) b.pierce--;
@@ -709,6 +797,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         if (gone) {
           scene.remove(b.mesh);
           if (b.ability) (b.mesh.material as THREE.Material).dispose();
+          if (b.boulder) b.mesh.geometry.dispose();
           bullets.splice(i, 1);
         }
       }
@@ -899,6 +988,20 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
           onPointerUp={() => (look.current = null)}
           onPointerCancel={() => (look.current = null)}
         />
+        {me0?.parkour && (
+          <button
+            className="fight-fire fight-dash-btn"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              touch.current.dash = true;
+            }}
+            onPointerUp={() => (touch.current.dash = false)}
+            onPointerLeave={() => (touch.current.dash = false)}
+            onPointerCancel={() => (touch.current.dash = false)}
+          >
+            ⇢
+          </button>
+        )}
         <button
           className="fight-fire fight-jump-btn"
           onPointerDown={(e) => {
@@ -938,7 +1041,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       </div>
       <p className="arena-help">
         {view2d ? 'Top-down view: the mouse aims. ' : 'Click the screen to aim with the mouse. '}
-        Move: WASD. Jump: Space. Fire (3 bullets): click or F. Ability: E or right click ({ability0?.desc}). Climb the ramps to the towers and snipe from the high ground. Your
+        Move: WASD. Jump: Space. {me0?.melee ? 'Vault Kick: click or F (get close!). Double jump: press Space again in the air. Wall run: hold Space while pushing into a wall. Free Run dash: Q (⇢ on a phone). ' : 'Fire (3 bullets): click or F. '}Ability: E or right click ({ability0?.desc}). Climb the ramps to the towers and snipe from the high ground. Your
         health comes back a few seconds after the last hit. On a phone: left thumb moves, right thumb {view2d ? 'aims' : 'looks'}, 🔫 fires, ✦ is your ability and ⤒ jumps.
       </p>
     </div>

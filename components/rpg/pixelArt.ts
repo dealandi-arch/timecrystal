@@ -1,3 +1,4 @@
+import { WORLD_HEROES } from './worldTour';
 import { rarityOf } from './gacha';
 import { balanceStats } from './progression';
 
@@ -687,7 +688,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide. Few ever meet him.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1c1917', y: '#f97316', d: '#9a3412', e: '#fef3c7' },
-    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive: twice the health, a 2.6-second recovery window after every hit, and very fast shots.' },
+    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive, with twice the health and a 2.6-second recovery window. He carries no gun: he kicks. In Player Fights he double-jumps, runs up walls and dashes.' },
   },
   {
     id: 'ovenhead',
@@ -797,6 +798,8 @@ const RAW_CHARACTERS: CharacterDef[] = [
     palette: { o: '#030712', y: '#4c1d95', d: '#1e1b4b', e: '#f87171' },
     stats: { maxHp: 8, moveMs: 160, attackCooldownMs: 240, attackDurationMs: 170, invulnS: 1.3, bulletSpeed: 12, passiveName: 'Final Screen', passiveDesc: 'Slow and sturdy. When she swings, it is over.' },
   },
+  // The World Tour heroes (see worldTour.ts).
+  ...WORLD_HEROES.map((w) => ({ id: w.id, name: w.name, description: w.description, sprite: PLAYER_SPRITE, palette: w.palette, stats: w.stats })),
 ];
 
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
@@ -1149,6 +1152,24 @@ const HUMAN_LOOKS: Record<string, HumanLook> = {
   error: { layers: [BROAD, HEAD, SHORT, VISOR], s: '#d6d3d1', h: '#b91c1c', a: '#fecaca' },
   hacker: { layers: [SLIM, HEAD, LIPS, HOOD, SPECTACLES], s: '#d6d3d1', h: '#111827', a: '#4ade80' },
   gameover: { layers: [DRESS, HEAD, LIPS, HOOD], s: '#a8a29e', h: '#1e1b4b', a: '#f87171' },
+  // World Tour
+  meilin: { layers: [SLIM, HEAD, LIPS, BUN], s: '#f1c27d', h: '#111827', a: '#fbbf24' },
+  longwei: { layers: [BROAD, HEAD, SHORT], s: '#f1c27d', h: '#111827', a: '#facc15' },
+  luz: { layers: [SLIM, HEAD, LIPS, PONYTAIL, BANDANA], s: '#c68642', h: '#1c1917', a: '#fde047' },
+  ace: { layers: [BROAD, HEAD, SHORT, TOP_HAT], s: '#8d5524', h: '#111827', a: '#fbbf24' },
+  haru: { layers: [DRESS, HEAD, LIPS, BOB], s: '#ffdbac', h: '#1c1917', a: '#fbbf24' },
+  matilda: { layers: [SLIM, HEAD, LIPS, PONYTAIL, EYE_GOGGLES], s: '#e0ac69', h: '#b45309', a: '#38bdf8' },
+  tunde: { layers: [BROAD, HEAD, SHORT, SCARF], s: '#5c3a21', h: '#111827', a: '#fde047' },
+  misha: { layers: [BROAD, HEAD, SHORT, SPECTACLES], s: '#ffdbac', h: '#a16207', a: '#38bdf8' },
+  rosa: { layers: [SLIM, HEAD, LIPS, MEDIUM, EYE_GOGGLES], s: '#c68642', h: '#292524', a: '#fef08a' },
+  greta: { layers: [DRESS, HEAD, LIPS, PIGTAILS, SPECTACLES], s: '#ffdbac', h: '#d97706', a: '#fef3c7' },
+  faris: { layers: [ROBE, HEAD, BEARD, HOOD], s: '#c68642', h: '#1c1917', a: '#166534' },
+  giulia: { layers: [DRESS, HEAD, LIPS, LONG], s: '#e0ac69', h: '#451a03', a: '#67e8f9' },
+  arthur: { layers: [BROAD, HEAD, SHORT, MONOCLE, MUSTACHE], s: '#ffdbac', h: '#78350f', a: '#fcd34d' },
+  camille: { layers: [SLIM, HEAD, LIPS, PONYTAIL], s: '#f1c27d', h: '#7c2d12', a: '#ef4444' },
+  mateo: { layers: [BROAD, HEAD, MEDIUM, SCARF], s: '#e0ac69', h: '#111827', a: '#dc2626' },
+  yasmin: { layers: [DRESS, HEAD, LIPS, HOOD], s: '#c68642', h: '#115e59', a: '#fef3c7' },
+  amira: { layers: [SLIM, HEAD, LIPS, MEDIUM, BANDANA], s: '#c68642', h: '#1c1917', a: '#1d4ed8' },
   gambler: { layers: [SLIM, HEAD, LIPS, BOB, TOP_HAT], s: '#f1c27d', h: '#111827', a: '#facc15' },
 };
 

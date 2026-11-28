@@ -4,7 +4,7 @@ import { LIVE_START_DELAY_MS, NO_SHOW_MS, type MatchRow, type PosRow, loadMatch,
 import { ARENA_D, ARENA_W, FIGHT_MS, MAX_HEIGHT, MAX_HITS_SENT, MAX_SHOTS_SENT } from '../../../../components/pvp/arenaConfig';
 import { type HitEvent, abilityOf, fightStatsOf, simulateHp } from '../../../../components/pvp/fightHeroes';
 import { UNLOCKABLE_CHARACTERS } from '../../../../components/rpg/gacha';
-import { hasEverything } from '../../../../lib/maxedAccounts';
+import { godlyOwned, hasEverything } from '../../../../lib/maxedAccounts';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +59,8 @@ async function heroAllowed(profileId: string, heroId: string): Promise<boolean> 
   if (!UNLOCKABLE_CHARACTERS.includes(heroId)) return true;
   const { data } = await getSupabase().from('profiles').select('nickname, owned_characters, trials').eq('id', profileId).maybeSingle();
   const row = data as { nickname?: string; owned_characters?: string[] | null; trials?: Record<string, string> | null } | null;
-  if (hasEverything(row?.nickname) || row?.owned_characters?.includes(heroId)) return true;
+  const owned = hasEverything(row?.nickname) ? godlyOwned(row?.owned_characters ?? []) : row?.owned_characters ?? [];
+  if (owned.includes(heroId)) return true;
   const ends = row?.trials?.[heroId];
   return !!ends && new Date(ends).getTime() > Date.now();
 }

@@ -1,4 +1,5 @@
 // Gacha rules shared by the client UI and the server API routes (no React, no browser APIs).
+import { WORLD_HERO_IDS } from './worldTour';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'secret';
 export type GachaRarity = Exclude<Rarity, 'common' | 'secret'>;
@@ -61,12 +62,13 @@ export function isSecret(characterId: string): boolean {
 
 export function rarityOf(characterId: string): Rarity {
   if (isSecret(characterId)) return 'secret';
+  if (WORLD_HERO_IDS.includes(characterId)) return 'legendary'; // World Tour heroes (not in the gacha or shop)
   return CHARACTER_RARITY[characterId] ?? 'common';
 }
 
 export const GACHA_CHARACTERS = Object.keys(CHARACTER_RARITY);
 // Everything that can be owned (and so saved on a profile).
-export const UNLOCKABLE_CHARACTERS = [...GACHA_CHARACTERS, ...SECRET_CHARACTERS];
+export const UNLOCKABLE_CHARACTERS = [...GACHA_CHARACTERS, ...SECRET_CHARACTERS, ...WORLD_HERO_IDS];
 
 // After clearing a level: each Secret hero you don't have yet rolls its own chance.
 export function rollSecret(owned: string[], random: () => number = Math.random): string | null {

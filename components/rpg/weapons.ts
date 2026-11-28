@@ -1,4 +1,5 @@
 import { type Rarity, rarityOf } from './gacha';
+import { WORLD_HEROES } from './worldTour';
 
 // Every hero carries the basic gun plus one signature weapon of their own (switch with Q).
 // Weapons are data: the game reads these fields to decide how each one behaves.
@@ -61,6 +62,19 @@ export const BASIC_GUN: WeaponDef = {
   count: 1,
   speed: 0, // uses the hero's bullet speed
   range: 30,
+};
+
+// Parkster doesn't carry a gun: his normal attack is a flying kick that clears a wide arc and knocks enemies back.
+export const VAULT_KICK: WeaponDef = {
+  id: 'vault-kick',
+  name: 'Vault Kick',
+  desc: 'A flying parkour kick that clears a wide arc in front of him and sends enemies flying back.',
+  kind: 'melee',
+  pattern: 'arc',
+  color: '#fb923c',
+  cooldownMs: 0, // uses the hero's attack cooldown
+  damage: 3,
+  knockback: 2,
 };
 
 const W = (def: Omit<WeaponDef, 'id'>, id: string): WeaponDef => ({ ...def, id });
@@ -134,6 +148,8 @@ export const SIGNATURE_WEAPONS: Record<string, WeaponDef> = {
   gambler: W({ name: 'Loaded Dice', desc: 'Two dice that bounce off walls twice and burst where they land.', kind: 'shot', color: '#fde047', cooldownMs: 520, damage: 1.1, count: 2, spreadDeg: 22, speed: 11, range: 10, bounce: 2, explode: 1, explodeAtEnd: true, size: 5 }, 'dice'),
   vector: W({ name: 'Ricochet Disc', desc: 'A disc that bounces from enemy to enemy, up to 3 more times.', kind: 'shot', color: '#94a3b8', cooldownMs: 600, damage: 2, speed: 14, range: 10, ricochet: 3, size: 5 }, 'disc'),
 };
+
+for (const w of WORLD_HEROES) SIGNATURE_WEAPONS[w.id] = { ...w.weapon, id: `wt-${w.id}` };
 
 // Higher tiers carry better weapons: harder hits and faster recharge on top of each weapon's own style.
 export const TIER_WEAPON: Record<Rarity, { damage: number; cooldown: number }> = {

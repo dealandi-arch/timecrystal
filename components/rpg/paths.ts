@@ -436,6 +436,16 @@ function generateLevel(path: PathDef, n: number): LevelDef {
 
 export const PATH_LEVEL_COUNT = 11;
 
+// A one-off event level made by the same generator. `difficulty` 1-10 sets how many enemies it has.
+export function eventLevel(id: number, name: string, style: PathStyle, theme: number, difficulty: number): LevelDef {
+  const n = Math.max(1, Math.min(10, difficulty));
+  const spec: PathDef = {
+    id: 'event', name, icon: '', tagline: '', intro: '', villain: '', style, idBase: id - n, theme,
+    chapters: Array.from({ length: 11 }, () => ({ title: name, text: '' })),
+  };
+  return generateLevel(spec, n);
+}
+
 const cache = new Map<string, LevelDef[]>();
 
 // The 11 levels of a path (the Normal Path's are the original levels, loaded by the game itself).

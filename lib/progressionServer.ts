@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabase } from './supabase';
 import { selectWithFallback } from './profileFields';
-import { allMaxedLevels, hasEverything } from './maxedAccounts';
+import { godlyLevels, hasEverything } from './maxedAccounts';
 import { type SkillState, parseSkillState } from '../components/rpg/skills';
 
 export interface Progression {
@@ -23,7 +23,7 @@ export async function loadProgression(profileId: string): Promise<Progression | 
   const data = raw as unknown as { nickname?: string; aizodon?: number; character_levels?: Record<string, number>; aizodon_claimed_at?: string | null; skills?: unknown };
   return {
     aizodon: data.aizodon ?? 0,
-    levels: hasEverything(data.nickname) ? allMaxedLevels() : ((data.character_levels ?? {}) as Record<string, number>),
+    levels: hasEverything(data.nickname) ? godlyLevels(data.character_levels ?? {}) : ((data.character_levels ?? {}) as Record<string, number>),
     claimedAt: data.aizodon_claimed_at ?? null,
     skills: parseSkillState(data.skills),
     skillsReady: upToDate,

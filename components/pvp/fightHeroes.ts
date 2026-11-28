@@ -11,6 +11,8 @@ export interface FightStats {
   fireMs: number; // time between shots (each shot fires three bullets)
   damage: number; // per bullet
   punch: number; // what a whole three-bullet shot adds up to (abilities are scaled from this)
+  melee?: { reach: number }; // the normal attack is a kick of this reach instead of bullets (Parkster)
+  parkour?: boolean; // double jump, wall climbing and a Free Run dash (Parkster)
 }
 
 export const REGEN_DELAY_MS = 3500; // health starts coming back this long after the last hit...
@@ -21,6 +23,10 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
   if (!hero) return null;
   const s = hero.stats;
   const punch = Math.min(20, Math.max(9, 18 - (s.maxHp - 4) * 0.8));
+  if (hero.id === 'parkster') {
+    // No gun: he gets in close with parkour and kicks hard.
+    return { hp: 200, speed: 11, fireMs: 380, damage: 18, punch: 15, melee: { reach: 5.5 }, parkour: true };
+  }
   return {
     hp: Math.round(Math.min(200, Math.max(80, 100 + (s.maxHp - 4) * 12))),
     speed: Math.round(Math.min(9.5, Math.max(5, 7.5 * (140 / s.moveMs))) * 10) / 10,
@@ -33,7 +39,7 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
 // ----- abilities -----
 // volley: a spread of projectiles. strike: a close-range swing in front (or all around). beam: an instant line.
 // burst: a shockwave around yourself. blast: a marked spot that explodes after a short delay (aimed, or under your feet for mines).
-export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast';
+export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast' | 'boulder'; // boulder: a giant rock that rolls along the ground
 
 export interface AbilityStats {
   name: string;
@@ -90,6 +96,9 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
     delayMs: 0,
     atFeet: false,
   };
+  if (hero.id === 'parkster') {
+    return { ...out, kind: 'boulder', desc: 'A giant boulder rolls the way you face, over ramps and straight through whoever is in the way.', color: '#a8a29e', cooldownMs: 5000, damage: 48, radius: 2.6, speed: 24, life: 2.6 };
+  }
   switch (w.kind) {
     case 'shot': {
       out.kind = 'volley';

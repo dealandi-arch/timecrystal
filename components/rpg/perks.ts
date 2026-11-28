@@ -2,6 +2,7 @@
 // Every common hero has a different perk; gacha heroes have unique combinations, and higher tiers
 // get more perks with stronger values. Perks work while the speciality is active.
 
+import { WORLD_HEROES } from './worldTour';
 import { type Rarity, rarityOf } from './gacha';
 import { areaBonus } from './skills';
 
@@ -130,6 +131,8 @@ const HERO_PERKS: Record<string, PerkKind[]> = {
   genesis: ['regen', 'vampire', 'revive'],
   oblivion: ['lastStand', 'deathBurst', 'headstart'],
 };
+
+for (const w of WORLD_HEROES) HERO_PERKS[w.id] = w.perks;
 
 // Perks that cover an area reach one tile further at hero levels 5, 12 and 20.
 export const AREA_PERKS: PerkKind[] = ['deathBurst', 'slowAura', 'shardSense', 'magnet'];

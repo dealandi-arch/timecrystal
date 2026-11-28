@@ -3,6 +3,8 @@
 // the skill's element. Using a skill starts its cooldown, which gets shorter as the hero levels up;
 // area skills also cover more tiles at higher levels.
 
+import { WORLD_HEROES } from './worldTour';
+
 export type Element = 'fire' | 'frost' | 'storm' | 'earth' | 'nature' | 'shadow' | 'light' | 'arcane' | 'tech';
 
 export const ELEMENT_INFO: Record<Element, { name: string; icon: string; color: string }> = {
@@ -33,6 +35,8 @@ export const HERO_ELEMENT: Record<string, Element> = {
   wraith: 'shadow', seraphine: 'light', weaver: 'arcane', vector: 'tech',
   parkster: 'earth', ovenhead: 'fire', gamer: 'tech', jbsoo: 'storm', leboro: 'fire', bunny: 'nature', nimbus: 'storm', glitch: 'arcane', debug: 'arcane', gambler: 'tech', error: 'fire', hacker: 'tech', gameover: 'shadow',
 };
+
+for (const w of WORLD_HEROES) HERO_ELEMENT[w.id] = w.element;
 
 export function elementOf(heroId: string): Element {
   return HERO_ELEMENT[heroId] ?? 'nature';

@@ -11,6 +11,7 @@ import { customRewardWeight } from './customLevels';
 import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
 import { powerRanks } from './heroRank';
+import { WORLD_HEROES, WORLD_HERO_IDS } from './worldTour';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
 import { LEVELS_3D, isRankedLevelId } from './levels3d';
@@ -34,7 +35,7 @@ import SettingsPanel from './SettingsPanel';
 import { DEFAULT_SETTINGS, type GameSettings, loadSettings, persistSettings } from './settings';
 import { type AbilityId, type Save, clearSave, defaultSave, loadSave, persistSave } from './save';
 import { type LevelRunStats, getLocalBest, saveLocalBestIfBetter } from './runStats';
-import { BASIC_GUN, type WeaponDef, getSignatureWeapon } from './weapons';
+import { BASIC_GUN, VAULT_KICK, type WeaponDef, getSignatureWeapon } from './weapons';
 import { type CombatHooks, drawCombat, explode, fireWeapon, makeCombat, updateCombat } from './combat';
 import { RARITY_INFO, SHARDS_PER_LEVEL, isSecret, rarityOf } from './gacha';
 import { useCollection } from '../profile/CollectionContext';
@@ -73,6 +74,21 @@ export interface LevelTheme {
   floorAPalette: Palette;
   floorBPalette: Palette;
   wallPalette: Palette;
+}
+
+// A level look made from a floor colour and a wall colour.
+function shade(hex: string, factor: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const part = (v: number) => Math.max(0, Math.min(255, Math.round(v * factor))).toString(16).padStart(2, '0');
+  return `#${part((n >> 16) & 255)}${part((n >> 8) & 255)}${part(n & 255)}`;
+}
+function themeFrom(floor: string, wall: string): LevelTheme {
+  return {
+    pageGradient: `radial-gradient(ellipse at 50% 0%, ${shade(floor, 1.6)} 0%, ${shade(floor, 0.35)} 100%)`,
+    floorAPalette: { b: floor, a: shade(floor, 1.3), h: shade(floor, 1.65), c: shade(floor, 0.65) },
+    floorBPalette: { b: shade(floor, 0.9), a: shade(floor, 1.18), h: shade(floor, 1.5), c: shade(floor, 0.58) },
+    wallPalette: { m: shade(wall, 0.7), a: wall },
+  };
 }
 
 export const LEVEL_THEMES: LevelTheme[] = [
@@ -156,6 +172,8 @@ export const LEVEL_THEMES: LevelTheme[] = [
     floorAPalette: { b: '#2b0a05', a: '#431407', h: '#6a230c', c: '#180502' },
     floorBPalette: { b: '#260904', a: '#3b1106', h: '#5e1f0a', c: '#150401' },
     wallPalette:   { m: '#9a3412', a: '#f97316' } },
+  // 17 onwards: one look for each World Tour country (see worldTourLevels.ts)
+  ...WORLD_HEROES.map((w) => themeFrom(w.floor, w.wall)),
 ];
 
 type Dir = 'up' | 'down' | 'left' | 'right';
@@ -372,11 +390,14 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   const ranks = ranksAtLevel(heroLevel, baseSignature);
   const signature = applyWeaponRanks(baseSignature, ranks, true);
   const basicGun = applyWeaponRanks(BASIC_GUN, ranks, false);
+  // The hero's normal attack: the basic gun, except Parkster, who kicks. (Turrets and perk blasts still use the gun's numbers.)
+  const normalDef = charDef.id === 'parkster' ? VAULT_KICK : BASIC_GUN;
+  const normalAttack = charDef.id === 'parkster' ? applyWeaponRanks(VAULT_KICK, ranks, false) : basicGun;
   const perks = getPerkValues(charDef.id, heroLevel);
   const area = areaBonus(heroLevel);
   // Gear and perks in a ref so the game loop always reads the latest values.
-  const gearRef = useRef({ hero: charStats, base: BASELINE_STATS, signature, basicGun, perks, area, skill, heroLevel });
-  gearRef.current = { hero: applyStatRanks(charStats, ranks), base: applyStatRanks(BASELINE_STATS, ranks), signature, basicGun, perks, area, skill, heroLevel };
+  const gearRef = useRef({ hero: charStats, base: BASELINE_STATS, signature, basicGun, normalAttack, perks, area, skill, heroLevel });
+  gearRef.current = { hero: applyStatRanks(charStats, ranks), base: applyStatRanks(BASELINE_STATS, ranks), signature, basicGun, normalAttack, perks, area, skill, heroLevel };
   const [skillWait, setSkillWait] = useState(0); // whole seconds until the skill is ready again
   const useSkillRef = useRef<() => void>(() => {});
   const skillWaitRef = useRef(0);
@@ -1045,7 +1066,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       if (((attackKey && !attackWasPressed) || touchFire || autoFire) && p.attackCooldown <= 0) {
         const basic = autoFire || s.weaponSlot === 0;
         s.lastBasic = basic;
-        const weapon = basic ? gearRef.current.basicGun : gearRef.current.signature;
+        const weapon = basic ? gearRef.current.normalAttack : gearRef.current.signature;
         p.attackTimer = effectiveStats.attackDurationMs;
         p.attackCooldown = basic ? effectiveStats.attackCooldownMs : weapon.cooldownMs;
         const fired = fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
@@ -1066,7 +1087,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       if (s.perk.echoT >= 0) {
         s.perk.echoT -= dt;
         if (s.perk.echoT < 0) {
-          const weapon = s.lastBasic ? gearRef.current.basicGun : gearRef.current.signature;
+          const weapon = s.lastBasic ? gearRef.current.normalAttack : gearRef.current.signature;
           fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
           spawnBurst(s.particles, (p.gx + 0.5) * TILE, (p.gy + 0.5) * TILE, ['#c084fc', '#fff'], 6, 70, 0);
         }
@@ -1609,7 +1630,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   cameraRef.current = camera;
   const toggleWeaponRef = useRef(toggleWeapon);
   toggleWeaponRef.current = toggleWeapon;
-  const currentWeapon = weaponSlot === 0 ? BASIC_GUN : signature;
+  const currentWeapon = weaponSlot === 0 ? normalDef : signature;
 
   const abilityDef = ABILITIES.find((a) => a.id === save.ability);
   const abilityBlockedHere = save.ability === 'killAll' && level.isBoss;
@@ -1887,7 +1908,7 @@ export function CharacterSelectScreen({
                 <div className="char-level">Lv {levelOf(c.id)} &nbsp;·&nbsp; OVRL {heroSnapshot(c, levelOf(c.id)).power}</div>
               )}
             </div>
-            {!unlocked && <p className="locked-note">🔒 Locked — {onlyHeroes ? <>start the tryout on the <a href="/events">Events</a> page.</> : 'get this hero from the Gacha.'}</p>}
+            {!unlocked && <p className="locked-note">🔒 Locked — {onlyHeroes ? <>start the tryout on the <a href="/events">Events</a> page.</> : WORLD_HERO_IDS.includes(c.id) ? <>collect their cards in the <a href="/world-tour">World Tour</a>.</> : 'get this hero from the Gacha.'}</p>}
             {trialEnd && <p className="trial-note">⏳ Trial · {formatTrialLeft(trialEnd)} left</p>}
             <p className="char-desc">{c.description}</p>
             <p className="char-passive"><strong>{c.stats.passiveName}</strong> — {c.stats.passiveDesc}</p>
@@ -1959,6 +1980,7 @@ export interface CustomPlay {
   rank?: { title: string; link: { href: string; label: string } }; // which ranking the runs go on
   craze?: { minutes: CrazeMinutes }; // a Multienemy Craze round
   race?: RaceConfig; // a PvP race against a ghost or a live player
+  onRun?: (stats: LevelRunStats, ticket: string | null) => void; // told about every finished run (the World Tour)
   chapters?: { title: string; text: string }[]; // a path: a story card is shown before each level
   pathName?: string;
   pathIcon?: string;
@@ -2057,6 +2079,10 @@ export default function TimeCrystalRPG({
   // Builder test plays never count.
   async function finishRun(level: LevelDef, stats: LevelRunStats): Promise<ClaimResult | null> {
     if (custom && custom.rewards === false) return null;
+    if (custom?.onRun) {
+      const ticket = ticketRef.current ? await ticketRef.current : null;
+      custom.onRun(stats, ticket);
+    }
     if (custom?.race) {
       const ticket = ticketRef.current ? await ticketRef.current : null;
       custom.race.onFinish({ timeMs: stats.timeMs, usedAbility: stats.usedAbility, replay: stats.replay }, ticket);
