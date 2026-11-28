@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabase } from './supabase';
 import { selectWithFallback } from './profileFields';
+import { allMaxedLevels, hasEverything } from './maxedAccounts';
 import { type SkillState, parseSkillState } from '../components/rpg/skills';
 
 export interface Progression {
@@ -15,14 +16,14 @@ export async function loadProgression(profileId: string): Promise<Progression | 
   const supabase = getSupabase();
   const { data: raw, error, upToDate } = await selectWithFallback(
     (columns) => supabase.from('profiles').select(columns).eq('id', profileId).maybeSingle(),
-    'aizodon, character_levels, aizodon_claimed_at, skills',
-    'aizodon, character_levels, aizodon_claimed_at'
+    'nickname, aizodon, character_levels, aizodon_claimed_at, skills',
+    'nickname, aizodon, character_levels, aizodon_claimed_at'
   );
   if (error || !raw) return null;
-  const data = raw as unknown as { aizodon?: number; character_levels?: Record<string, number>; aizodon_claimed_at?: string | null; skills?: unknown };
+  const data = raw as unknown as { nickname?: string; aizodon?: number; character_levels?: Record<string, number>; aizodon_claimed_at?: string | null; skills?: unknown };
   return {
     aizodon: data.aizodon ?? 0,
-    levels: (data.character_levels ?? {}) as Record<string, number>,
+    levels: hasEverything(data.nickname) ? allMaxedLevels() : ((data.character_levels ?? {}) as Record<string, number>),
     claimedAt: data.aizodon_claimed_at ?? null,
     skills: parseSkillState(data.skills),
     skillsReady: upToDate,

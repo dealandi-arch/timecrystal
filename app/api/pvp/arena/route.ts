@@ -4,6 +4,7 @@ import { LIVE_START_DELAY_MS, NO_SHOW_MS, type MatchRow, type PosRow, loadMatch,
 import { ARENA_D, ARENA_W, FIGHT_MS, MAX_HEIGHT, MAX_HITS_SENT, MAX_SHOTS_SENT } from '../../../../components/pvp/arenaConfig';
 import { type HitEvent, abilityOf, fightStatsOf, simulateHp } from '../../../../components/pvp/fightHeroes';
 import { UNLOCKABLE_CHARACTERS } from '../../../../components/rpg/gacha';
+import { hasEverything } from '../../../../lib/maxedAccounts';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,9 +57,9 @@ function cleanHits(raw: unknown, previous: number[]): number[] {
 async function heroAllowed(profileId: string, heroId: string): Promise<boolean> {
   if (!fightStatsOf(heroId)) return false;
   if (!UNLOCKABLE_CHARACTERS.includes(heroId)) return true;
-  const { data } = await getSupabase().from('profiles').select('owned_characters, trials').eq('id', profileId).maybeSingle();
-  const row = data as { owned_characters?: string[] | null; trials?: Record<string, string> | null } | null;
-  if (row?.owned_characters?.includes(heroId)) return true;
+  const { data } = await getSupabase().from('profiles').select('nickname, owned_characters, trials').eq('id', profileId).maybeSingle();
+  const row = data as { nickname?: string; owned_characters?: string[] | null; trials?: Record<string, string> | null } | null;
+  if (hasEverything(row?.nickname) || row?.owned_characters?.includes(heroId)) return true;
   const ends = row?.trials?.[heroId];
   return !!ends && new Date(ends).getTime() > Date.now();
 }

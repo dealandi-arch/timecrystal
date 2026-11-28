@@ -5,12 +5,17 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '17';
+export const CURRENT_UPDATE = '17.1';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '👑',
+    title: 'Godly Admin: every hero, maxed',
+    text: 'The Godly Admin now always has every hero at level 30, including new heroes added later.',
+  },
   {
     icon: '🏰',
     title: 'Crystal Plaza: a much bigger Player Fight',

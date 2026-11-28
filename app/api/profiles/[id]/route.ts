@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase, isBackendConfigured } from '../../../../lib/supabase';
 import { PROFILE_PAGE_EXTRAS, selectWithFallback, shownNameOf } from '../../../../lib/profileFields';
+import { allMaxedLevels, allOwnedHeroes, hasEverything } from '../../../../lib/maxedAccounts';
 
 const BASE = 'id, nickname, avatar_color, created_at';
 
@@ -46,8 +47,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       avatarPixels: profile.avatar_pixels ?? null,
       lastSeenAt: profile.last_seen_at ?? null,
       recentCharacters: profile.recent_characters ?? [],
-      ownedCharacters: profile.owned_characters ?? [],
-      characterLevels: profile.character_levels ?? {}
+      ownedCharacters: hasEverything(profile.nickname) ? allOwnedHeroes() : profile.owned_characters ?? [],
+      characterLevels: hasEverything(profile.nickname) ? allMaxedLevels() : profile.character_levels ?? {}
     },
     runs: (runs ?? []).map((r) => ({
       levelId: r.level_id,

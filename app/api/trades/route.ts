@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { allOwnedHeroes, hasEverything } from '../../../lib/maxedAccounts';
 import { getSupabase } from '../../../lib/supabase';
 import { loadCollection, requireSession, saveCollection } from '../../../lib/collectionServer';
 import { addNotification } from '../../../lib/notify';
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
     if (!give || !want) return NextResponse.json({ error: 'Check the amounts in your offer.' }, { status: 400 });
     if (!/^\d+$/.test(toId) || toId === auth.profileId) return NextResponse.json({ error: 'Pick another player to trade with.' }, { status: 400 });
     if (!give.shards && !Object.keys(give.cards).length && !want.shards && !Object.keys(want.cards).length) return NextResponse.json({ error: 'Add something to the trade.' }, { status: 400 });
-    const { data: other } = await supabase.from('profiles').select('id, owned_characters').eq('id', toId).maybeSingle();
+    const { data: other } = await supabase.from('profiles').select('id, nickname, owned_characters').eq('id', toId).maybeSingle();
     if (!other) return NextResponse.json({ error: 'That player doesn’t exist.' }, { status: 404 });
     const mine = await loadCollection(auth.profileId);
     if (!mine) return notReady();
@@ -99,7 +100,8 @@ export async function POST(req: NextRequest) {
       if (mine.owned.includes(id)) return NextResponse.json({ error: `You own ${heroName(id)}, so those cards can’t be traded.` }, { status: 400 });
       if ((mine.cards[id] ?? 0) < n) return NextResponse.json({ error: `You only have ${mine.cards[id] ?? 0} ${heroName(id)} card(s).` }, { status: 400 });
     }
-    const theirOwned = ((other as { owned_characters?: string[] }).owned_characters ?? []) as string[];
+    const them = other as { nickname?: string; owned_characters?: string[] };
+    const theirOwned: string[] = hasEverything(them.nickname) ? allOwnedHeroes() : them.owned_characters ?? [];
     for (const id of Object.keys(want.cards)) {
       if (theirOwned.includes(id)) return NextResponse.json({ error: `They own ${heroName(id)}, so they can’t trade those cards.` }, { status: 400 });
     }

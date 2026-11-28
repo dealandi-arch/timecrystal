@@ -4,6 +4,7 @@ import { getSupabase, isBackendConfigured } from './supabase';
 import { SESSION_COOKIE_NAME, verifySessionToken } from './session';
 import { type Cards, UNLOCKABLE_CHARACTERS, cleanCards } from '../components/rpg/gacha';
 import { selectWithFallback } from './profileFields';
+import { allOwnedHeroes, hasEverything } from './maxedAccounts';
 
 export interface Collection {
   shards: number;
@@ -31,14 +32,14 @@ export function requireSession(req: NextRequest): Authed {
 export async function loadCollection(profileId: string): Promise<Collection | null> {
   const { data, error, upToDate } = await selectWithFallback(
     (columns) => getSupabase().from('profiles').select(columns).eq('id', profileId).maybeSingle(),
-    'emerald_shards, owned_characters, hero_cards',
-    'emerald_shards, owned_characters'
+    'nickname, emerald_shards, owned_characters, hero_cards',
+    'nickname, emerald_shards, owned_characters'
   );
   if (error || !data) return null;
-  const row = data as unknown as { emerald_shards: number | null; owned_characters: string[] | null; hero_cards?: unknown };
+  const row = data as unknown as { nickname?: string; emerald_shards: number | null; owned_characters: string[] | null; hero_cards?: unknown };
   return {
     shards: row.emerald_shards ?? 0,
-    owned: (row.owned_characters ?? []).filter((id) => UNLOCKABLE_CHARACTERS.includes(id)),
+    owned: hasEverything(row.nickname) ? allOwnedHeroes() : (row.owned_characters ?? []).filter((id) => UNLOCKABLE_CHARACTERS.includes(id)),
     cards: cleanCards(row.hero_cards),
     cardsReady: upToDate,
   };
