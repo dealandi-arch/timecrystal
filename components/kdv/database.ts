@@ -2,6 +2,13 @@
 // These characters live only in the KDV database: they are NOT heroes in the main game.
 // 20 teams play in a league: yours plus the 19 below. Each AI team has 7 players, one per position (133 cards).
 
+// Words of the Time Crystal language used in the club names.
+export const KDV_WORDS: [string, string][] = [
+  ['Der', 'of the'], ['Copa', 'cup'], ['Unia', 'united'], ['Kluba', 'club'], ['FK / SK', 'football-style club, sporting club'], ['Atletik', 'athletic'],
+  ['Reja', 'royal'], ['Kastra', 'citadel'], ['Leones', 'lions'], ['Lupos', 'wolves'], ['Korvos', 'ravens'], ['Oro', 'gold'], ['Glasa', 'ice'], ['Nokta', 'night'],
+  ['Sablo', 'sand'], ['Stela', 'star'], ['Fyra', 'fire'], ['Forja', 'forge'], ['Ondaro', 'tide'], ['Altaro', 'rooftops'], ['Petra', 'stone'], ['Vilda', 'wild'], ['Kor', 'heart'],
+];
+
 export const KDV_NAME = 'Kerbe Der Vija Copa';
 export const KDV_MEANING = '“The Cup of Unity” in the Time Crystal tongue';
 
@@ -20,7 +27,8 @@ export const POSITION_BY_ID = Object.fromEntries(POSITIONS.map((p) => [p.id, p])
 
 export interface KdvTeam {
   id: string;
-  name: string;
+  name: string; // in the Time Crystal language
+  meaning: string; // what the name says
   crest: string;
   color: string;
   motto: string;
@@ -29,25 +37,25 @@ export interface KdvTeam {
 }
 
 export const KDV_TEAMS: KdvTeam[] = [
-  { id: 'aurum', name: 'Aurum Lions', crest: '🦁', color: '#d97706', motto: 'The pride never scatters.', rating: 120, players: ['Baraka Goldmane', 'Isolde Amberfield', 'Roan Sunhammer', 'Zuri Dashpelt', 'Cassian Honeyloom', 'Nala Brightbalm', 'Oriel Dawnsight'] },
-  { id: 'citadel', name: 'Royal Citadel', crest: '🏰', color: '#1d4ed8', motto: 'No gate falls twice.', rating: 114, players: ['Sir Aldric Vane', 'Dame Rosalind Keep', 'Godfrey Ironhand', 'Elowen Swiftlance', 'Percival Thread', 'Sister Maud Lowell', 'Merewen the Watchful'] },
-  { id: 'frostpeak', name: 'Frostpeak Wolves', crest: '🐺', color: '#38bdf8', motto: 'Cold hunts together.', rating: 109, players: ['Torvald Icewall', 'Sunniva Rimeguard', 'Brannoc Avalanche', 'Ylva Snowstep', 'Eirik Frostknot', 'Liv Hearthglow', 'Varg Whiteeye'] },
-  { id: 'starfall', name: 'Starfall Observatory', crest: '🔭', color: '#6d28d9', motto: 'We saw you coming.', rating: 105, players: ['Orson Meridian', 'Vesper Quill', 'Atlas Kepler-Rhee', 'Lyra Cometfoot', 'Caelum Strand', 'Selene Ashgrove', 'Io Starling'] },
-  { id: 'emberforge', name: 'Emberforge United', crest: '🔥', color: '#dc2626', motto: 'Shaped in the heat.', rating: 101, players: ['Bram Anvilback', 'Hesta Coalridge', 'Ignus Redmaul', 'Cinda Sparkrun', 'Wendel Bellows', 'Ashra Emberwell', 'Pyra Smokesight'] },
-  { id: 'thunder', name: 'Thunder Valley', crest: '⚡', color: '#eab308', motto: 'You hear us after.', rating: 98, players: ['Gunnar Stormgate', 'Teale Rainshield', 'Odo Thunderfist', 'Zephyra Bolt', 'Rhys Gustweaver', 'Marit Cloudmend', 'Tempe Skyreader'] },
-  { id: 'tidecrest', name: 'Tidecrest Mariners', crest: '🌊', color: '#0891b2', motto: 'The tide always returns.', rating: 96, players: ['Captain Ewan Breakwater', 'Marisol Deepkeel', 'Hollis Anchorson', 'Kai Spraydancer', 'Nerida Netweaver', 'Coralie Saltsong', 'Old Finnian Gull'] },
-  { id: 'clockwork', name: 'Clockwork Athletic', crest: '⚙️', color: '#a16207', motto: 'Right on time.', rating: 94, players: ['Unit Bastion', 'Ada Springcoil', 'Piston Magnus', 'Tick Veloce', 'Cog Harmony', 'Doctor Wren Oilcan', 'The Pendulum'] },
-  { id: 'nightveil', name: 'Nightveil Ravens', crest: '🦅', color: '#4c1d95', motto: 'Quiet wings, sharp beaks.', rating: 92, players: ['Corvin Blackdoor', 'Nyx Umberwall', 'Draven Hollowblow', 'Sable Fleetshade', 'Morwen Inkthread', 'Isra Moonsalve', 'Crow Mother Agatha'] },
-  { id: 'neon', name: 'Neon Circuit', crest: '💾', color: '#db2777', motto: 'Lag is for other people.', rating: 90, players: ['Firewall Fenn', 'Proxy Vale', 'Overclock Jax', 'Pixel Rushworth', 'Linka Mesh', 'Patch Nakamura-Cole', 'Query Quinn'] },
-  { id: 'verdant', name: 'Verdant Guardians', crest: '🌿', color: '#16a34a', motto: 'Roots before branches.', rating: 88, players: ['Oakley Barkshield', 'Fern Willowby', 'Bramble Tusk', 'Hazel Leapfrond', 'Ivy Vinecraft', 'Sorrel Greenhand', 'Moss Elderglen'] },
-  { id: 'sandstorm', name: 'Sandstorm Nomads', crest: '🐪', color: '#ca8a04', motto: 'The desert keeps score.', rating: 86, players: ['Rashid Dunewall', 'Samira Windbreak', 'Tamsin Rockjaw', 'Idris Sandrunner', 'Leila Tentweaver', 'Yusra Oasis', 'Zahir Mirage'] },
-  { id: 'lantern', name: 'Lantern Harbour', crest: '🏮', color: '#ea580c', motto: 'Leave a light on.', rating: 84, players: ['Dockmaster Hale', 'Pim Rushlight', 'Barnaby Winch', 'Suki Glowstep', 'Odile Wicklow', 'Nurse Tilly Marsh', 'The Lamplighter'] },
-  { id: 'moonlit', name: 'Moonlit Dancers', crest: '🌙', color: '#8b5cf6', motto: 'Every step is planned.', rating: 82, players: ['Alonzo Stillpose', 'Celestine Veil', 'Dario Spinfall', 'Pirouette Anais', 'Ribbon Esme', 'Luna Softstep', 'Madame Orla'] },
-  { id: 'reef', name: 'Coral Reef Rovers', crest: '🐠', color: '#0d9488', motto: 'Small fish, big shoal.', rating: 80, players: ['Shelly Clampett', 'Reef Okafor', 'Manta Brooks', 'Dart Pufferton', 'Anemone Joy', 'Pearl Tidewater', 'Octavia Eightsight'] },
-  { id: 'scrolls', name: 'Ancient Scrolls', crest: '📜', color: '#b45309', motto: 'It has been written.', rating: 78, players: ['Keeper Thaddeus', 'Vellum Priya', 'Tome Ruggiero', 'Quickink Mara', 'Binder Josephat', 'Archivist Nell', 'The Footnote'] },
-  { id: 'comets', name: 'Skyline Comets', crest: '☄️', color: '#2563eb', motto: 'Roofs are roads.', rating: 76, players: ['Brick Delacroix', 'Girder Sunny', 'Wrecker Mo', 'Vaulta Reyes', 'Zipline Teo', 'Doc Parapet', 'Antenna June'] },
-  { id: 'miners', name: 'Stonebreak Miners', crest: '⛏️', color: '#64748b', motto: 'One more swing.', rating: 73, players: ['Boulder Brigid', 'Pitprop Evan', 'Hammer Hollis', 'Nugget Faraday', 'Rope Lindqvist', 'Canary Dot', 'Lamp Osei'] },
-  { id: 'circus', name: 'Wildheart Circus', crest: '🎪', color: '#e11d48', motto: 'Expect anything.', rating: 70, players: ['Strongman Otto', 'Netta Safety', 'Cannonball Remy', 'Flip Marigold', 'Juggler Santi', 'Clover the Clown', 'Fortune Delphine'] },
+  { id: 'aurum', name: 'Leones Der Oro', meaning: 'Lions of Gold', crest: '🦁', color: '#d97706', motto: 'The pride never scatters.', rating: 120, players: ['Baraka Goldmane', 'Isolde Amberfield', 'Roan Sunhammer', 'Zuri Dashpelt', 'Cassian Honeyloom', 'Nala Brightbalm', 'Oriel Dawnsight'] },
+  { id: 'citadel', name: 'Reja Kastra FK', meaning: 'Royal Citadel', crest: '🏰', color: '#1d4ed8', motto: 'No gate falls twice.', rating: 114, players: ['Sir Aldric Vane', 'Dame Rosalind Keep', 'Godfrey Ironhand', 'Elowen Swiftlance', 'Percival Thread', 'Sister Maud Lowell', 'Merewen the Watchful'] },
+  { id: 'frostpeak', name: 'Lupos Der Glasa', meaning: 'Wolves of the Ice', crest: '🐺', color: '#38bdf8', motto: 'Cold hunts together.', rating: 109, players: ['Torvald Icewall', 'Sunniva Rimeguard', 'Brannoc Avalanche', 'Ylva Snowstep', 'Eirik Frostknot', 'Liv Hearthglow', 'Varg Whiteeye'] },
+  { id: 'starfall', name: 'Atletik Stelavista', meaning: 'Star-Watch Athletic', crest: '🔭', color: '#6d28d9', motto: 'We saw you coming.', rating: 105, players: ['Orson Meridian', 'Vesper Quill', 'Atlas Kepler-Rhee', 'Lyra Cometfoot', 'Caelum Strand', 'Selene Ashgrove', 'Io Starling'] },
+  { id: 'emberforge', name: 'Unia Fyraforja', meaning: 'Emberforge United', crest: '🔥', color: '#dc2626', motto: 'Shaped in the heat.', rating: 101, players: ['Bram Anvilback', 'Hesta Coalridge', 'Ignus Redmaul', 'Cinda Sparkrun', 'Wendel Bellows', 'Ashra Emberwell', 'Pyra Smokesight'] },
+  { id: 'thunder', name: 'Tronaval SK', meaning: 'Thunder Valley', crest: '⚡', color: '#eab308', motto: 'You hear us after.', rating: 98, players: ['Gunnar Stormgate', 'Teale Rainshield', 'Odo Thunderfist', 'Zephyra Bolt', 'Rhys Gustweaver', 'Marit Cloudmend', 'Tempe Skyreader'] },
+  { id: 'tidecrest', name: 'Marinos Der Ondaro', meaning: 'Mariners of the Tide', crest: '🌊', color: '#0891b2', motto: 'The tide always returns.', rating: 96, players: ['Captain Ewan Breakwater', 'Marisol Deepkeel', 'Hollis Anchorson', 'Kai Spraydancer', 'Nerida Netweaver', 'Coralie Saltsong', 'Old Finnian Gull'] },
+  { id: 'clockwork', name: 'Horlamek Atletik', meaning: 'Clockwork Athletic', crest: '⚙️', color: '#a16207', motto: 'Right on time.', rating: 94, players: ['Unit Bastion', 'Ada Springcoil', 'Piston Magnus', 'Tick Veloce', 'Cog Harmony', 'Doctor Wren Oilcan', 'The Pendulum'] },
+  { id: 'nightveil', name: 'Korvos Der Nokta', meaning: 'Ravens of the Night', crest: '🦅', color: '#4c1d95', motto: 'Quiet wings, sharp beaks.', rating: 92, players: ['Corvin Blackdoor', 'Nyx Umberwall', 'Draven Hollowblow', 'Sable Fleetshade', 'Morwen Inkthread', 'Isra Moonsalve', 'Crow Mother Agatha'] },
+  { id: 'neon', name: 'Neonika Zirkva FK', meaning: 'Neon Circuit', crest: '💾', color: '#db2777', motto: 'Lag is for other people.', rating: 90, players: ['Firewall Fenn', 'Proxy Vale', 'Overclock Jax', 'Pixel Rushworth', 'Linka Mesh', 'Patch Nakamura-Cole', 'Query Quinn'] },
+  { id: 'verdant', name: 'Verdaguarda SK', meaning: 'Green Guardians', crest: '🌿', color: '#16a34a', motto: 'Roots before branches.', rating: 88, players: ['Oakley Barkshield', 'Fern Willowby', 'Bramble Tusk', 'Hazel Leapfrond', 'Ivy Vinecraft', 'Sorrel Greenhand', 'Moss Elderglen'] },
+  { id: 'sandstorm', name: 'Nomadas Der Sablo', meaning: 'Nomads of the Sand', crest: '🐪', color: '#ca8a04', motto: 'The desert keeps score.', rating: 86, players: ['Rashid Dunewall', 'Samira Windbreak', 'Tamsin Rockjaw', 'Idris Sandrunner', 'Leila Tentweaver', 'Yusra Oasis', 'Zahir Mirage'] },
+  { id: 'lantern', name: 'Portu Lantera FK', meaning: 'Lantern Harbour', crest: '🏮', color: '#ea580c', motto: 'Leave a light on.', rating: 84, players: ['Dockmaster Hale', 'Pim Rushlight', 'Barnaby Winch', 'Suki Glowstep', 'Odile Wicklow', 'Nurse Tilly Marsh', 'The Lamplighter'] },
+  { id: 'moonlit', name: 'Lunadanza Kluba', meaning: 'Moon Dancers Club', crest: '🌙', color: '#8b5cf6', motto: 'Every step is planned.', rating: 82, players: ['Alonzo Stillpose', 'Celestine Veil', 'Dario Spinfall', 'Pirouette Anais', 'Ribbon Esme', 'Luna Softstep', 'Madame Orla'] },
+  { id: 'reef', name: 'Koralis Rovra', meaning: 'Coral Reef Rovers', crest: '🐠', color: '#0d9488', motto: 'Small fish, big shoal.', rating: 80, players: ['Shelly Clampett', 'Reef Okafor', 'Manta Brooks', 'Dart Pufferton', 'Anemone Joy', 'Pearl Tidewater', 'Octavia Eightsight'] },
+  { id: 'scrolls', name: 'Skrolas Antika', meaning: 'Ancient Scrolls', crest: '📜', color: '#b45309', motto: 'It has been written.', rating: 78, players: ['Keeper Thaddeus', 'Vellum Priya', 'Tome Ruggiero', 'Quickink Mara', 'Binder Josephat', 'Archivist Nell', 'The Footnote'] },
+  { id: 'comets', name: 'Kometas Der Altaro', meaning: 'Comets of the Rooftops', crest: '☄️', color: '#2563eb', motto: 'Roofs are roads.', rating: 76, players: ['Brick Delacroix', 'Girder Sunny', 'Wrecker Mo', 'Vaulta Reyes', 'Zipline Teo', 'Doc Parapet', 'Antenna June'] },
+  { id: 'miners', name: 'Petramina Unia', meaning: 'Stone-Mine United', crest: '⛏️', color: '#64748b', motto: 'One more swing.', rating: 73, players: ['Boulder Brigid', 'Pitprop Evan', 'Hammer Hollis', 'Nugget Faraday', 'Rope Lindqvist', 'Canary Dot', 'Lamp Osei'] },
+  { id: 'circus', name: 'Sirka Vildakor', meaning: 'Wildheart Circus', crest: '🎪', color: '#e11d48', motto: 'Expect anything.', rating: 70, players: ['Strongman Otto', 'Netta Safety', 'Cannonball Remy', 'Flip Marigold', 'Juggler Santi', 'Clover the Clown', 'Fortune Delphine'] },
 ];
 
 export interface KdvPlayer {

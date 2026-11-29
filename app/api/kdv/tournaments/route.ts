@@ -6,13 +6,14 @@ import { addNotification } from '../../../../lib/notify';
 import { kdvNotReady, loadKdvRow, saveOf } from '../../../../lib/kdvServer';
 import { newBattle } from '../../../../components/kdv/engine';
 import { squadComplete, squadOverall, yourSquad } from '../../../../components/kdv/league';
+import { type CardProgress, merchValue } from '../../../../components/kdv/economy';
 
 export const dynamic = 'force-dynamic';
 
 interface Entry {
   tournament_id: number;
   profile_id: string;
-  team: { teamName: string; picks: Record<string, string> };
+  team: { teamName: string; picks: Record<string, string>; cards?: Record<string, CardProgress>; crest?: string };
 }
 interface MatchRow {
   id: number;
@@ -49,7 +50,7 @@ async function overview(me: string) {
       // The tournament table: a win is 3 points, a draw 1.
       const standings = mine
         .map((e) => {
-          const row = { profileId: e.profile_id, player: names.get(e.profile_id) ?? 'Unknown', teamName: e.team.teamName, overall: squadOverall(e.team.picks), p: 0, w: 0, d: 0, l: 0, kf: 0, ka: 0, pts: 0 };
+          const row = { profileId: e.profile_id, player: names.get(e.profile_id) ?? 'Unknown', teamName: e.team.teamName, overall: squadOverall(e.team.picks, e.team.cards), p: 0, w: 0, d: 0, l: 0, kf: 0, ka: 0, pts: 0 };
           for (const m of played) {
             if (m.status !== 'done' || (m.a_id !== e.profile_id && m.b_id !== e.profile_id)) continue;
             const isA = m.a_id === e.profile_id;
@@ -139,7 +140,9 @@ export async function POST(req: NextRequest) {
     if (!squadComplete(save.picks)) return bad('Pick all 7 starters and 3 subs before joining.');
     // The squad is locked in as it is when you join. Leave and join again to change it before the start.
     await supabase.from('kdv_entries').delete().eq('tournament_id', id).eq('profile_id', me);
-    const { error } = await supabase.from('kdv_entries').insert({ tournament_id: id, profile_id: me, team: { teamName: save.teamName, picks: save.picks } });
+    // Upgrades, evolutions and your crest come with you (one-match boosts don't).
+    const cards = Object.fromEntries(Object.values(save.picks).filter((c) => save.cards[c]).map((c) => [c, save.cards[c]]));
+    const { error } = await supabase.from('kdv_entries').insert({ tournament_id: id, profile_id: me, team: { teamName: save.teamName, picks: save.picks, cards, crest: merchValue(save.equipped, 'crest') } });
     return error ? kdvNotReady() : reply({ message: 'You’re in. Your squad is locked in for this tournament.' });
   }
 
@@ -169,7 +172,8 @@ export async function POST(req: NextRequest) {
       // The second player arrives: the battle begins. The first player is side A.
       const first = entries.find((e) => e.profile_id === existing.a_id)!;
       const second = entries.find((e) => e.profile_id === existing.b_id)!;
-      const state = newBattle(yourSquad(first.team.teamName, first.team.picks), yourSquad(second.team.teamName, second.team.picks));
+      const squadOf = (e: Entry) => yourSquad(e.team.teamName, e.team.picks, { cards: e.team.cards, crest: e.team.crest });
+      const state = newBattle(squadOf(first), squadOf(second));
       await supabase.from('kdv_matches').update({ status: 'live', state, orders: {}, round_started_at: new Date().toISOString() }).eq('id', existing.id).eq('status', 'waiting');
     }
     return reply({ matchId: existing.id });

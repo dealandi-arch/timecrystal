@@ -1969,3 +1969,66 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 .kdv-tournament { margin: 1rem 0; }
 .kdv-club { margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 10px; border: 2px solid; }
 .kdv-club summary { cursor: pointer; }
+
+/* KDV: Maromono shop, evolutions and merch */
+.kdv-ovr sup { font-size: 0.75rem; margin-left: 0.15rem; color: #14532d; }
+.kdv-evo { font-size: 0.68rem; font-weight: 900; text-transform: uppercase; padding: 0.05rem 0.4rem; border-radius: 999px; background: #0f172a; color: #fde047; }
+.kdv-card.evo-2 { box-shadow: 0 0 12px rgba(253, 224, 71, 0.75); }
+.kdv-card.evo-3 { background: linear-gradient(155deg, #fef08a, #f0abfc 40%, #67e8f9 75%, #fef08a); border-color: #fde047; box-shadow: 0 0 20px rgba(240, 171, 252, 0.85); }
+.kdv-card.frame-flame { border: 5px solid #ea580c; box-shadow: 0 0 14px #fb923c; }
+.kdv-card.frame-frost { border: 5px solid #38bdf8; box-shadow: 0 0 14px #bae6fd; }
+.kdv-card.frame-royal { border: 5px double #facc15; box-shadow: 0 0 14px #a855f7; }
+.banner-sunset { background: linear-gradient(135deg, rgba(234, 88, 12, 0.45), rgba(190, 24, 93, 0.35)) !important; }
+.banner-ocean { background: linear-gradient(135deg, rgba(8, 145, 178, 0.45), rgba(30, 58, 138, 0.45)) !important; }
+.banner-aurora { background: linear-gradient(120deg, rgba(34, 197, 94, 0.4), rgba(56, 189, 248, 0.35), rgba(168, 85, 247, 0.45)) !important; }
+.kdv-shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.6rem; margin: 0.6rem 0; }
+.kdv-item { display: grid; gap: 0.3rem; justify-items: center; text-align: center; padding: 0.7rem 0.5rem; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.04); }
+.kdv-item.on { border-color: #4ade80; }
+.kdv-item .big { font-size: 1.9rem; line-height: 1; }
+.kdv-swatch { width: 100%; height: 2.4rem; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.3); }
+
+/* KDV: characters and the match you watch */
+.kdv-portrait { image-rendering: pixelated; display: block; }
+.kdv-face { position: relative; display: grid; place-items: center; width: 4.2rem; height: 4.2rem; border-radius: 50%; border: 2px solid #fff; }
+.kdv-badge { position: absolute; right: -0.35rem; bottom: -0.25rem; font-size: 1.05rem; background: #fff; border-radius: 50%; padding: 0 0.15rem; }
+.kdv-match { margin: 0.5rem 0; }
+.kdv-scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.75rem; align-items: center; padding: 0.5rem 0.8rem; border-radius: 12px; background: #0b1020; border: 2px solid #334155; font-weight: 800; }
+.kdv-scoreboard span:last-child { text-align: right; }
+.kdv-scoreboard b { font-size: 1.8rem; font-variant-numeric: tabular-nums; color: #fde047; }
+.kdv-progress { position: relative; height: 1.15rem; margin: 0.35rem 0; border-radius: 8px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.kdv-progress i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); transition: width 0.4s ease; }
+.kdv-progress small { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; text-shadow: 0 1px 3px #000; }
+.kdv-stage { position: relative; width: 100%; aspect-ratio: 16 / 10; min-height: 19rem; border-radius: 14px; overflow: hidden; border: 3px solid #a7f3d0; background: repeating-linear-gradient(90deg, #14603a 0 10%, #176b42 10% 20%); }
+.kdv-halfway { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.4); }
+.kdv-halfway::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5.5rem; height: 5.5rem; transform: translate(-50%, -50%); border: 2px solid rgba(255, 255, 255, 0.4); border-radius: 50%; }
+.kdv-actor { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 1px; width: 4.4rem; transition: left 0.18s ease-out, top 0.18s ease-out, opacity 0.3s, filter 0.2s; z-index: 1; }
+.kdv-actor-hp { width: 2.8rem; height: 0.38rem; border-radius: 4px; background: rgba(0, 0, 0, 0.65); overflow: hidden; }
+.kdv-actor-hp i { display: block; height: 100%; transition: width 0.25s; }
+.kdv-actor-name { font-size: 0.62rem; font-weight: 800; white-space: nowrap; padding: 0 0.25rem; border-radius: 4px; background: rgba(2, 6, 23, 0.7); }
+.kdv-actor.yours .kdv-actor-name { background: rgba(8, 112, 150, 0.9); }
+.kdv-actor.down { opacity: 0.28; filter: grayscale(1); }
+.kdv-actor.down .kdv-portrait { rotate: 90deg; }
+.kdv-actor.attacking { z-index: 3; filter: drop-shadow(0 0 8px #fde047); }
+.kdv-actor.struck { animation: kdv-shake 0.35s; filter: brightness(1.6) drop-shadow(0 0 8px #ef4444); }
+.kdv-actor.dodged { translate: 0 -0.7rem; }
+.kdv-actor.healed { filter: drop-shadow(0 0 10px #4ade80); }
+.kdv-actor.unleashed { z-index: 3; scale: 1.28; filter: drop-shadow(0 0 14px #f97316); }
+.kdv-actor.arrived { animation: kdv-arrive 0.6s; }
+.kdv-float { position: absolute; top: -0.9rem; font-weight: 900; font-size: 0.95rem; color: #fecaca; text-shadow: 0 1px 3px #000, 0 0 4px #000; animation: kdv-rise 0.5s ease-out forwards; white-space: nowrap; }
+.kdv-float.crit { color: #fde047; font-size: 1.25rem; }
+.kdv-float.heal { color: #86efac; }
+.kdv-float.miss { color: #e2e8f0; font-size: 0.75rem; }
+.kdv-goal { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); z-index: 4; display: grid; justify-items: center; padding: 0.35rem 1rem; border-radius: 12px; background: rgba(2, 6, 23, 0.9); border: 2px solid #fde047; animation: kdv-arrive 0.35s; white-space: nowrap; }
+.kdv-goal b { color: #fde047; font-size: 1.15rem; letter-spacing: 0.06em; }
+.kdv-commentary { min-height: 1.5rem; font-weight: 700; margin: 0.45rem 0; }
+.kdv-controls .on { outline: 2px solid #67e8f9; }
+.kdv-scorers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.kdv-scorers ul { list-style: none; margin: 0.25rem 0; padding: 0; display: grid; gap: 0.2rem; font-size: 0.88rem; }
+.kdv-squads { margin: 0.4rem 0; }
+.kdv-squads summary { cursor: pointer; font-weight: 700; }
+.kdv-rules li { margin: 0.25rem 0; }
+@keyframes kdv-shake { 25% { margin-left: -0.35rem; } 50% { margin-left: 0.35rem; } 75% { margin-left: -0.2rem; } }
+@keyframes kdv-rise { from { translate: 0 0.5rem; opacity: 0.2; } to { translate: 0 -0.6rem; opacity: 1; } }
+@keyframes kdv-arrive { from { scale: 0.3; opacity: 0; } }
+@media (max-width: 560px) { .kdv-actor { width: 3rem; } .kdv-actor .kdv-portrait { width: 30px !important; height: 30px !important; } .kdv-actor-name { font-size: 0.5rem; } .kdv-actor-hp { width: 2rem; } }
+@media (prefers-reduced-motion: reduce) { .kdv-actor, .kdv-float, .kdv-goal { animation: none !important; transition: none !important; } }

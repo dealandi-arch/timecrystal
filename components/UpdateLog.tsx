@@ -5,12 +5,24 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '21';
+export const CURRENT_UPDATE = '23';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '📺',
+    title: 'Watch the Cup of Unity',
+    text: 'Matches now play out on the pitch: watch every strike, dodge, heal and knockout, with a scoreboard and the list of who scored. Pause, speed up or skip, and watch the AI teams’ matches too. Every player now has a pixel-art character, the clubs have names in the Time Crystal language, and there’s a Rules page. Your squad and progress stay as they were.',
+    href: '/kdv',
+  },
+  {
+    icon: 'Ⓜ️',
+    title: 'Maromono: evolutions, boosts and club merch',
+    text: 'The Cup of Unity has its own money, Maromono, earned only by playing. Use it to buy the exact player card you want, upgrade cards, evolve them through Rising, Elite and Unity Legend, buy one-match boosts, and dress your club with crests, banners, card frames and manager titles.',
+    href: '/kdv',
+  },
   {
     icon: '🏆',
     title: 'Kerbe Der Vija Copa: the Cup of Unity',

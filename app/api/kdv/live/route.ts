@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
+import { loadKdvRow, recordAppearances, saveOf, writeKdv } from '../../../../lib/kdvServer';
+import { TOURNAMENT_REWARD } from '../../../../components/kdv/economy';
 import { type BattleState, type Command, aiCommand, cleanCommand, playRound } from '../../../../components/kdv/engine';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +41,21 @@ async function write(row: Row, patch: Record<string, unknown>): Promise<boolean>
   return !error && !!data?.length;
 }
 
+// Both players earn Maromono when a tournament match ends, and their cards get it on their record.
+async function payPlayers(row: Row, state: BattleState) {
+  for (const [side, profileId] of [row.a_id, row.b_id].entries()) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const player = await loadKdvRow(profileId);
+      if (!player) break;
+      const save = saveOf(player);
+      const result = state.winner === null ? 'draw' : state.winner === side ? 'win' : 'loss';
+      save.maromono += TOURNAMENT_REWARD[result];
+      recordAppearances(save, state.sides[side].field.map((f) => f.id), result === 'win');
+      if (await writeKdv(profileId, player, save)) break;
+    }
+  }
+}
+
 async function advance(row: Row): Promise<Row> {
   if (row.status !== 'live' || !row.state) return row;
   const orders = row.orders ?? {};
@@ -55,7 +72,8 @@ async function advance(row: Row): Promise<Row> {
     patch.b_kos = state.sides[1].kos;
     patch.finished_at = new Date().toISOString();
   }
-  await write(row, patch);
+  // Only the request that actually saves the final round pays out, so nobody is paid twice.
+  if ((await write(row, patch)) && state.over) await payPlayers(row, state);
   return (await load(row.id)) ?? row;
 }
 

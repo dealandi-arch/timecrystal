@@ -30,7 +30,10 @@ export interface Fighter {
   ovr: number;
   hp: number;
   maxHp: number;
-  unleashed: boolean; // already used their all-out move
+  unleashed: boolean; // has no all-out moves left
+  charges: number; // all-out moves left (a Unity Legend has two)
+  power: number; // attack multiplier from evolutions and boosts
+  crit: number; // extra chance of a big hit
 }
 
 export interface Side {
@@ -41,9 +44,27 @@ export interface Side {
   kos: number; // opponents this side has knocked out
 }
 
+// One moment of a round, in order, so it can be watched back. `hp` is the target's health right after it.
+export type BattleEvent =
+  | { t: 'sub'; side: number; id: string; text: string }
+  | { t: 'unleash'; side: number; id: string; text: string }
+  | { t: 'hit'; side: number; from: string; to: string; amount: number; crit: boolean; ko: boolean; hp: number; text: string }
+  | { t: 'miss'; side: number; from: string; to: string; text: string }
+  | { t: 'heal'; side: number; from: string | null; to: string; amount: number; hp: number; text: string };
+
+// A score: one fighter knocking out another.
+export interface Score {
+  round: number;
+  side: number; // the side that scored
+  by: string; // the scorer's name
+  victim: string;
+}
+
 export interface BattleState {
   round: number; // rounds played
   sides: [Side, Side];
+  events: BattleEvent[]; // the last round, moment by moment
+  scorers: Score[]; // every knockout of the match, in order
   log: string[]; // what happened in the last round
   over: boolean;
   winner: 0 | 1 | null; // null while playing, or a draw once over
@@ -52,18 +73,20 @@ export interface BattleState {
 export interface SquadEntry {
   name: string;
   crest: string;
-  field: KdvPlayer[];
-  bench: KdvPlayer[];
+  field: (KdvPlayer & { evo?: number })[];
+  bench: (KdvPlayer & { evo?: number })[];
+  boost?: { health: number; attack: number; crit: number }; // a one-match boost for the whole team
 }
 
-export function makeFighter(p: KdvPlayer): Fighter {
-  const hp = Math.round((80 + p.ovr) * (p.pos === 'GRD' ? 1.3 : 1));
-  return { id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, hp, maxHp: hp, unleashed: false };
+export function makeFighter(p: KdvPlayer & { evo?: number }, boost?: SquadEntry['boost']): Fighter {
+  const evo = p.evo ?? 0;
+  const hp = Math.round((80 + p.ovr) * (p.pos === 'GRD' ? 1.3 : 1) * (evo >= 1 ? 1.08 : 1) * (boost?.health ?? 1));
+  return { id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, hp, maxHp: hp, unleashed: false, charges: evo >= 3 ? 2 : 1, power: (evo >= 2 ? 1.08 : 1) * (boost?.attack ?? 1), crit: boost?.crit ?? 0 };
 }
 
 export function newBattle(a: SquadEntry, b: SquadEntry): BattleState {
-  const side = (s: SquadEntry): Side => ({ name: s.name, crest: s.crest, field: s.field.map(makeFighter), bench: s.bench.map(makeFighter), kos: 0 });
-  return { round: 0, sides: [side(a), side(b)], log: ['The two teams line up.'], over: false, winner: null };
+  const side = (s: SquadEntry): Side => ({ name: s.name, crest: s.crest, field: s.field.map((p) => makeFighter(p, s.boost)), bench: s.bench.map((p) => makeFighter(p, s.boost)), kos: 0 });
+  return { round: 0, sides: [side(a), side(b)], events: [], scorers: [], log: ['The two teams line up.'], over: false, winner: null };
 }
 
 const standing = (s: Side) => s.field.filter((f) => f.hp > 0);
@@ -103,6 +126,8 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
   const state: BattleState = JSON.parse(JSON.stringify(previous));
   state.round++;
   const log: string[] = [];
+  const events: BattleEvent[] = [];
+  state.scorers ??= []; // matches saved before scorers were recorded
 
   // Substitutions happen first: the new fighter takes the old one's place, at full health.
   state.sides.forEach((side, i) => {
@@ -112,6 +137,7 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
     const inn = side.bench.findIndex((f) => f.id === sub.in);
     if (out < 0 || inn < 0) return;
     log.push(`🔁 ${side.name}: ${side.bench[inn].name} comes on for ${side.field[out].name}.`);
+    events.push({ t: 'sub', side: i, id: side.bench[inn].id, text: log[log.length - 1] });
     side.field[out] = side.bench[inn];
     side.bench.splice(inn, 1);
   });
@@ -122,6 +148,7 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
     const best = [...side.bench].sort((x, y) => y.ovr - x.ovr)[0];
     side.bench.splice(side.bench.indexOf(best), 1);
     log.push('🆘 ' + side.name + ': ' + best.name + ' rushes on!');
+    events.push({ t: 'sub', side: state.sides.indexOf(side), id: best.id, text: log[log.length - 1] });
     side.field[0] = best;
   }
 
@@ -144,7 +171,10 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
       const unleashed = commands[i].unleash === f.id && !f.unleashed;
       const strikes = f.pos === 'STR' ? 2 : 1;
       const power = f.pos === 'BRK' ? 1.35 : f.pos === 'STR' ? 0.65 : f.pos === 'MND' ? 0.45 : f.pos === 'GRD' ? 0.75 : f.pos === 'WRD' ? 0.85 : 1;
-      if (unleashed) log.push(`💥 ${f.name} is unleashed!`);
+      if (unleashed) {
+        log.push(`💥 ${f.name} is unleashed!`);
+        events.push({ t: 'unleash', side: i, id: f.id, text: log[log.length - 1] });
+      }
       for (let k = 0; k < strikes; k++) {
         const targets = standing(foe);
         if (!targets.length) break;
@@ -154,25 +184,48 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
         else if (commands[i].shout === 'focus' && random() < 0.7) to = mostHurt(targets);
         const guard = targets.find((t) => t.pos === 'GRD');
         if (guard && to !== guard && random() < 0.3) to = guard;
-        if (random() < foeDodge) continue;
-        const crit = random() < (f.pos === 'SEE' ? 0.22 : 0.08);
+        if (random() < foeDodge) {
+          hits.push({ from: f, to, amount: 0, crit: false, side: i });
+          continue;
+        }
+        const crit = random() < (f.pos === 'SEE' ? 0.22 : 0.08) + (f.crit ?? 0);
         // A defender who has been unleashed this round is wide open.
         const exposed = commands[1 - i].unleash === to.id ? 1.3 : 1;
-        const amount = f.ovr * 0.22 * power * teamAttack * mine.atk * theirs.taken * foeGuard * exposed * (unleashed ? 1.7 : 1) * (crit ? 1.6 : 1) * (0.7 + random() * 0.6);
+        const amount = f.ovr * 0.22 * power * teamAttack * mine.atk * theirs.taken * foeGuard * exposed * (unleashed ? 1.7 : 1) * (crit ? 1.6 : 1) * (f.power ?? 1) * (0.7 + random() * 0.6);
         hits.push({ from: f, to, amount: Math.max(1, Math.round(amount)), crit, side: i });
       }
-      if (unleashed) f.unleashed = true;
+      if (unleashed) {
+        f.charges = (f.charges ?? 1) - 1;
+        f.unleashed = f.charges <= 0;
+      }
     }
   });
 
+  // Strikes land in a mixed-up order (it doesn't change who gets hurt, only who gets the score).
+  for (let i = hits.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [hits[i], hits[j]] = [hits[j], hits[i]];
+  }
   for (const hit of hits) {
     if (hit.to.hp <= 0) continue;
-    hit.to.hp = Math.max(0, hit.to.hp - hit.amount);
-    if (hit.crit) log.push(`⭐ ${hit.from.name} lands a huge hit on ${hit.to.name} (${hit.amount}).`);
-    if (hit.to.hp === 0) {
-      state.sides[hit.side].kos++;
-      log.push(`❌ ${hit.from.name} knocks out ${hit.to.name}!`);
+    if (!hit.amount) {
+      events.push({ t: 'miss', side: hit.side, from: hit.from.id, to: hit.to.id, text: `💨 ${hit.to.name} dodges ${hit.from.name}.` });
+      continue;
     }
+    hit.to.hp = Math.max(0, hit.to.hp - hit.amount);
+    const ko = hit.to.hp === 0;
+    let text = `⚔️ ${hit.from.name} hits ${hit.to.name} for ${hit.amount}.`;
+    if (hit.crit) {
+      text = `⭐ ${hit.from.name} lands a huge hit on ${hit.to.name} (${hit.amount}).`;
+      log.push(text);
+    }
+    if (ko) {
+      state.sides[hit.side].kos++;
+      state.scorers.push({ round: state.round, side: hit.side, by: hit.from.name, victim: hit.to.name });
+      text = `❌ ${hit.from.name} knocks out ${hit.to.name}!`;
+      log.push(text);
+    }
+    events.push({ t: 'hit', side: hit.side, from: hit.from.id, to: hit.to.id, amount: hit.amount, crit: hit.crit, ko, hp: hit.to.hp, text });
   }
 
   // Healing and rallying, for whoever is still up.
@@ -181,9 +234,18 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
       const hurt = standing(side).filter((f) => f.hp < f.maxHp);
       if (!hurt.length) break;
       const who = mostHurt(hurt);
-      who.hp = Math.min(who.maxHp, who.hp + Math.round(mender.ovr * 0.2));
+      const gain = Math.min(who.maxHp - who.hp, Math.round(mender.ovr * 0.2));
+      who.hp += gain;
+      events.push({ t: 'heal', side: i, from: mender.id, to: who.id, amount: gain, hp: who.hp, text: `💚 ${mender.name} heals ${who.name} (+${gain}).` });
     }
-    if (commands[i].shout === 'rally') for (const f of standing(side)) f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.04));
+    if (commands[i].shout === 'rally') {
+      for (const f of standing(side)) {
+        const gain = Math.min(f.maxHp - f.hp, Math.round(f.maxHp * 0.04));
+        if (gain <= 0) continue;
+        f.hp += gain;
+        events.push({ t: 'heal', side: i, from: null, to: f.id, amount: gain, hp: f.hp, text: `📣 ${f.name} rallies (+${gain}).` });
+      }
+    }
   });
 
   const up = state.sides.map((s) => standing(s).length);
@@ -199,6 +261,7 @@ export function playRound(previous: BattleState, commands: [Command, Command], r
   }
   if (state.over) log.push(state.winner === null ? '🤝 Full time: it’s a draw.' : `🏆 ${state.sides[state.winner].name} win!`);
   state.log = log;
+  state.events = events;
   return state;
 }
 
@@ -223,6 +286,28 @@ export function aiCommand(state: BattleState, sideIndex: 0 | 1, random: () => nu
     unleash: stars.length && random() < 0.25 ? stars[0].id : null,
     target: targets.length && random() < 0.2 ? mostHurt(targets).id : null,
   };
+}
+
+// A random number generator that always gives the same run for the same seed, so a match can be watched again.
+export function seededRandom(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Every round from here to full time (the computer gives both sides' orders), one state per round.
+export function playToEnd(state: BattleState, random: () => number = Math.random): BattleState[] {
+  const frames: BattleState[] = [];
+  let s = state;
+  while (!s.over) {
+    s = playRound(s, [aiCommand(s, 0, random), aiCommand(s, 1, random)], random);
+    frames.push(s);
+  }
+  return frames;
 }
 
 // Plays a battle to the end with the computer giving both sides' orders.

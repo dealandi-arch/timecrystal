@@ -1,14 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import MatchStage from './MatchStage';
+import KdvRules from './KdvRules';
 import { useProfile } from '../profile/ProfileContext';
 import { useCollection } from '../profile/CollectionContext';
 import KdvCard from './KdvCard';
 import BattleView from './BattleView';
 import Tournaments from './Tournaments';
+import KdvShop from './KdvShop';
+import { BOOSTS, type CardProgress, type Equipped, MARO, boostedOvr, merchValue } from './economy';
 import { KDV_PLAYERS, KDV_PLAYER_BY_ID, KDV_TEAMS, KDV_TEAM_BY_ID, POSITIONS, POSITION_BY_ID, type Position } from './database';
-import { ALL_SLOTS, MATCHDAYS, STARTER_SLOTS, SUB_SLOTS, type TableRow, YOU, squadComplete, squadOverall, yourOpponent } from './league';
-import type { BattleState, Command } from './engine';
+import { ALL_SLOTS, type AiMatch, MATCHDAYS, STARTER_SLOTS, SUB_SLOTS, type TableRow, YOU, aiBattle, squadComplete, squadOverall, yourOpponent } from './league';
+import { type BattleState, type Command, playToEnd, seededRandom } from './engine';
 
 interface View {
   teamName: string;
@@ -18,9 +22,16 @@ interface View {
   cost: { shards: number; aizodon: number };
   shards: number;
   aizodon: number;
-  season: { n: number; day: number; table: TableRow[]; lastResults: string[]; done: boolean } | null;
-  match: { state: BattleState; opponent: string; day: number } | null;
+  season: { n: number; day: number; table: TableRow[]; lastResults: string[]; lastMatches?: AiMatch[]; done: boolean } | null;
+  match: { state: BattleState; opponent: string; day: number; reward?: number } | null;
+  maromono: number;
+  cards: Record<string, CardProgress>;
+  bought: string[];
+  boosts: Record<string, number>;
+  merch: string[];
+  equipped: Equipped;
   message?: string;
+  frames?: BattleState[];
 }
 
 const slotName = (slot: string) => (SUB_SLOTS.includes(slot) ? `Sub ${SUB_SLOTS.indexOf(slot) + 1}` : POSITION_BY_ID[slot as Position].name);
@@ -34,7 +45,10 @@ export default function KdvHub() {
   const { profile, loading } = useProfile();
   const { reload: reloadWallet } = useCollection();
   const [view, setView] = useState<View | null>(null);
-  const [tab, setTab] = useState<'squad' | 'league' | 'tournaments' | 'teams'>('squad');
+  const [tab, setTab] = useState<'squad' | 'league' | 'shop' | 'tournaments' | 'teams' | 'rules'>('squad');
+  const [frames, setFrames] = useState<BattleState[] | null>(null);
+  const [replay, setReplay] = useState<AiMatch | null>(null);
+  const [boost, setBoost] = useState('');
   const [slot, setSlot] = useState<string>('GRD');
   const [teamName, setTeamName] = useState('');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -65,12 +79,22 @@ export default function KdvHub() {
         return false;
       }
       setView(data);
-      if (data.message) setMessage({ ok: true, text: data.message });
+      setFrames(data.frames ?? null);
+      // A match round's result is shown by the match itself, once you've watched it.
+      if (data.message && body.action !== 'order' && body.action !== 'auto') setMessage({ ok: true, text: data.message });
       if (body.action === 'redraw') reloadWallet();
       return true;
     },
     [reloadWallet]
   );
+
+  // Watching an AI match again: the same teams and seed play out exactly as they did.
+  const watched = useMemo(() => {
+    if (!replay) return null;
+    const start = aiBattle(replay.home, replay.away);
+    const all = playToEnd(start, seededRandom(replay.seed));
+    return { start, all, end: all[all.length - 1] };
+  }, [replay]);
 
   if (loading) return <p>Loading…</p>;
   if (!profile) return <p className="event-error">Sign in to build your Cup squad.</p>;
@@ -80,7 +104,12 @@ export default function KdvHub() {
   const playing = !!view.match && !view.match.state.over;
   const season = view.season;
   const nextOpponent = season && !season.done ? KDV_TEAM_BY_ID.get(yourOpponent(season.day)) : null;
-  const rowName = (id: string) => (id === YOU ? `💎 ${view.teamName}` : `${KDV_TEAM_BY_ID.get(id)?.crest} ${KDV_TEAM_BY_ID.get(id)?.name}`);
+  const crest = merchValue(view.equipped, 'crest') ?? '💎';
+  const title = merchValue(view.equipped, 'title');
+  const banner = merchValue(view.equipped, 'banner');
+  const frame = merchValue(view.equipped, 'frame');
+  const overall = squadOverall(view.picks, view.cards);
+  const rowName = (id: string) => (id === YOU ? `${crest} ${view.teamName}` : `${KDV_TEAM_BY_ID.get(id)?.crest} ${KDV_TEAM_BY_ID.get(id)?.name}`);
   const choose = (s: string) => {
     setSlot(s);
     setMessage(null);
@@ -89,18 +118,21 @@ export default function KdvHub() {
   return (
     <div className="kdv">
       <p className="kdv-wallet">
-        💎 {view.shards} Emerald Shards · ⬡ {view.aizodon} Aizodon · Squad overall {squadOverall(view.picks) || '–'}
+        {MARO} {view.maromono} Maromono · 💎 {view.shards} Emerald Shards · ⬡ {view.aizodon} Aizodon · Squad overall {overall || '–'}
+        {title && <span className="verified-badge"> {title}</span>}
       </p>
       <div className="rank3d-tabs" role="tablist">
         {(
           [
             ['squad', 'My squad'],
             ['league', 'League vs AI'],
+            ['shop', `${MARO} Club shop`],
             ['tournaments', 'Tournaments'],
             ['teams', 'The teams'],
+            ['rules', '📖 Rules'],
           ] as const
         ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setMessage(null); }}>
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setMessage(null); setFrames(null); setReplay(null); }}>
             {label}
           </button>
         ))}
@@ -128,7 +160,7 @@ export default function KdvHub() {
                     {slotIcon(s)} {slotName(s)}
                   </small>
                   <strong>{picked ? picked.name : 'Empty'}</strong>
-                  <b>{picked?.ovr ?? '+'}</b>
+                  <b>{picked ? boostedOvr(picked.ovr, view.cards[picked.id]) : '+'}</b>
                 </button>
               );
             })}
@@ -139,13 +171,17 @@ export default function KdvHub() {
           <p className="gacha-fine">{STARTER_SLOTS.includes(slot as Position) ? POSITION_BY_ID[slot as Position].role : 'A sub can be any position, and keeps that position’s job when they come on.'}</p>
           {playing && <p className="event-error">Finish your match before changing your squad.</p>}
           <div className="kdv-choices">
-            {view.picks[slot] && !view.choices[slot]?.includes(view.picks[slot]) && <KdvCard playerId={view.picks[slot]} selected disabled note="Current player" />}
+            {view.picks[slot] && !view.choices[slot]?.includes(view.picks[slot]) && !view.bought.includes(view.picks[slot]) && (
+              <KdvCard playerId={view.picks[slot]} progress={view.cards[view.picks[slot]]} frame={frame} selected disabled note="Current player" />
+            )}
             {(view.choices[slot] ?? []).map((id) => {
               const elsewhere = Object.entries(view.picks).some(([s, p]) => p === id && s !== slot);
               return (
                 <KdvCard
                   key={id}
                   playerId={id}
+                  progress={view.cards[id]}
+                  frame={view.picks[slot] === id ? frame : undefined}
                   selected={view.picks[slot] === id}
                   disabled={busy || playing || elsewhere}
                   note={elsewhere ? 'Already in your squad' : undefined}
@@ -159,6 +195,31 @@ export default function KdvHub() {
               );
             })}
           </div>
+          {view.bought.some((id) => SUB_SLOTS.includes(slot) || KDV_PLAYER_BY_ID.get(id)?.pos === slot) && (
+            <>
+              <h3>From your club</h3>
+              <p className="gacha-fine">Cards you’ve bought or improved. They’re yours to use any time.</p>
+              <div className="kdv-choices">
+                {view.bought
+                  .filter((id) => (SUB_SLOTS.includes(slot) || KDV_PLAYER_BY_ID.get(id)?.pos === slot) && !view.choices[slot]?.includes(id))
+                  .map((id) => {
+                    const elsewhere = Object.entries(view.picks).some(([s, p]) => p === id && s !== slot);
+                    return (
+                      <KdvCard
+                        key={id}
+                        playerId={id}
+                        progress={view.cards[id]}
+                        frame={view.picks[slot] === id ? frame : undefined}
+                        selected={view.picks[slot] === id}
+                        disabled={busy || playing || elsewhere}
+                        note={elsewhere ? 'Already in your squad' : undefined}
+                        onClick={() => act({ action: 'pick', slot, id })}
+                      />
+                    );
+                  })}
+              </div>
+            </>
+          )}
           <p>
             <button className="ability-btn" disabled={busy || playing || view.shards < view.cost.shards} onClick={() => act({ action: 'redraw', slot, currency: 'shards' })}>
               🔄 Redraw for 💎 {view.cost.shards}
@@ -174,9 +235,22 @@ export default function KdvHub() {
       {tab === 'league' && (
         <div>
           <p>20 teams, and you play each of the other 19 once. A win is 3 points and a draw 1. The AI teams play each other every matchday and earn points too. Play whenever you like.</p>
-          {(playing || watching) && view.match ? (
+          {watched && replay ? (
+            <>
+              <p>
+                <button className="ability-btn story-skip" onClick={() => setReplay(null)}>
+                  ← Back to the league
+                </button>
+              </p>
+              <MatchStage key={`${replay.home}-${replay.away}-${replay.seed}`} state={watched.end} frames={watched.all} autoStart={watched.start} yourSide={null} />
+            </>
+          ) : (playing || watching) && view.match ? (
             <>
               <BattleView
+                key={view.match.day}
+                banner={banner}
+                frames={frames}
+                reward={view.match.reward}
                 state={view.match.state}
                 side={0}
                 busy={busy}
@@ -184,7 +258,7 @@ export default function KdvHub() {
                 onAuto={() => { setWatching(true); act({ action: 'auto' }); }}
               />
               {view.match.state.over && (
-                <button className="event-play" onClick={() => setWatching(false)}>
+                <button className="event-play" onClick={() => { setWatching(false); setFrames(null); }}>
                   See the league table ▸
                 </button>
               )}
@@ -207,17 +281,30 @@ export default function KdvHub() {
                 </>
               ) : (
                 nextOpponent && (
-                  <div className="kdv-next" style={{ borderColor: nextOpponent.color }}>
+                  <div className={`kdv-next${banner ? ` banner-${banner}` : ''}`} style={{ borderColor: nextOpponent.color }}>
                     <small>
                       Season {season.n} · Matchday {season.day + 1} of {MATCHDAYS}
                     </small>
                     <h3>
-                      💎 {view.teamName} <span>vs</span> {nextOpponent.crest} {nextOpponent.name}
+                      {crest} {view.teamName} <span>vs</span> {nextOpponent.crest} {nextOpponent.name}
                     </h3>
                     <p>
-                      “{nextOpponent.motto}” · Their overall {teamAverage(nextOpponent.id)}, yours {squadOverall(view.picks) || '–'}
+                      <em>{nextOpponent.meaning}</em> · “{nextOpponent.motto}” · Their overall {teamAverage(nextOpponent.id)}, yours {overall || '–'}
                     </p>
-                    <button className="event-play" disabled={busy || !complete} onClick={() => { setWatching(true); act({ action: 'kickoff' }); }}>
+                    <p className="vote-picks">
+                      <label>
+                        One-match boost
+                        <select value={view.boosts[boost] ? boost : ''} onChange={(e) => setBoost(e.target.value)}>
+                          <option value="">No boost</option>
+                          {BOOSTS.filter((b) => (view.boosts[b.id] ?? 0) > 0).map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.icon} {b.name} (you have {view.boosts[b.id]})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </p>
+                    <button className="event-play" disabled={busy || !complete} onClick={() => { setWatching(true); act({ action: 'kickoff', boost: view.boosts[boost] ? boost : undefined }); }}>
                       ⚔️ Kick off
                     </button>
                     {!complete && <p className="event-error">Pick all 7 starters and 3 subs first (My squad).</p>}
@@ -262,11 +349,25 @@ export default function KdvHub() {
                   {season.lastResults.length > 0 && (
                     <>
                       <h3>Last matchday</h3>
-                      <ul className="kdv-log">
-                        {season.lastResults.map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                      </ul>
+                      {season.lastMatches ? (
+                        <ul className="kdv-log">
+                          <li>{season.lastResults[0]}</li>
+                          {season.lastMatches.map((m) => (
+                            <li key={`${m.home}-${m.away}`}>
+                              {rowName(m.home)} <b>{m.homeKos}–{m.awayKos}</b> {rowName(m.away)}{' '}
+                              <button className="ability-btn story-skip" onClick={() => setReplay(m)}>
+                                ▶ Watch
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <ul className="kdv-log">
+                          {season.lastResults.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      )}
                     </>
                   )}
                 </>
@@ -276,7 +377,11 @@ export default function KdvHub() {
         </div>
       )}
 
+      {tab === 'shop' && <KdvShop view={view} busy={busy} locked={playing} act={act} />}
+
       {tab === 'tournaments' && <Tournaments />}
+
+      {tab === 'rules' && <KdvRules />}
 
       {tab === 'teams' && (
         <div>
@@ -286,7 +391,7 @@ export default function KdvHub() {
           {KDV_TEAMS.map((t) => (
             <details key={t.id} className="kdv-club" style={{ borderColor: t.color }}>
               <summary>
-                {t.crest} <strong>{t.name}</strong> · overall {teamAverage(t.id)} · “{t.motto}”
+                {t.crest} <strong>{t.name}</strong> <em>({t.meaning})</em> · overall {teamAverage(t.id)} · “{t.motto}”
               </summary>
               <div className="kdv-choices">
                 {POSITIONS.map((p) => (

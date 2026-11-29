@@ -1227,6 +1227,16 @@ export function getCharacterLook(char: CharacterDef, appearance: Appearance): Lo
   return humanLook(char.id, HUMAN_LOOKS[char.id] ?? DEFAULT_HUMAN, { o, y, d });
 }
 
+// Body, hair and gear parts, for building other characters (the Cup of Unity's players) in the same style.
+export const LOOK_PARTS = {
+  HEAD, BROAD, BULKY, SLIM, DRESS, NEUTRAL, ROBE, LIPS, BEARD, MUSTACHE, SHORT, SPIKY, LONG, PONYTAIL, BUN, BOB, PIGTAILS, MEDIUM, MESSY,
+  SCARF, BANDANA, HOOD, TOP_HAT, CROWN, FEATHER_CAP, WIZARD_HAT, OPEN_HELM, HORNED_HELM, WINGED_HELM, SPECTACLES, EYE_GOGGLES, MONOCLE, HEADSET, EYEPATCH, TRICORN,
+};
+export type LookPart = keyof typeof LOOK_PARTS;
+export function composeHumanLook(key: string, parts: LookPart[], tones: { s: string; h: string; a: string }, clothes: { o: string; y: string; d: string }): Look {
+  return humanLook(key, { layers: parts.map((p) => LOOK_PARTS[p]), ...tones }, clothes);
+}
+
 // Enemies: in human form the pink minions are women and the boss is a man.
 const ENEMY_HUMAN: HumanLook = { layers: [DRESS, HEAD, LIPS, BOB, SMALL_HORNS], s: '#fde2e4', h: '#fbcfe8', a: '#831843' };
 const ENEMY_FROZEN_HUMAN: HumanLook = { ...ENEMY_HUMAN, s: '#e0f2fe', h: '#eff6ff', a: '#1e3a5f' };

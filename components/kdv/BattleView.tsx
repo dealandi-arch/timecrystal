@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import MatchStage from './MatchStage';
 import { POSITION_BY_ID } from './database';
 import { type BattleState, type Command, type Fighter, MAX_ROUNDS, SHOUTS, type Shout, type Side, healthShare } from './engine';
 
@@ -57,6 +58,9 @@ export default function BattleView({
   onAuto,
   busy,
   waiting,
+  banner,
+  frames,
+  reward,
 }: {
   state: BattleState;
   side: 0 | 1;
@@ -64,7 +68,11 @@ export default function BattleView({
   onAuto?: () => void;
   busy?: boolean;
   waiting?: string; // set when your orders are in and the round hasn't played yet
+  banner?: string; // your club's banner (merch)
+  frames?: BattleState[] | null; // rounds to watch (when more than one was played)
+  reward?: number; // Maromono earned, shown after you've watched the end
 }) {
+  const [replaying, setReplaying] = useState(false);
   const [shout, setShout] = useState<Shout>('focus');
   const [unleash, setUnleash] = useState('');
   const [target, setTarget] = useState('');
@@ -86,25 +94,23 @@ export default function BattleView({
 
   return (
     <div className="kdv-battle">
-      <h2>
-        {state.over ? 'Full time' : `Round ${state.round + 1} of ${MAX_ROUNDS}`}
-      </h2>
-      <div className="kdv-pitch">
-        <Team side={mine} yours />
-        <Team side={theirs} yours={false} />
-      </div>
+      <MatchStage state={state} frames={frames} yourSide={side} banner={banner} onBusyChange={setReplaying} />
 
-      {state.over ? (
+      {replaying ? null : state.over ? (
         <div className="pvp-result">
           <h2>{result}</h2>
           <p>
             Knockouts {mine.kos}–{theirs.kos}
+            {reward ? ` · You earned Ⓜ${reward} Maromono` : ''}
           </p>
         </div>
       ) : waiting ? (
         <p className="event-ok">{waiting}</p>
       ) : (
         <div className="kdv-orders">
+          <h2>
+            Your orders for round {state.round + 1} of {MAX_ROUNDS}
+          </h2>
           <p>
             <strong>Shout to your team</strong>
           </p>
@@ -183,11 +189,27 @@ export default function BattleView({
         </div>
       )}
 
-      <ul className="kdv-log" aria-live="polite">
-        {state.log.map((line, i) => (
-          <li key={`${state.round}-${i}`}>{line}</li>
-        ))}
-      </ul>
+      {!replaying && (
+        <>
+          <details className="kdv-squads">
+            <summary>Squads, health and benches</summary>
+            <div className="kdv-pitch">
+              <Team side={mine} yours />
+              <Team side={theirs} yours={false} />
+            </div>
+          </details>
+          {(state.events?.length ?? 0) > 0 && (
+            <details className="kdv-squads">
+              <summary>Everything that happened last round</summary>
+              <ul className="kdv-log">
+                {state.events.map((e, i) => (
+                  <li key={`${state.round}-${i}`}>{e.text}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
     </div>
   );
 }

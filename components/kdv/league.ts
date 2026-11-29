@@ -1,5 +1,6 @@
-import { KDV_PLAYERS, KDV_PLAYER_BY_ID, KDV_TEAMS, KDV_TEAM_BY_ID, POSITIONS, type KdvPlayer, type Position, makeReserve } from './database';
-import { type SquadEntry, autoPlay, newBattle } from './engine';
+import { KDV_PLAYERS, KDV_PLAYER_BY_ID, KDV_TEAMS, KDV_TEAM_BY_ID, POSITIONS, type Position, makeReserve } from './database';
+import { type SquadEntry, autoPlay, newBattle, seededRandom } from './engine';
+import { type CardProgress, battleCard } from './economy';
 
 // Drafting your squad, what redraws cost, and the 20-team league.
 
@@ -33,14 +34,14 @@ export function drawChoices(slot: string, taken: string[], random: () => number 
 }
 
 export const squadComplete = (picks: Record<string, string>) => ALL_SLOTS.every((s) => KDV_PLAYER_BY_ID.has(picks[s]));
-export const squadOverall = (picks: Record<string, string>) => {
-  const starters = STARTER_SLOTS.map((s) => KDV_PLAYER_BY_ID.get(picks[s])?.ovr).filter((n): n is number => !!n);
+export const squadOverall = (picks: Record<string, string>, cards?: Record<string, CardProgress>) => {
+  const starters = STARTER_SLOTS.map((s) => (KDV_PLAYER_BY_ID.has(picks[s]) ? battleCard(picks[s], cards).ovr : 0)).filter((n) => n > 0);
   return starters.length ? Math.round(starters.reduce((a, b) => a + b, 0) / starters.length) : 0;
 };
 
-export function yourSquad(teamName: string, picks: Record<string, string>): SquadEntry {
-  const get = (slot: string) => KDV_PLAYER_BY_ID.get(picks[slot]) as KdvPlayer;
-  return { name: teamName, crest: '💎', field: STARTER_SLOTS.map(get), bench: SUB_SLOTS.map(get) };
+export function yourSquad(teamName: string, picks: Record<string, string>, extras: { cards?: Record<string, CardProgress>; crest?: string; boost?: SquadEntry['boost'] } = {}): SquadEntry {
+  const get = (slot: string) => battleCard(picks[slot], extras.cards);
+  return { name: teamName, crest: extras.crest ?? '💎', field: STARTER_SLOTS.map(get), bench: SUB_SLOTS.map(get), boost: extras.boost };
 }
 
 // An AI team: its 7 stars, plus 3 academy reserves on the bench (not cards you can draw).
@@ -100,14 +101,27 @@ export const yourOpponent = (day: number): string => {
   return f[0] === YOU ? f[1] : f[0];
 };
 
-// Plays every other match of a matchday between AI teams, adding them to the table. Returns the score lines.
-export function playAiMatches(table: TableRow[], day: number, random: () => number = Math.random): string[] {
+// An AI match that can be played again exactly: the same two teams and seed give the same match.
+export interface AiMatch {
+  home: string;
+  away: string;
+  seed: number;
+  homeKos: number;
+  awayKos: number;
+}
+export const aiBattle = (home: string, away: string) => newBattle(aiSquad(home), aiSquad(away));
+
+// Plays every other match of a matchday between AI teams, adding them to the table.
+export function playAiMatches(table: TableRow[], day: number, random: () => number = Math.random): { lines: string[]; matches: AiMatch[] } {
   const lines: string[] = [];
+  const matches: AiMatch[] = [];
   for (const [home, away] of fixtures(day)) {
     if (home === YOU || away === YOU) continue;
-    const end = autoPlay(newBattle(aiSquad(home), aiSquad(away)), random);
+    const seed = Math.floor(random() * 2147483647);
+    const end = autoPlay(aiBattle(home, away), seededRandom(seed));
     addResult(table, home, away, end.winner, end.sides[0].kos, end.sides[1].kos);
     lines.push(`${end.sides[0].crest} ${end.sides[0].name} ${end.sides[0].kos}–${end.sides[1].kos} ${end.sides[1].name} ${end.sides[1].crest}`);
+    matches.push({ home, away, seed, homeKos: end.sides[0].kos, awayKos: end.sides[1].kos });
   }
-  return lines;
+  return { lines, matches };
 }
