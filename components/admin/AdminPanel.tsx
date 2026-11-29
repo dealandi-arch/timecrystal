@@ -42,6 +42,7 @@ export default function AdminPanel() {
   const [giveId, setGiveId] = useState(GIVEABLE[0]?.id ?? '');
   const [giveDays, setGiveDays] = useState('3');
   const [shardAmount, setShardAmount] = useState('10');
+  const [aizodonAmount, setAizodonAmount] = useState('100');
   const [newTier, setNewTier] = useState<AdminTier | 'none'>('admin');
 
   const open = useCallback(async (id: string) => {
@@ -227,6 +228,14 @@ export default function AdminPanel() {
               </p>
             ))
           )}
+
+          <h3>Give Aizodon (free)</h3>
+          <div className="event-code">
+            <input value={aizodonAmount} onChange={(e) => setAizodonAmount(e.target.value)} size={7} aria-label="Aizodon to give" />
+            <button className="ability-btn" onClick={() => act({ action: 'giveAizodon', amount: Number(aizodonAmount) }, `${aizodonAmount} Aizodon given.`)}>
+              ⬡ Give Aizodon
+            </button>
+          </div>
 
           {atLeast(myTier, 'ultra') && <h3>Shards{atLeast(myTier, 'co') ? ', tryouts and heroes' : ''}</h3>}
           {atLeast(myTier, 'ultra') && (

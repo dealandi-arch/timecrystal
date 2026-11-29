@@ -16,6 +16,7 @@ import { CHARACTERS } from '../../../../components/rpg/pixelArt';
 //   giveHero     { targetId, heroId }            give a gacha or Secret hero to keep (Godly Admin only)
 //   giveTrial    { targetId, heroId, days }      give a tryout of a hero for 1-30 days (Co-Godly and up)
 //   removeHero   { targetId, heroId }            take a hero (and any tryout of them) away (Co-Godly and up, never from the Godly Admin)
+//   giveAizodon  { targetId, amount }            give 1-100000 Aizodon for free (any admin)
 //   giveShards   { targetId, amount }            give or take 1-100 Emerald Shards (Ultra and up)
 // What each tier may do is in components/admin/tiers.ts.
 export async function POST(req: NextRequest) {
@@ -88,6 +89,20 @@ export async function POST(req: NextRequest) {
     if (error || !data?.length) return NextResponse.json({ error: 'Could not change admin power. (Run the latest supabase/schema.sql.)' }, { status: 500 });
     await logAdmin(admin.adminId, targetId, 'setTier', data[0].nickname + ' is now a ' + TIER_BY_ID[next].name);
     await addNotification(targetId, 'info', 'You’re now a ' + TIER_BY_ID[next].name, TIER_BY_ID[next].powers + ' Open the Admin panel from the ' + TIER_BY_ID[next].icon + ' Admin link next to your name.');
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'giveAizodon') {
+    // Free: it costs the admin nothing.
+    const amount = Math.round(Number(body?.amount));
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100000) return NextResponse.json({ error: 'Give between 1 and 100000 Aizodon at a time.' }, { status: 400 });
+    const { data: p } = await supabase.from('profiles').select('aizodon').eq('id', targetId).maybeSingle();
+    if (!p) return NextResponse.json({ error: 'Could not read that player.' }, { status: 500 });
+    const before = (p as { aizodon?: number | null }).aizodon ?? 0;
+    const { data: done, error } = await supabase.from('profiles').update({ aizodon: before + amount }).eq('id', targetId).eq('aizodon', before).select('id');
+    if (error || !done?.length) return NextResponse.json({ error: 'Their Aizodon changed at the same time. Try again.' }, { status: 409 });
+    await logAdmin(admin.adminId, targetId, 'giveAizodon', '+' + amount + ' Aizodon (' + before + ' → ' + (before + amount) + ')');
+    if (targetId !== admin.adminId) await addNotification(targetId, 'info', 'You got ' + amount + ' Aizodon!', 'An admin gave you ' + amount + ' free Aizodon.');
     return NextResponse.json({ ok: true });
   }
 

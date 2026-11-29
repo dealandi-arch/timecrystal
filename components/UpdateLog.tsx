@@ -5,12 +5,23 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '20';
+export const CURRENT_UPDATE = '21';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🏆',
+    title: 'Kerbe Der Vija Copa: the Cup of Unity',
+    text: 'A new team battle card game. Draw 7 starters and 3 subs from 133 new player cards (overall 60 to 140), picking from 5 choices for each spot. Redraws cost Emerald Shards or Aizodon, and more each time. Shout orders, unleash your stars and make substitutions. Play a 20-team league against AI whenever you like, or join tournaments against real players.',
+    href: '/kdv',
+  },
+  {
+    icon: '⬡',
+    title: 'Free Aizodon from admins',
+    text: 'Admins can now give players Aizodon for free.',
+  },
   {
     icon: '🗳️',
     title: 'Vote for the Top 3 heroes',

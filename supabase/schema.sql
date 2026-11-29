@@ -265,3 +265,42 @@ alter table public.profiles add column if not exists world_tour_rev int not null
 
 -- Top 3 hero vote (safe to re-run). hero_votes: [first, second, third] hero ids, or [] before voting.
 alter table public.profiles add column if not exists hero_votes jsonb not null default '[]';
+
+-- Kerbe Der Vija Copa, the Cup of Unity (safe to re-run).
+-- profiles.kdv: the player's squad, redraws and league season. Tournaments between players have their own tables.
+alter table public.profiles add column if not exists kdv jsonb not null default '{}';
+alter table public.profiles add column if not exists kdv_rev int not null default 0;
+create table if not exists kdv_tournaments (
+  id bigserial primary key,
+  name text not null,
+  status text not null default 'signup' check (status in ('signup', 'running', 'finished')),
+  created_by text,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz
+);
+create table if not exists kdv_entries (
+  tournament_id bigint not null references kdv_tournaments(id) on delete cascade,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  team jsonb not null,
+  joined_at timestamptz not null default now(),
+  primary key (tournament_id, profile_id)
+);
+create table if not exists kdv_matches (
+  id bigserial primary key,
+  tournament_id bigint not null references kdv_tournaments(id) on delete cascade,
+  a_id text not null references public.profiles(id) on delete cascade,
+  b_id text not null references public.profiles(id) on delete cascade,
+  status text not null default 'waiting' check (status in ('waiting', 'live', 'done')),
+  state jsonb,
+  orders jsonb not null default '{}',
+  round_started_at timestamptz,
+  winner_id text,
+  a_kos int not null default 0,
+  b_kos int not null default 0,
+  rev int not null default 0,
+  created_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+-- each pair of players meets only once in a tournament
+create unique index if not exists kdv_matches_pair_idx on kdv_matches (tournament_id, least(a_id, b_id), greatest(a_id, b_id));
