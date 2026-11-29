@@ -263,6 +263,40 @@ function fireInner(c: Combat, h: CombatHooks, weapon: WeaponDef, origin: { x: nu
     return { dashTo };
   }
 
+  if (weapon.kind === 'blitz') {
+    // Spring to the nearest enemy, then from each one on to the next closest, hitting every one on the way.
+    const struck = new Set<CombatEnemy>();
+    let from = { x: origin.x, y: origin.y };
+    for (let i = 0; i <= (weapon.chain ?? 3); i++) {
+      const reach = i === 0 ? 6 : 4.5;
+      let next: CombatEnemy | null = null;
+      let best = reach;
+      for (const e of h.enemies) {
+        if (!e.alive || struck.has(e)) continue;
+        const d = Math.hypot(e.gx - from.x, e.gy - from.y);
+        if (d <= best) {
+          best = d;
+          next = e;
+        }
+      }
+      if (!next) break;
+      struck.add(next);
+      const to = { x: next.gx, y: next.gy };
+      c.lines.push({ x1: (from.x + 0.5) * h.tile, y1: (from.y + 0.5) * h.tile, x2: (to.x + 0.5) * h.tile, y2: (to.y + 0.5) * h.tile, width: 6, life: 0.22, maxLife: 0.22, color: weapon.color });
+      c.slashes.push({ cells: [to], life: 0.22, maxLife: 0.22, color: weapon.color });
+      damage(h, next, weapon.damage, weapon);
+      from = to;
+    }
+    if (!struck.size) {
+      // Nobody to leap at: a spinning kick on every tile around him.
+      const cells = blastCells(h, origin.x, origin.y, 1, 'square').filter((cell) => cell.x !== origin.x || cell.y !== origin.y);
+      for (const cell of cells) for (const e of enemiesAt(h, cell.x, cell.y)) damage(h, e, weapon.damage, weapon);
+      c.slashes.push({ cells, life: 0.18, maxLife: 0.18, color: weapon.color });
+    }
+    h.shake(0.06);
+    return;
+  }
+
   if (weapon.kind === 'orbit') {
     c.orbits = [{ weapon, t: (weapon.durationMs ?? 3000) / 1000, angle: 0, cooldowns: new Map() }];
     return;

@@ -35,7 +35,7 @@ import SettingsPanel from './SettingsPanel';
 import { DEFAULT_SETTINGS, type GameSettings, loadSettings, persistSettings } from './settings';
 import { type AbilityId, type Save, clearSave, defaultSave, loadSave, persistSave } from './save';
 import { type LevelRunStats, getLocalBest, saveLocalBestIfBetter } from './runStats';
-import { BASIC_GUN, VAULT_KICK, type WeaponDef, getSignatureWeapon } from './weapons';
+import { BASIC_GUN, PARKOUR_BLITZ, type WeaponDef, getSignatureWeapon } from './weapons';
 import { type CombatHooks, drawCombat, explode, fireWeapon, makeCombat, updateCombat } from './combat';
 import { RARITY_INFO, SHARDS_PER_LEVEL, isSecret, rarityOf } from './gacha';
 import { useCollection } from '../profile/CollectionContext';
@@ -390,9 +390,9 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   const ranks = ranksAtLevel(heroLevel, baseSignature);
   const signature = applyWeaponRanks(baseSignature, ranks, true);
   const basicGun = applyWeaponRanks(BASIC_GUN, ranks, false);
-  // The hero's normal attack: the basic gun, except Parkster, who kicks. (Turrets and perk blasts still use the gun's numbers.)
-  const normalDef = charDef.id === 'parkster' ? VAULT_KICK : BASIC_GUN;
-  const normalAttack = charDef.id === 'parkster' ? applyWeaponRanks(VAULT_KICK, ranks, false) : basicGun;
+  // The hero's normal attack: the basic gun, except Parkster, who blitzes. (Turrets and perk blasts still use the gun's numbers.)
+  const normalDef = charDef.id === 'parkster' ? PARKOUR_BLITZ : BASIC_GUN;
+  const normalAttack = charDef.id === 'parkster' ? applyWeaponRanks(PARKOUR_BLITZ, ranks, false) : basicGun;
   const perks = getPerkValues(charDef.id, heroLevel);
   const area = areaBonus(heroLevel);
   // Gear and perks in a ref so the game loop always reads the latest values.
@@ -1903,7 +1903,7 @@ export function CharacterSelectScreen({
             <div className="char-portrait">
               <SpritePreview char={c} appearance={appearance} />
               <div className="char-portrait-name">{c.name}</div>
-              <div className="char-rank">Power rank #{powerRanks().get(c.id)}</div>
+              {powerRanks().has(c.id) && <div className="char-rank">Power rank #{powerRanks().get(c.id)}</div>}
               {signedIn && unlocked && (
                 <div className="char-level">Lv {levelOf(c.id)} &nbsp;·&nbsp; OVRL {heroSnapshot(c, levelOf(c.id)).power}</div>
               )}

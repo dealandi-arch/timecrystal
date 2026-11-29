@@ -3,6 +3,7 @@ import { TIER_BASE_OVRL, overallPower, statPoints } from './progression';
 import { rarityOf } from './gacha';
 import { getSignatureWeapon } from './weapons';
 import { getPerks } from './perks';
+import { WORLD_HERO_IDS } from './worldTour';
 
 // The Hero Power Ranking: every hero scored from what they actually bring.
 //   tier   the hero's OVRL at level 1 (rarer tiers start higher)
@@ -37,8 +38,11 @@ export function heroScore(hero: CharacterDef): Omit<HeroScore, 'rank'> {
   return { hero, tier, stats, weapon, perks, score: tier + stats + weapon + perks };
 }
 
+// The heroes that are ranked and can be voted for: everyone except the World Tour's country heroes.
+export const RANKED_HEROES = CHARACTERS.filter((c) => !WORLD_HERO_IDS.includes(c.id));
+
 export function heroRanking(): HeroScore[] {
-  return CHARACTERS.map(heroScore)
+  return RANKED_HEROES.map(heroScore)
     .sort((a, b) => b.score - a.score || a.hero.name.localeCompare(b.hero.name))
     .map((h, i) => ({ ...h, rank: i + 1 }));
 }

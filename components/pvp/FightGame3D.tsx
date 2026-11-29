@@ -557,6 +557,45 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         resolveAttack(s, true, null);
       }
     }
+    // Parkour Blitz: if the opponent is in range and roughly where you're aiming, leap straight to them (up onto
+    // towers too). Otherwise spring forward. Returns the way the kick that follows should face.
+    function parkourBlitz(dir: { x: number; z: number }) {
+      const from = { x: me.x, y: me.y, z: me.z };
+      let landed_ = false;
+      if (opp) {
+        const tx = opp.x - me.x;
+        const tz = opp.z - me.z;
+        const d = Math.hypot(tx, tz) || 1;
+        const facing = (dir.x * tx + dir.z * tz) / d;
+        if (d <= myStats!.blitz!.range && Math.abs(opp.y - me.y) <= 10 && facing > Math.cos(0.7)) {
+          // Land just short of them, on their level.
+          for (const gap of [2, 1.4, 2.8]) {
+            const x = opp.x - (tx / d) * Math.min(gap, d);
+            const z = opp.z - (tz / d) * Math.min(gap, d);
+            if (walkBlocked(x, z, opp.y, PLAYER_R)) continue;
+            me.x = x;
+            me.z = z;
+            me.y = Math.max(surfaceHeightAt(x, z), opp.y);
+            me.vy = 0;
+            me.grounded = false;
+            dir = { x: tx / d, z: tz / d };
+            landed_ = true;
+            break;
+          }
+        }
+      }
+      if (!landed_) {
+        for (let step = 0; step < 12; step++) {
+          const x = me.x + dir.x * 0.5;
+          const z = me.z + dir.z * 0.5;
+          if (walkBlocked(x, z, me.y, PLAYER_R)) break;
+          me.x = x;
+          me.z = z;
+        }
+      }
+      if (Math.hypot(me.x - from.x, me.z - from.z) > 0.5) beamFx(from.x, from.y + 1.2, from.z, me.x, me.y + 1.2, me.z, '#fb923c');
+      return dir;
+    }
     function castAbility(now: number, fx_: number, fz_: number) {
       abilityReadyAt = now + myAbility!.cooldownMs;
       const ab = myAbility!;
@@ -722,7 +761,9 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
           if (myStats!.melee) {
             const aim = aimDirection(fx_, fz_);
             const l = Math.hypot(aim.dx, aim.dz) || 1;
-            const s: ArenaShot = { n: ++shotN, x: me.x, y: me.y, z: me.z, dx: aim.dx / l, dy: 0, dz: aim.dz / l, k: 'm', ab: 0 };
+            let dir = { x: aim.dx / l, z: aim.dz / l };
+            if (myStats!.blitz) dir = parkourBlitz(dir);
+            const s: ArenaShot = { n: ++shotN, x: me.x, y: me.y, z: me.z, dx: dir.x, dy: 0, dz: dir.z, k: 'm', ab: 0 };
             pushShot(s);
             resolveAttack(s, true, null);
           } else fireBasic(fx_, fz_);
@@ -1041,7 +1082,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       </div>
       <p className="arena-help">
         {view2d ? 'Top-down view: the mouse aims. ' : 'Click the screen to aim with the mouse. '}
-        Move: WASD. Jump: Space. {me0?.melee ? 'Vault Kick: click or F (get close!). Double jump: press Space again in the air. Wall run: hold Space while pushing into a wall. Free Run dash: Q (⇢ on a phone). ' : 'Fire (3 bullets): click or F. '}Ability: E or right click ({ability0?.desc}). Climb the ramps to the towers and snipe from the high ground. Your
+        Move: WASD. Jump: Space. {me0?.melee ? 'Parkour Blitz: aim near your opponent and click or F to leap straight at them and kick, from up to 20 away. Double jump: press Space again in the air. Wall run: hold Space while pushing into a wall. Free Run dash: Q (⇢ on a phone). ' : 'Fire (3 bullets): click or F. '}Ability: E or right click ({ability0?.desc}). Climb the ramps to the towers and snipe from the high ground. Your
         health comes back a few seconds after the last hit. On a phone: left thumb moves, right thumb {view2d ? 'aims' : 'looks'}, 🔫 fires, ✦ is your ability and ⤒ jumps.
       </p>
     </div>

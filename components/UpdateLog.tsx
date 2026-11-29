@@ -5,12 +5,29 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '19';
+export const CURRENT_UPDATE = '20';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🗳️',
+    title: 'Vote for the Top 3 heroes',
+    text: 'Pick your top 3 best heroes and see which three the players rate highest. Your 1st pick scores 3 points, 2nd 2 and 3rd 1. One vote each, and you can change it whenever you like. World Tour country heroes aren’t part of the vote or the power ranking.',
+    href: '/heroes',
+  },
+  {
+    icon: '🏃',
+    title: 'Parkster’s new attack: Parkour Blitz',
+    text: 'Instead of a kick in place, Parkster now vaults from enemy to enemy, hitting up to 4 in one go. In Player Fights, aim near your opponent and he leaps straight at them, even up onto towers, and lands the kick.',
+    href: '/pvp',
+  },
+  {
+    icon: '🌧️',
+    title: 'Nimbus is weaker',
+    text: 'Nimbus now moves and attacks more slowly, takes less to knock out, has one perk instead of three, and her rain cloud is smaller and weaker.',
+  },
   {
     icon: '🏃',
     title: 'Parkster: parkour, not bullets',

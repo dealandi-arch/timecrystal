@@ -20,7 +20,7 @@ const BUTTONS = [
   { href: '/chat', icon: '💬', label: 'Chat' },
   { href: '/profiles', icon: '👥', label: 'Players' },
   { href: '/rank', icon: '📊', label: 'Average World Rank' },
-  { href: '/heroes', icon: '💪', label: 'Hero power ranking' },
+  { href: '/heroes', icon: '🗳️', label: 'Top 3 vote & hero ranking' },
   { href: '/3d/rank', icon: '🏆', label: '3D World Rank' },
   { href: '/events/rank', icon: '🏅', label: 'Event Rank' },
   { href: '/levels/rank', icon: '🥇', label: 'Public Levels Rank' },

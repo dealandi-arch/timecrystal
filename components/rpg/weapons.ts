@@ -4,7 +4,7 @@ import { WORLD_HEROES } from './worldTour';
 // Every hero carries the basic gun plus one signature weapon of their own (switch with Q).
 // Weapons are data: the game reads these fields to decide how each one behaves.
 
-export type WeaponKind = 'shot' | 'melee' | 'beam' | 'mine' | 'nova' | 'zone' | 'pulse' | 'wave' | 'orbit' | 'eruption' | 'meteor' | 'vortex' | 'rockfall';
+export type WeaponKind = 'shot' | 'melee' | 'beam' | 'mine' | 'nova' | 'zone' | 'pulse' | 'wave' | 'orbit' | 'eruption' | 'meteor' | 'vortex' | 'rockfall' | 'blitz';
 export type MeleePattern = 'front' | 'sweep' | 'spin' | 'lunge' | 'arc' | 'x' | 'spear' | 'dash';
 export type BlastShape = 'square' | 'diamond' | 'cross';
 
@@ -64,17 +64,17 @@ export const BASIC_GUN: WeaponDef = {
   range: 30,
 };
 
-// Parkster doesn't carry a gun: his normal attack is a flying kick that clears a wide arc and knocks enemies back.
-export const VAULT_KICK: WeaponDef = {
-  id: 'vault-kick',
-  name: 'Vault Kick',
-  desc: 'A flying parkour kick that clears a wide arc in front of him and sends enemies flying back.',
-  kind: 'melee',
-  pattern: 'arc',
+// Parkster doesn't carry a gun: his normal attack leaps from enemy to enemy.
+export const PARKOUR_BLITZ: WeaponDef = {
+  id: 'parkour-blitz',
+  name: 'Parkour Blitz',
+  desc: 'He vaults from enemy to enemy: strikes the nearest one within 6 tiles, then springs on to 3 more. With nobody in reach, he spins a kick right around himself.',
+  kind: 'blitz',
   color: '#fb923c',
   cooldownMs: 0, // uses the hero's attack cooldown
   damage: 3,
-  knockback: 2,
+  chain: 3,
+  knockback: 1,
 };
 
 const W = (def: Omit<WeaponDef, 'id'>, id: string): WeaponDef => ({ ...def, id });
@@ -139,7 +139,7 @@ export const SIGNATURE_WEAPONS: Record<string, WeaponDef> = {
   jbsoo: W({ name: 'Flying Kick', desc: 'A leaping kick that hits the two tiles in front of him and sends enemies flying 2 tiles back.', kind: 'melee', pattern: 'lunge', color: '#38bdf8', cooldownMs: 450, damage: 2, knockback: 2 }, 'flyingkick'),
   leboro: W({ name: 'Lava Lance', desc: 'A line of erupting lava 6 tiles long that keeps burning whatever it hits.', kind: 'eruption', color: '#f97316', cooldownMs: 900, damage: 2, range: 6, poison: 1 }, 'lava'),
   bunny: W({ name: 'Carrot Barrage', desc: 'Two carrots that hop off walls three times and curve toward enemies.', kind: 'shot', color: '#fb923c', cooldownMs: 380, damage: 0.8, count: 2, spreadDeg: 10, speed: 13, range: 12, bounce: 3, homing: 2, size: 5 }, 'carrot'),
-  nimbus: W({ name: 'Cloudburst', desc: 'A rain cloud settles around her, soaking and slowing every enemy within 2 tiles.', kind: 'zone', color: '#93c5fd', cooldownMs: 1500, damage: 1, radius: 2, durationMs: 3500, freezeMs: 600 }, 'cloud'),
+  nimbus: W({ name: 'Cloudburst', desc: 'A small rain cloud settles around her, soaking and briefly slowing enemies right next to her.', kind: 'zone', color: '#93c5fd', cooldownMs: 2400, damage: 0.5, radius: 1, durationMs: 2000, freezeMs: 300 }, 'cloud'),
   glitch: W({ name: 'Bit Flip', desc: 'A glitched bolt that phases through every enemy in line, then arcs to 2 more.', kind: 'shot', color: '#e879f9', cooldownMs: 600, damage: 2, speed: 20, range: 14, pierce: Infinity, chain: 2, size: 4 }, 'bitflip'),
   debug: W({ name: 'Hotfix', desc: 'A ring of corrective code ripples out 4 tiles, hitting hard and freezing every enemy it passes.', kind: 'pulse', color: '#2dd4bf', cooldownMs: 600, damage: 2, radius: 4, freezeMs: 1300 }, 'hotfix'),
   error: W({ name: 'Crash Report', desc: 'A red warning bursts around him in a diamond 2 tiles out, freezing everything it catches.', kind: 'nova', shape: 'diamond', color: '#ef4444', cooldownMs: 1100, damage: 1.4, radius: 2, freezeMs: 700 }, 'crash'),

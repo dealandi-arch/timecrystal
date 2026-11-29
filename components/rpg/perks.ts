@@ -95,7 +95,7 @@ const HERO_PERKS: Record<string, PerkKind[]> = {
   parkster: ['killHaste', 'revive', 'dodge'],
   // secret: three perks, strongest of all
   bunny: ['killHaste', 'shardSense', 'revive'],
-  nimbus: ['slowAura', 'timeSlow', 'regen'],
+  nimbus: ['slowAura'],
   glitch: ['dodge', 'momentum', 'secretSight'],
   debug: ['revive', 'regen', 'secretSight'],
   error: ['thorns', 'stunTouch', 'lastStand'],

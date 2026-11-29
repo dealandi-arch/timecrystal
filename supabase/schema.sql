@@ -262,3 +262,6 @@ update public.profiles set is_admin = true, admin_tier = 'godly' where lower(nic
 -- World Tour event (safe to re-run). world_tour: { cards: { heroId: n }, day, today: { heroId: n }, used: [run start times] }.
 alter table public.profiles add column if not exists world_tour jsonb not null default '{}';
 alter table public.profiles add column if not exists world_tour_rev int not null default 0;
+
+-- Top 3 hero vote (safe to re-run). hero_votes: [first, second, third] hero ids, or [] before voting.
+alter table public.profiles add column if not exists hero_votes jsonb not null default '[]';

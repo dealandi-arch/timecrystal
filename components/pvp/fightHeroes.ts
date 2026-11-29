@@ -13,6 +13,7 @@ export interface FightStats {
   punch: number; // what a whole three-bullet shot adds up to (abilities are scaled from this)
   melee?: { reach: number }; // the normal attack is a kick of this reach instead of bullets (Parkster)
   parkour?: boolean; // double jump, wall climbing and a Free Run dash (Parkster)
+  blitz?: { range: number }; // the kick first launches him at the opponent from this far away (Parkster)
 }
 
 export const REGEN_DELAY_MS = 3500; // health starts coming back this long after the last hit...
@@ -24,8 +25,8 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
   const s = hero.stats;
   const punch = Math.min(20, Math.max(9, 18 - (s.maxHp - 4) * 0.8));
   if (hero.id === 'parkster') {
-    // No gun: he gets in close with parkour and kicks hard.
-    return { hp: 200, speed: 11, fireMs: 380, damage: 18, punch: 15, melee: { reach: 5.5 }, parkour: true };
+    // No gun: Parkour Blitz launches him at whoever he's aiming at, and he lands the kick.
+    return { hp: 200, speed: 11, fireMs: 650, damage: 24, punch: 15, melee: { reach: 5.5 }, parkour: true, blitz: { range: 20 } };
   }
   return {
     hp: Math.round(Math.min(200, Math.max(80, 100 + (s.maxHp - 4) * 12))),

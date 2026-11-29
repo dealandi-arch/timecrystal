@@ -1919,3 +1919,11 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 
 /* Fight: Parkster's dash button (phones) */
 .fight-dash-btn { bottom: 6rem; right: 6.2rem; background: rgba(249, 115, 22, 0.5); }
+
+/* Top 3 hero vote */
+.vote-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0; max-width: 40rem; }
+.vote-place { display: grid; justify-items: center; gap: 0.2rem; text-align: center; padding: 0.9rem 0.5rem; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.04); }
+.vote-place:first-child { border-color: #fde047; background: rgba(253, 224, 71, 0.1); }
+.vote-place b { font-size: 1.7rem; }
+.vote-picks { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; margin: 0.5rem 0; }
+.vote-picks label { display: grid; gap: 0.2rem; font-weight: 700; font-size: 0.85rem; }

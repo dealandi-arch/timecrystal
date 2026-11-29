@@ -688,7 +688,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide. Few ever meet him.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1c1917', y: '#f97316', d: '#9a3412', e: '#fef3c7' },
-    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive, with twice the health and a 2.6-second recovery window. He carries no gun: he kicks. In Player Fights he double-jumps, runs up walls and dashes.' },
+    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive, with twice the health and a 2.6-second recovery window. He carries no gun: Parkour Blitz leaps him from enemy to enemy. In Player Fights he also double-jumps, runs up walls and dashes.' },
   },
   {
     id: 'ovenhead',
@@ -739,10 +739,10 @@ const RAW_CHARACTERS: CharacterDef[] = [
     id: 'nimbus',
     name: 'Nimbus',
     description:
-      "She drifts above the timelines as a small grey cloud with a very large opinion about the weather. When the crystal broke, the skies cracked open with it, and Nimbus came down to stitch them shut. She is hard to hurt and slow to anger, but nothing ruins an enemy's day quite like a personal rain cloud.",
+      "She drifts above the timelines as a small grey cloud with a very large opinion about the weather. When the crystal broke, the skies cracked open with it, and Nimbus came down to stitch them shut. She is slow to anger and slower to move, but nothing ruins an enemy's day quite like a personal rain cloud.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1e293b', y: '#e2e8f0', d: '#93c5fd', e: '#1e3a8a' },
-    stats: { maxHp: 6, moveMs: 140, attackCooldownMs: 210, attackDurationMs: 150, invulnS: 1.4, bulletSpeed: 11, passiveName: 'Silver Lining', passiveDesc: 'Floats through trouble with a long recovery window.' },
+    stats: { maxHp: 4, moveMs: 165, attackCooldownMs: 280, attackDurationMs: 190, invulnS: 0.8, bulletSpeed: 9, passiveName: 'Silver Lining', passiveDesc: 'Drifts along gently: a little slow and easily blown about.' },
   },
   {
     id: 'glitch',
@@ -805,7 +805,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
 // (30% faster than the baseline, a 2.1s recovery window) and skip the scaling.
 // Debug's numbers are fixed too: he is the strongest Secret hero by design.
-const FIXED_STATS = new Set(['parkster', 'debug']);
+const FIXED_STATS = new Set(['parkster', 'debug', 'nimbus']); // (Nimbus's are fixed below her tier's budget)
 export const CHARACTERS: CharacterDef[] = RAW_CHARACTERS.map((c) => (FIXED_STATS.has(c.id) ? c : { ...c, stats: balanceStats(c.stats, rarityOf(c.id)) }));
 
 // Human look (story mode). Each character gets a unique 16×16 sprite assembled from layers:
