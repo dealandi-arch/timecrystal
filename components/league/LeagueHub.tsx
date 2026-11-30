@@ -13,7 +13,7 @@ interface Row {
   id: string;
   position: number;
   name: string;
-  power: number;
+  rank: number;
   p: number;
   w: number;
   d: number;
@@ -270,7 +270,7 @@ export default function LeagueHub() {
                   <tr key={r.id} className={`${r.id === view.me ? 'me' : ''}${r.zone ? ` zone-${r.zone}` : ''}`}>
                     <td>{r.position}</td>
                     <td>
-                      <Link href={`/profiles/${r.id}`}>{r.name}</Link> <RankBadge power={r.power} />
+                      <Link href={`/profiles/${r.id}`}>{r.name}</Link> <RankBadge rank={r.rank} />
                       {r.zone && <small className="zone-label"> {ZONES[r.zone]}</small>}
                     </td>
                     <td>{r.p}</td>

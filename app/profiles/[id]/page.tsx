@@ -37,6 +37,7 @@ interface ProfileData {
   recentCharacters: string[];
   ownedCharacters: string[];
   characterLevels: Record<string, number>;
+  rank?: number;
 }
 
 const ONLINE_WINDOW_MS = 5 * 60 * 1000;
@@ -157,7 +158,7 @@ export default function ProfileViewPage() {
           </div>
 
           <h2 className="profile-section">Player rank</h2>
-          <RankLadder power={totalOvrl} />
+          <RankLadder rank={profile.rank ?? 0} mine={isMe} />
 
           <h2 className="profile-section">Recently used</h2>
           {recent.length === 0 ? (

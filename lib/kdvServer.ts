@@ -72,7 +72,7 @@ export function saveOf(row: KdvRow): KdvSave {
   return save;
 }
 
-function readSave(row: KdvRow): KdvSave {
+export function readSave(row: KdvRow): KdvSave {
   const s = row.kdv ?? {};
   const picks = Object.fromEntries(Object.entries(s.picks ?? {}).filter(([slot, id]) => ALL_SLOTS.includes(slot) && KDV_PLAYER_BY_ID.has(id)));
   return {

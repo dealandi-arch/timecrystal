@@ -5,12 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '24';
+export const CURRENT_UPDATE = '25';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '📜',
+    title: 'Player ranks and riddle quests',
+    text: 'Every player now has a rank, from New, Beginner and Amateur through Elite, Pro and Legend to the Gods, and at the very top, Universive God. To climb, solve the quests. They’re riddles: nobody tells you what they want. Work it out, do it, and claim it on the Rank Quests page. Each rank has two, and they get very hard.',
+    href: '/quests',
+  },
   {
     icon: '🌀',
     title: 'New mode: Rift Run',
@@ -28,12 +34,6 @@ const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
     title: 'Live tournaments',
     text: 'Tournaments can now be a league, a knockout, or groups then a knockout, with or without computer teams. In a live one, matchups are drawn the moment it starts and each round follows the last. Press Join within 3 to 5 minutes (set by the organiser) or you lose automatically. A pop-up tells you when your match is on.',
     href: '/kdv?tab=tournaments',
-  },
-  {
-    icon: '🎖️',
-    title: 'Player ranks',
-    text: 'Every player now has a rank, from New, Beginner and Amateur through Elite, Pro and Legend to the Gods, and at the very top, Universive God. Your rank comes from your Total OVRL: collect and level up heroes to climb.',
-    href: '/profiles',
   },
   {
     icon: '🦝',

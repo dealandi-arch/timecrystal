@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../lib/supabase';
 import { requireSession } from '../../../lib/collectionServer';
 import { isGodly, logAdmin } from '../../../lib/admin';
-import { godlyLevels, godlyOwned, hasEverything } from '../../../lib/maxedAccounts';
-import { totalPower } from '../../../lib/playerRank';
+import { ranksOf } from '../../../lib/questServer';
 import { getLevel } from '../../../components/rpg/levels';
 import { type Finals, SEASON_DAYS, type Tie, countingFights, legWinner, tierToJoin, zoneOf } from '../../../components/league/rules';
 import { type Season, advanceFinals, endSeason, fightsBetween, latestSeasons, levelsFor, membersOf, tablesOf, tickLeague, timesOf } from '../../../lib/leagueServer';
@@ -18,22 +17,16 @@ interface Person {
   id: string;
   nickname: string;
   display_name?: string | null;
-  owned_characters: string[] | null;
-  character_levels: Record<string, number> | null;
 }
 
 async function peopleOf(ids: string[]) {
-  const out = new Map<string, { name: string; power: number }>();
+  const out = new Map<string, { name: string; rank: number }>();
   if (!ids.length) return out;
   const supabase = getSupabase();
-  const { data } = await supabase.from('profiles').select('id, nickname, display_name, owned_characters, character_levels').in('id', ids);
-  const rows = (data ?? (await supabase.from('profiles').select('id, nickname, owned_characters, character_levels').in('id', ids)).data ?? []) as unknown as Person[];
-  for (const p of rows) {
-    const maxed = hasEverything(p.nickname);
-    const owned = maxed ? godlyOwned(p.owned_characters ?? []) : p.owned_characters ?? [];
-    const levels = maxed ? godlyLevels(p.character_levels ?? {}) : p.character_levels ?? {};
-    out.set(p.id, { name: p.display_name || p.nickname, power: totalPower(owned, (h) => levels[h] ?? 1) });
-  }
+  const { data } = await supabase.from('profiles').select('id, nickname, display_name').in('id', ids);
+  const rows = (data ?? (await supabase.from('profiles').select('id, nickname').in('id', ids)).data ?? []) as unknown as Person[];
+  const ranks = await ranksOf(ids);
+  for (const p of rows) out.set(p.id, { name: p.display_name || p.nickname, rank: ranks.get(p.id) ?? 0 });
   return out;
 }
 
@@ -104,7 +97,7 @@ async function overview(me: string) {
         ...r,
         position: i + 1,
         name: people.get(r.id)?.name ?? 'A player',
-        power: people.get(r.id)?.power ?? 0,
+        rank: people.get(r.id)?.rank ?? 0,
         zone: zoneOf(i + 1, t.rows.length, t.tier, tierCount),
       })),
     })),

@@ -12,7 +12,7 @@ interface Player {
   avatarColor: string;
   avatarPixels?: string | null;
   lastSeenAt?: string | null;
-  power?: number | null;
+  rank?: number;
 }
 
 const ONLINE_MS = 5 * 60 * 1000;
@@ -72,7 +72,7 @@ export default function PlayersPage() {
           <Avatar nickname={p.displayName ?? p.nickname} color={p.avatarColor} pixels={p.avatarPixels} size={32} />
           <span>{p.displayName ?? p.nickname}</span>
           {p.displayName && p.displayName !== p.nickname && <span className="profile-username">@{p.nickname}</span>}
-          {typeof p.power === 'number' && <RankBadge power={p.power} />}
+          <RankBadge rank={p.rank ?? 0} />
           <span className="player-seen">{seen(p.lastSeenAt)}</span>
           <span style={{ opacity: 0.6, marginLeft: 'auto' }}>#{p.id}</span>
         </Link>

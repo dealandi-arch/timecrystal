@@ -394,3 +394,17 @@ create table if not exists rift_players (
   day_shards int not null default 0
 );
 create index if not exists rift_best_idx on rift_players (best_floor desc, best_at);
+
+-- Lock the new tables to the game's server (it uses the service role key, which isn't affected). Safe to re-run.
+alter table kdv_tournaments enable row level security;
+alter table kdv_entries enable row level security;
+alter table kdv_matches enable row level security;
+alter table feedback enable row level security;
+alter table league_seasons enable row level security;
+alter table league_members enable row level security;
+alter table league_times enable row level security;
+alter table rift_runs enable row level security;
+alter table rift_players enable row level security;
+
+-- Rank quests (safe to re-run). quests: the ids of the quests a player has solved.
+alter table public.profiles add column if not exists quests jsonb not null default '[]';

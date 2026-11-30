@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase, isBackendConfigured } from '../../../../lib/supabase';
 import { PROFILE_PAGE_EXTRAS, selectWithFallback, shownNameOf } from '../../../../lib/profileFields';
+import { ranksOf } from '../../../../lib/questServer';
 import { godlyLevels, godlyOwned, hasEverything } from '../../../../lib/maxedAccounts';
 
 const BASE = 'id, nickname, avatar_color, created_at';
@@ -36,8 +37,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     .eq('profile_id', profile.id)
     .order('level_id', { ascending: true });
 
+  const rank = (await ranksOf([profile.id])).get(profile.id) ?? 0;
+
   return NextResponse.json({
     profile: {
+      rank,
       id: profile.id,
       nickname: profile.nickname,
       displayName: shownNameOf(profile),
