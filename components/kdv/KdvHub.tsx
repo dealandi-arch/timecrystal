@@ -30,6 +30,8 @@ interface View {
   boosts: Record<string, number>;
   merch: string[];
   equipped: Equipped;
+  exchanged: number;
+  myCupHeroes: string[];
   message?: string;
   frames?: BattleState[];
 }
@@ -82,7 +84,7 @@ export default function KdvHub() {
       setFrames(data.frames ?? null);
       // A match round's result is shown by the match itself, once you've watched it.
       if (data.message && body.action !== 'order' && body.action !== 'auto') setMessage({ ok: true, text: data.message });
-      if (body.action === 'redraw') reloadWallet();
+      if (body.action === 'redraw' || body.action === 'buyHero') reloadWallet();
       return true;
     },
     [reloadWallet]

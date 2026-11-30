@@ -652,6 +652,20 @@ const ARCS: Record<string, PersonalArc> = {
     clash: [v("Your time is up, girl!"), h("Wrong way round. Continue?"), n("Gameover swings once. Baron Tick’s tolls stop mid-count, and every second he took goes back to its owner.")],
     ending: [h("I gave everyone one more try."), o("And Tick?"), h("Even him. He had better use it well.")],
   },
+  techawave: {
+    nemesis: 'lag',
+    intro: [h("Do you know what day it is, Oren? Cyber Monday. The best day of the year. I have been planning my basket since last Cyber Monday."), o("The crystal has shattered."), h("At one second to midnight. Every checkout in every timeline froze. So yes, I noticed.")],
+    rival: [v("Still waiting for your order to go through? I have stopped every page in the world half-loaded."), h("Lady Lag. You do NOT lag on Cyber Monday."), v("On my timeline it is always one second to midnight.")],
+    clash: [v("Buffer! Buffer forever!"), h("I did not stay up all night to look at a spinning wheel. Cyberwave!"), n("Techawave’s wave of data crashes through every frozen page at once. The clocks tick over, a million orders go through, and Lady Lag is swept off in the rush.")],
+    ending: [h("Midnight. Right on time."), o("Did you get what you wanted?"), h("Sold out. There is always next Cyber Monday. Three hundred and sixty-four days, Oren. I am ready.")],
+  },
+  avcooon: {
+    nemesis: 'unmaker',
+    intro: [h("I was looking for a snack, Oren. I found a splinter of your crystal instead. Now there is an extra direction."), o("An extra direction?"), h("Not left. Not up. The other one. Someone is pulling the whole forest through it.")],
+    rival: [v("A small creature with a very large door. Give me the fourth direction, and I will unmake all the other three."), h("The Unmaker. You would fold up the woods to make things tidy."), v("Nothing folded can go wrong.")],
+    clash: [v("All of time, flat and quiet!"), h("You only know three directions. DIMENSION!"), n("Avcooon opens the fourth dimension. The forest, the sky and the Unmaker’s plan fold into a single point, and when it opens again, only the Unmaker is missing.")],
+    ending: [h("Everything is back where it was."), o("Can you close that door?"), h("I could. But there are excellent snacks in there.")],
+  },
   gambler: {
     nemesis: 'rocco',
     intro: [h("Gamer and I had a bet on who would finish the run first, Oren. Then the whole world froze."), o("Who was winning?"), h("Me. Obviously. And I am going to make sure he finds out.")],

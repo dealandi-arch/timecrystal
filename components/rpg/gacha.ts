@@ -1,8 +1,8 @@
 // Gacha rules shared by the client UI and the server API routes (no React, no browser APIs).
 import { WORLD_HERO_IDS } from './worldTour';
 
-export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'secret';
-export type GachaRarity = Exclude<Rarity, 'common' | 'secret'>;
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'secret' | 'supersecret' | 'almostop';
+export type GachaRarity = Exclude<Rarity, 'common' | 'secret' | 'supersecret' | 'almostop'>;
 
 export const RARITY_INFO: Record<Rarity, { name: string; color: string }> = {
   common: { name: 'Common', color: '#94a3b8' },
@@ -11,6 +11,8 @@ export const RARITY_INFO: Record<Rarity, { name: string; color: string }> = {
   legendary: { name: 'Legendary', color: '#f59e0b' },
   mythic: { name: 'Mythic', color: '#f43f5e' },
   secret: { name: 'Secret', color: '#2dd4bf' },
+  supersecret: { name: 'Super Secret', color: '#22d3ee' },
+  almostop: { name: 'Almost OP', color: '#a3e635' },
 };
 
 export const GACHA_RARITIES: GachaRarity[] = ['rare', 'epic', 'legendary', 'mythic'];
@@ -60,7 +62,19 @@ export function isSecret(characterId: string): boolean {
   return SECRET_CHARACTERS.includes(characterId);
 }
 
+// Super Secret and Almost OP heroes never drop and aren't in the gacha: they're given by the Godly Admin, or bought
+// with a lot of Maromono earned in the Cup of Unity.
+export const CUP_HEROES: { id: string; rarity: 'supersecret' | 'almostop'; price: number }[] = [
+  { id: 'techawave', rarity: 'supersecret', price: 15000 },
+  { id: 'avcooon', rarity: 'almostop', price: 40000 },
+];
+export const CUP_HERO_IDS = CUP_HEROES.map((h) => h.id);
+// Hidden from the hero list until you have one.
+export const isHidden = (characterId: string) => isSecret(characterId) || CUP_HERO_IDS.includes(characterId);
+
 export function rarityOf(characterId: string): Rarity {
+  const cup = CUP_HEROES.find((h) => h.id === characterId);
+  if (cup) return cup.rarity;
   if (isSecret(characterId)) return 'secret';
   if (WORLD_HERO_IDS.includes(characterId)) return 'legendary'; // World Tour heroes (not in the gacha or shop)
   return CHARACTER_RARITY[characterId] ?? 'common';
@@ -68,7 +82,7 @@ export function rarityOf(characterId: string): Rarity {
 
 export const GACHA_CHARACTERS = Object.keys(CHARACTER_RARITY);
 // Everything that can be owned (and so saved on a profile).
-export const UNLOCKABLE_CHARACTERS = [...GACHA_CHARACTERS, ...SECRET_CHARACTERS, ...WORLD_HERO_IDS];
+export const UNLOCKABLE_CHARACTERS = [...GACHA_CHARACTERS, ...SECRET_CHARACTERS, ...WORLD_HERO_IDS, ...CUP_HERO_IDS];
 
 // After clearing a level: each Secret hero you don't have yet rolls its own chance.
 export function rollSecret(owned: string[], random: () => number = Math.random): string | null {

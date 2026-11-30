@@ -27,6 +27,7 @@ import {
   walkBlocked,
 } from './arenaConfig';
 import { buildArena } from './arenaScenery';
+import DimensionCutscene from '../rpg/DimensionCutscene';
 import { type AbilityStats, abilityOf, fightStatsOf, simulateHp } from './fightHeroes';
 
 const SEND_EVERY_MS = 110;
@@ -138,6 +139,7 @@ function makeFighter(heroId: string, name: string, color: string, topDown: boole
 // 2D: a top-down view that follows you; the mouse aims, everything else is the same. Climb the ramps to the towers and
 // snipe from the high ground. Health comes back a few seconds after the last hit.
 export default function FightGame3D({ matchId, side, heroId, opponentName, view, onMatch }: Props) {
+  const [dimension, setDimension] = useState(0); // counts up each time a Dimension opens, to play its video
   const holderRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const touch = useRef({ moveX: 0, moveY: 0, fire: false, ability: false, jump: false, dash: false });
@@ -440,6 +442,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       } else {
         // An area: marked now, goes off after the delay (bursts go off almost at once).
         const delay = Math.max(120, ab.delayMs);
+        if (ab.kind === 'dimension') setDimension((n) => n + 1);
         ringFx(s.x, s.y, s.z, ab.radius, color, delay, true);
         window.setTimeout(() => {
           if (finished) return;
@@ -647,7 +650,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       // burst: around you. blast: under your feet (mines) or where you're aiming on the ground.
       let cx = me.x;
       let cz = me.z;
-      if (ab.kind === 'blast' && !ab.atFeet) {
+      if ((ab.kind === 'blast' || ab.kind === 'dimension') && !ab.atFeet) {
         if (view2d) {
           const ax = aim2d.x - me.x;
           const az = aim2d.z - me.z;
@@ -972,6 +975,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       <div className="fight-stage" ref={holderRef}>
         <canvas ref={canvasRef} className="fight-canvas" />
         {!view2d && <div className="fight-cross" aria-hidden="true" />}
+        {dimension > 0 && <DimensionCutscene key={dimension} overlay onDone={() => setDimension(0)} />}
         {ability0 && (
           <div className={`fight-ability${hud.cd > 0 ? ' cooling' : ''}`} style={{ borderColor: ability0.color }}>
             <strong>E · {ability0.name}</strong>

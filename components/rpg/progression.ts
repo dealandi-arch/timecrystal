@@ -154,7 +154,7 @@ export function applyWeaponRanks(weapon: WeaponDef, ranks: Ranks, signature: boo
 // ----- OVRL power -----
 // Every hero in a tier has the same OVRL at the same level, and each tier sits above the one below.
 // It's kept honest by balanceStats: a hero's level 1 stats are scaled to spend exactly their tier's budget.
-export const TIER_BASE_OVRL: Record<Rarity, number> = { common: 350, rare: 400, epic: 450, legendary: 520, mythic: 600, secret: 650 };
+export const TIER_BASE_OVRL: Record<Rarity, number> = { common: 350, rare: 400, epic: 450, legendary: 520, mythic: 590, secret: 615, supersecret: 720, almostop: 900 };
 
 const STAT_POINTS: Record<UpgradeStat, number> = { health: 10, speed: 8, invuln: 6, damage: 8, attackSpeed: 8, quality: 10, range: 6, amount: 6, bounce: 5, pierce: 5 };
 

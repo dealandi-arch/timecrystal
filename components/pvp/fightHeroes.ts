@@ -26,7 +26,10 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
   const punch = Math.min(20, Math.max(9, 18 - (s.maxHp - 4) * 0.8));
   if (hero.id === 'parkster') {
     // No gun: Parkour Blitz launches him at whoever he's aiming at, and he lands the kick.
-    return { hp: 200, speed: 11, fireMs: 650, damage: 24, punch: 15, melee: { reach: 5.5 }, parkour: true, blitz: { range: 20 } };
+    return { hp: 175, speed: 10, fireMs: 700, damage: 20, punch: 14, melee: { reach: 5 }, parkour: true, blitz: { range: 17 } };
+  }
+  if (hero.id === 'avcooon') {
+    return { hp: 240, speed: 11, fireMs: 320, damage: 11, punch: 20 };
   }
   return {
     hp: Math.round(Math.min(200, Math.max(80, 100 + (s.maxHp - 4) * 12))),
@@ -40,7 +43,7 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
 // ----- abilities -----
 // volley: a spread of projectiles. strike: a close-range swing in front (or all around). beam: an instant line.
 // burst: a shockwave around yourself. blast: a marked spot that explodes after a short delay (aimed, or under your feet for mines).
-export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast' | 'boulder'; // boulder: a giant rock that rolls along the ground
+export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast' | 'boulder' | 'dimension'; // boulder: a giant rock that rolls along the ground
 
 export interface AbilityStats {
   name: string;
@@ -97,8 +100,12 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
     delayMs: 0,
     atFeet: false,
   };
+  if (hero.id === 'avcooon') {
+    // A wide pocket of folded space where he aims. It takes a moment to open, so a quick opponent can get out.
+    return { ...out, kind: 'dimension', desc: 'Opens the fourth dimension where he aims: after a moment, everything in a huge area is crushed.', color: '#a3e635', cooldownMs: 14000, damage: 70, radius: 11, delayMs: 1400, atFeet: false };
+  }
   if (hero.id === 'parkster') {
-    return { ...out, kind: 'boulder', desc: 'A giant boulder rolls the way you face, over ramps and straight through whoever is in the way.', color: '#a8a29e', cooldownMs: 5000, damage: 48, radius: 2.6, speed: 24, life: 2.6 };
+    return { ...out, kind: 'boulder', desc: 'A giant boulder rolls the way you face, over ramps and straight through whoever is in the way.', color: '#a8a29e', cooldownMs: 6000, damage: 40, radius: 2.4, speed: 23, life: 2.4 };
   }
   switch (w.kind) {
     case 'shot': {

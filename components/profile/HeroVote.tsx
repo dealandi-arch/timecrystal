@@ -28,14 +28,20 @@ export default function HeroVote() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch('/api/hero-votes', { cache: 'no-store' })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data?.error ?? 'Could not load the vote.');
-        setResults(data);
-        if (data.mine?.length === 3) setPicks(data.mine);
-      })
-      .catch((e) => setMessage({ ok: false, text: e instanceof Error ? e.message : 'Could not load the vote.' }));
+    let first = true;
+    const load = () =>
+      fetch('/api/hero-votes', { cache: 'no-store' })
+        .then(async (r) => {
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data?.error ?? 'Could not load the vote.');
+          setResults(data);
+          if (first && data.mine?.length === 3) setPicks(data.mine);
+          first = false;
+        })
+        .catch((e) => setMessage({ ok: false, text: e instanceof Error ? e.message : 'Could not load the vote.' }));
+    load();
+    const timer = window.setInterval(load, 15000); // the ranking moves as people vote
+    return () => window.clearInterval(timer);
   }, [profile?.id]);
 
   const complete = picks.every(Boolean) && new Set(picks).size === 3;
@@ -74,6 +80,29 @@ export default function HeroVote() {
           <p className="gacha-fine">
             {results.voters} player{results.voters === 1 ? ' has' : 's have'} voted.
           </p>
+          <h3>The ranking so far</h3>
+          <table className="profile-runs-table rank3d-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Hero</th>
+                <th>Points</th>
+                <th>1st picks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.standings.map((s, i) => (
+                <tr key={s.heroId}>
+                  <td>{i + 1}</td>
+                  <td>{nameOf(s.heroId)}</td>
+                  <td>
+                    <strong>{s.points}</strong>
+                  </td>
+                  <td>{s.firsts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
 

@@ -20,7 +20,7 @@ export interface Perk {
 }
 
 // How strong perks are in each tier.
-const TIER_STRENGTH: Record<Rarity, number> = { common: 1, rare: 1.3, epic: 1.6, legendary: 2, mythic: 2.5, secret: 2.8 };
+const TIER_STRENGTH: Record<Rarity, number> = { common: 1, rare: 1.3, epic: 1.6, legendary: 2, mythic: 2.5, secret: 2.65, supersecret: 2.9, almostop: 3.4 };
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -98,6 +98,8 @@ const HERO_PERKS: Record<string, PerkKind[]> = {
   nimbus: ['slowAura'],
   glitch: ['dodge', 'momentum', 'secretSight'],
   debug: ['revive', 'regen', 'secretSight'],
+  techawave: ['overcharge', 'timeSlow', 'revive'],
+  avcooon: ['revive', 'timeSlow', 'regen', 'vampire'],
   error: ['thorns', 'stunTouch', 'lastStand'],
   hacker: ['secretSight', 'overcharge', 'echoShot'],
   gameover: ['deathBurst', 'giantSlayer', 'revive'],

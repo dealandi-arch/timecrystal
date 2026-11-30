@@ -16,6 +16,8 @@ import {
   seasonReward,
 } from '../../../components/kdv/economy';
 import { KDV_PLAYER_BY_ID, OVR_MAX } from '../../../components/kdv/database';
+import { CUP_HEROES } from '../../../components/rpg/gacha';
+import { hasEverything } from '../../../lib/maxedAccounts';
 import { type BattleState, aiCommand, cleanCommand, newBattle, playRound, playToEnd } from '../../../components/kdv/engine';
 import {
   ALL_SLOTS,
@@ -76,6 +78,7 @@ function finishLeagueMatch(save: KdvSave, state: BattleState, played: string[], 
 // POST { action, ... }
 //   name { teamName }          pick { slot, id }                redraw { slot, currency: 'shards' | 'aizodon' }
 //   newSeason                  kickoff { boost? }               order { command }          auto (finish by chance)
+// Main-game heroes: buyHero { heroId }
 // Maromono shop: upgrade { id }  evolve { id }  buyCard { id }  buyBoost { boost }  buyMerch { item }  equip { item | null, kind }
 export async function POST(req: NextRequest) {
   const auth = requireSession(req);
@@ -161,6 +164,7 @@ export async function POST(req: NextRequest) {
   const spend = (cost: number) => {
     if (save.maromono < cost) return false;
     save.maromono -= cost;
+    save.exchanged = Math.max(0, save.exchanged - cost); // exchanged Maromono is spent first
     return true;
   };
   const short = (cost: number) => bad(`That costs ${MARO}${cost}. You have ${MARO}${save.maromono}.`);
@@ -198,6 +202,21 @@ export async function POST(req: NextRequest) {
     save.cards[id] = { ...card, evo: next.stage };
     if (!save.bought.includes(id)) save.bought.push(id);
     return done(`✨ ${player.name} evolved: ${next.name}! Now ${boostedOvr(player.ovr, save.cards[id])}, and ${next.trait}.`);
+  }
+
+  if (action === 'buyHero') {
+    // A main-game hero, paid for with Maromono earned in the Cup.
+    const hero = CUP_HEROES.find((x) => x.id === body?.heroId);
+    if (!hero) return bad('That hero isn’t for sale.');
+    const owned = row.owned_characters ?? [];
+    if (hasEverything(row.nickname) || owned.includes(hero.id)) return bad('You already have that hero.');
+    // Maromono bought at the currency exchange can't be used here: heroes have to be earned in the Cup.
+    const earned = Math.max(0, save.maromono - (save.exchanged ?? 0));
+    if (earned < hero.price) return bad(`That costs ${MARO}${hero.price} earned in the Cup. You have ${MARO}${earned} earned.`);
+    save.maromono -= hero.price;
+    return (await writeKdv(auth.profileId, row, save, undefined, { owned_characters: [...owned, hero.id] }))
+      ? NextResponse.json({ ...kdvView(row, save), message: 'They’re yours! Pick your new hero from the hero list in the main game.' })
+      : busy();
   }
 
   if (action === 'buyBoost') {

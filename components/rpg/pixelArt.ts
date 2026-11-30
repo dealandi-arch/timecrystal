@@ -117,6 +117,26 @@ export const PLAYER_SPRITE: PixelGrid = buildGrid([
   '.o..o.',
   '......'
 ]);
+// Avcooon is a raccoon, not a human, so it has a sprite of its own (ringed tail on the right, a leaf scarf).
+export const RACCOON_SPRITE: PixelGrid = [
+  '..oo........oo..',
+  '.ogpo......opgo.',
+  '.oggpooooooPggo.'.replace('P', 'p'),
+  '.oggggggggggggo.',
+  'ogwwwggggggwwwgo',
+  'okkkkkggggkkkkko',
+  'okkekkkwwkkkekko',
+  'owkkkwwwwwwkkkwo',
+  '.owwwwwppwwwwwo.',
+  '..oowwwwwwwwoo..',
+  '...oyyyyyyyyo.oo',
+  '..oggwwwwwwggodo',
+  '.oggowwwwwwoggog',
+  '.oo.oggwwggo.odo',
+  '....oggooggo.ogo',
+  '...oooo..oooo.o.',
+];
+
 export const PLAYER_PALETTE: Palette = {
   o: '#0b1330',
   y: '#facc15',
@@ -688,7 +708,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide. Few ever meet him.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1c1917', y: '#f97316', d: '#9a3412', e: '#fef3c7' },
-    stats: { maxHp: 12, moveMs: 80, attackCooldownMs: 120, attackDurationMs: 90, invulnS: 2.6, bulletSpeed: 20, passiveName: 'Free Runner', passiveDesc: 'The fastest runner alive, with twice the health and a 2.6-second recovery window. He carries no gun: Parkour Blitz leaps him from enemy to enemy. In Player Fights he also double-jumps, runs up walls and dashes.' },
+    stats: { maxHp: 10, moveMs: 90, attackCooldownMs: 140, attackDurationMs: 105, invulnS: 2, bulletSpeed: 18, passiveName: 'Free Runner', passiveDesc: 'A very fast runner with a lot of health and a 2-second recovery window. He carries no gun: Parkour Blitz leaps him from enemy to enemy. In Player Fights he also double-jumps, runs up walls and dashes.' },
   },
   {
     id: 'ovenhead',
@@ -760,7 +780,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He is Glitch's brother, and like Glitch he is a child of the Mage, raised between the shelves of the Temporal Archive. Where his brother is the mistake in the code of time, Debug is the one who finds it, traces it and fixes it. When the crystal shattered he read the error logs of the whole world, and he walked out with a patch in one hand and a very long list of things to repair. He is steady, careful and hard to rattle.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#042f2e', y: '#2dd4bf', d: '#0f766e', e: '#fef08a' },
-    stats: { maxHp: 12, moveMs: 85, attackCooldownMs: 110, attackDurationMs: 85, invulnS: 2.4, bulletSpeed: 18, passiveName: 'Stack Trace', passiveDesc: 'The best of every stat: tough, fast, quick to shoot, slow to be hurt. Spots hidden things and shrugs off trouble.' },
+    stats: { maxHp: 10, moveMs: 95, attackCooldownMs: 135, attackDurationMs: 100, invulnS: 1.9, bulletSpeed: 17, passiveName: 'Stack Trace', passiveDesc: 'The best of every stat: tough, fast, quick to shoot, slow to be hurt. Spots hidden things and shrugs off trouble.' },
   },
   {
     id: 'gambler',
@@ -798,6 +818,24 @@ const RAW_CHARACTERS: CharacterDef[] = [
     palette: { o: '#030712', y: '#4c1d95', d: '#1e1b4b', e: '#f87171' },
     stats: { maxHp: 8, moveMs: 160, attackCooldownMs: 240, attackDurationMs: 170, invulnS: 1.3, bulletSpeed: 12, passiveName: 'Final Screen', passiveDesc: 'Slow and sturdy. When she swings, it is over.' },
   },
+  {
+    id: 'techawave',
+    name: 'Techawave',
+    description:
+      "He counts the year in Cyber Mondays. While the rest of the world sleeps off the weekend, Techawave is awake at midnight with forty tabs open, riding the biggest wave of data of the year. When the crystal shattered, it happened one second before the sale of the century, and every checkout in every timeline froze. He has taken that very personally. He is fast-talking, generous, and an expert at finding exactly what everyone else missed.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#042f3a', y: '#06b6d4', d: '#7c3aed', e: '#e0f2fe' },
+    stats: { maxHp: 7, moveMs: 110, attackCooldownMs: 165, attackDurationMs: 120, invulnS: 1.3, bulletSpeed: 17, passiveName: 'Flash Sale', passiveDesc: 'Everything about him is on fast delivery.' },
+  },
+  {
+    id: 'avcooon',
+    name: 'Avcooon',
+    description:
+      "He was an ordinary raccoon rummaging behind the Temporal Archive until the night the crystal shattered and a splinter fell into the bin he was in. When he climbed out, he could see the fourth direction: the one that isn't left, up or forward. He can fold the forest, the sky and the space between them into a single point, and open it again. He is curious, greedy for snacks, fiercely loyal to the woods, and very nearly too powerful.",
+    sprite: RACCOON_SPRITE,
+    palette: { o: '#111827', g: '#9ca3af', k: '#1f2937', w: '#f1f5f9', e: '#a7f3d0', p: '#fb7185', y: '#22c55e', d: '#4b5563' },
+    stats: { maxHp: 14, moveMs: 75, attackCooldownMs: 100, attackDurationMs: 80, invulnS: 3, bulletSpeed: 20, passiveName: 'Fourth Dimension', passiveDesc: 'Nearly twice anyone’s health, the quickest paws there are, and a three-second recovery window.' },
+  },
   // The World Tour heroes (see worldTour.ts).
   ...WORLD_HEROES.map((w) => ({ id: w.id, name: w.name, description: w.description, sprite: PLAYER_SPRITE, palette: w.palette, stats: w.stats })),
 ];
@@ -805,7 +843,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
 // (30% faster than the baseline, a 2.1s recovery window) and skip the scaling.
 // Debug's numbers are fixed too: he is the strongest Secret hero by design.
-const FIXED_STATS = new Set(['parkster', 'debug', 'nimbus']); // (Nimbus's are fixed below her tier's budget)
+const FIXED_STATS = new Set(['parkster', 'debug', 'nimbus', 'avcooon']); // (Nimbus's are fixed below her tier's budget)
 export const CHARACTERS: CharacterDef[] = RAW_CHARACTERS.map((c) => (FIXED_STATS.has(c.id) ? c : { ...c, stats: balanceStats(c.stats, rarityOf(c.id)) }));
 
 // Human look (story mode). Each character gets a unique 16×16 sprite assembled from layers:
@@ -1170,6 +1208,7 @@ const HUMAN_LOOKS: Record<string, HumanLook> = {
   mateo: { layers: [BROAD, HEAD, MEDIUM, SCARF], s: '#e0ac69', h: '#111827', a: '#dc2626' },
   yasmin: { layers: [DRESS, HEAD, LIPS, HOOD], s: '#c68642', h: '#115e59', a: '#fef3c7' },
   amira: { layers: [SLIM, HEAD, LIPS, MEDIUM, BANDANA], s: '#c68642', h: '#1c1917', a: '#1d4ed8' },
+  techawave: { layers: [BROAD, HEAD, SPIKY, HEADSET], s: '#c68642', h: '#0891b2', a: '#f0abfc' },
   gambler: { layers: [SLIM, HEAD, LIPS, BOB, TOP_HAT], s: '#f1c27d', h: '#111827', a: '#facc15' },
 };
 
@@ -1222,7 +1261,8 @@ function humanLook(cacheKey: string, look: HumanLook, clothes: Clothes, eyes = '
 }
 
 export function getCharacterLook(char: CharacterDef, appearance: Appearance): Look {
-  if (appearance === 'original') return { sprite: char.sprite, palette: char.palette };
+  // A raccoon stays a raccoon in both looks.
+  if (appearance === 'original' || char.id === 'avcooon') return { sprite: char.sprite, palette: char.palette };
   const { o, y, d } = char.palette;
   return humanLook(char.id, HUMAN_LOOKS[char.id] ?? DEFAULT_HUMAN, { o, y, d });
 }

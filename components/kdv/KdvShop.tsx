@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { CHARACTERS } from '../rpg/pixelArt';
+import { CUP_HEROES, RARITY_INFO } from '../rpg/gacha';
 import KdvCard from './KdvCard';
 import { KDV_PLAYERS, KDV_PLAYER_BY_ID, OVR_MAX, POSITIONS, type Position } from './database';
 import {
@@ -29,11 +32,14 @@ interface ShopView {
   boosts: Record<string, number>;
   merch: string[];
   equipped: Equipped;
+  exchanged: number;
+  myCupHeroes: string[];
 }
 
 // The Club shop: everything Maromono buys. The server checks every purchase.
 export default function KdvShop({ view, busy, locked, act }: { view: ShopView; busy: boolean; locked: boolean; act: (body: Record<string, unknown>) => Promise<boolean> }) {
-  const [section, setSection] = useState<'cards' | 'market' | 'boosts' | 'merch'>('cards');
+  const [section, setSection] = useState<'cards' | 'market' | 'boosts' | 'merch' | 'heroes'>('cards');
+  const earned = Math.max(0, view.maromono - view.exchanged);
   const [pos, setPos] = useState<Position>('STR');
   const mine = [...new Set([...Object.values(view.picks), ...view.bought])].filter((id) => KDV_PLAYER_BY_ID.has(id));
   const cannot = (cost: number) => busy || view.maromono < cost;
@@ -62,6 +68,7 @@ export default function KdvShop({ view, busy, locked, act }: { view: ShopView; b
             ['market', 'Buy players'],
             ['boosts', 'Boosts'],
             ['merch', 'Merch'],
+            ['heroes', '🌟 Heroes'],
           ] as const
         ).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>
@@ -169,6 +176,38 @@ export default function KdvShop({ view, busy, locked, act }: { view: ShopView; b
                 </button>
               </div>
             ))}
+          </div>
+        </>
+      )}
+
+      {section === 'heroes' && (
+        <>
+          <p className="gacha-fine">
+            Heroes for the main game. They never drop and aren’t in the gacha: buy one with Maromono <b>earned in the Cup</b> (you have {MARO}
+            {earned} earned), or be given one by the Godly Admin. Maromono from the <Link href="/exchange">currency exchange</Link> doesn’t count here.
+          </p>
+          <div className="kdv-shop-grid">
+            {CUP_HEROES.map((h) => {
+              const hero = CHARACTERS.find((c) => c.id === h.id)!;
+              const owned = view.myCupHeroes.includes(h.id);
+              return (
+                <div key={h.id} className={`kdv-item${owned ? ' on' : ''}`}>
+                  <span className="rarity-badge" style={{ background: RARITY_INFO[h.rarity].color, position: 'static' }}>
+                    {RARITY_INFO[h.rarity].name}
+                  </span>
+                  <strong>{hero.name}</strong>
+                  <small>{hero.stats.passiveDesc}</small>
+                  {owned ? (
+                    <small>You have them ✔</small>
+                  ) : (
+                    <button className="ability-btn" disabled={busy || earned < h.price} onClick={() => window.confirm(`Buy ${hero.name} for ${h.price} Maromono?`) && act({ action: 'buyHero', heroId: h.id })}>
+                      Buy {MARO}
+                      {h.price}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </>
       )}

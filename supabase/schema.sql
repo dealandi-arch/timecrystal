@@ -304,3 +304,17 @@ create table if not exists kdv_matches (
 );
 -- each pair of players meets only once in a tournament
 create unique index if not exists kdv_matches_pair_idx on kdv_matches (tournament_id, least(a_id, b_id), greatest(a_id, b_id));
+
+-- Feedback to the admins (safe to re-run).
+create table if not exists feedback (
+  id bigserial primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  kind text not null default 'idea' check (kind in ('idea', 'bug', 'report', 'other')),
+  message text not null,
+  status text not null default 'open' check (status in ('open', 'done')),
+  reply text,
+  replied_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists feedback_status_idx on feedback (status, id desc);
+create index if not exists feedback_player_idx on feedback (profile_id, id desc);

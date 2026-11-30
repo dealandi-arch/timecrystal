@@ -10,8 +10,8 @@ import { clearOldLevelEdits, getTestLevel } from './testLevels';
 import { customRewardWeight } from './customLevels';
 import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
-import { powerRanks } from './heroRank';
 import { WORLD_HEROES, WORLD_HERO_IDS } from './worldTour';
+import DimensionCutscene from './DimensionCutscene';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
 import { LEVELS_3D, isRankedLevelId } from './levels3d';
@@ -37,7 +37,7 @@ import { type AbilityId, type Save, clearSave, defaultSave, loadSave, persistSav
 import { type LevelRunStats, getLocalBest, saveLocalBestIfBetter } from './runStats';
 import { BASIC_GUN, PARKOUR_BLITZ, type WeaponDef, getSignatureWeapon } from './weapons';
 import { type CombatHooks, drawCombat, explode, fireWeapon, makeCombat, updateCombat } from './combat';
-import { RARITY_INFO, SHARDS_PER_LEVEL, isSecret, rarityOf } from './gacha';
+import { RARITY_INFO, SHARDS_PER_LEVEL, isSecret, rarityOf, isHidden } from './gacha';
 import { useCollection } from '../profile/CollectionContext';
 import { type ClaimResult, useProgression } from '../profile/ProgressionContext';
 import { applyStatRanks, applyWeaponRanks, heroSnapshot, ranksAtLevel } from './progression';
@@ -372,6 +372,10 @@ interface LevelRunnerProps {
 function LevelRunner({ level, save, sound, characterId, theme, appearance, displayName, onToggleAppearance, onLevelComplete, onAbilityUsed, onPowerActivated, onEmeraldFound, autoWeapon, paused, heroLevel, skill, view3d = false, onRunFinished, signedIn, ranked = true, rankTitle, rankLink, shardCount = SHARDS_PER_LEVEL, onStart, craze, race }: LevelRunnerProps) {
   const crazeRef = useRef(craze);
   const raceRef = useRef(race);
+  // Avcooon's Dimension: the cutscene plays with the game paused, then the attack lands.
+  const [cutscene, setCutscene] = useState(false);
+  const cutsceneRef = useRef(false);
+  const dimensionReadyRef = useRef(false);
   // Everyone is held at the start until this moment (ghost races: a few seconds from now; live races: the
   // server's start time, once both players are at the start).
   const raceGateRef = useRef(race && !race.live ? Date.now() + RACE_COUNTDOWN_MS : 0);
@@ -1069,8 +1073,14 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         const weapon = basic ? gearRef.current.normalAttack : gearRef.current.signature;
         p.attackTimer = effectiveStats.attackDurationMs;
         p.attackCooldown = basic ? effectiveStats.attackCooldownMs : weapon.cooldownMs;
-        const fired = fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
-        if (fired.dashTo) {
+        const cinematic = weapon.kind === 'dimension';
+        if (cinematic) {
+          cutsceneRef.current = true;
+          setCutscene(true);
+          attackWasPressed = true;
+        }
+        const fired = cinematic ? {} : fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
+        if ('dashTo' in fired && fired.dashTo) {
           // Blink: slide the hero to where the attack ended.
           p.fromX = p.gx;
           p.fromY = p.gy;
@@ -1084,9 +1094,15 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         s.perk.attacks++;
         if (perk.echoShot && s.perk.attacks % perk.echoShot === 0) s.perk.echoT = 0.12;
       }
+      if (dimensionReadyRef.current) {
+        dimensionReadyRef.current = false;
+        fireWeapon(s.combat, hooks, gearRef.current.signature, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
+        sound.playShoot();
+      }
       if (s.perk.echoT >= 0) {
         s.perk.echoT -= dt;
-        if (s.perk.echoT < 0) {
+        // (an echo never repeats the Dimension itself)
+        if (s.perk.echoT < 0 && (s.lastBasic || gearRef.current.signature.kind !== 'dimension')) {
           const weapon = s.lastBasic ? gearRef.current.normalAttack : gearRef.current.signature;
           fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
           spawnBurst(s.particles, (p.gx + 0.5) * TILE, (p.gy + 0.5) * TILE, ['#c084fc', '#fff'], 6, 70, 0);
@@ -1592,9 +1608,10 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       // On slow devices a frame can take longer than 33ms: catch up in small steps (up to a tenth of a
       // second per frame) so the game runs at the same speed instead of in slow motion.
       let left = Math.min(0.1, (now - lastTime) / 1000);
-      if (pausedRef.current) s.startTime += now - lastTime; // paused time doesn't count toward the run
+      const held = pausedRef.current || cutsceneRef.current;
+      if (held) s.startTime += now - lastTime; // paused time doesn't count toward the run
       lastTime = now;
-      while (!pausedRef.current && left > 0) {
+      while (!pausedRef.current && !cutsceneRef.current && left > 0) {
         const dt = Math.min(0.033, left);
         update(dt);
         left -= dt;
@@ -1695,6 +1712,15 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         {view3d && <div ref={view3dRef} className="view3d" />}
         {view3dError && <div className="rpg-toast">{view3dError}</div>}
         {toast && <div className="rpg-toast">{toast}</div>}
+        {cutscene && (
+          <DimensionCutscene
+            onDone={() => {
+              cutsceneRef.current = false;
+              dimensionReadyRef.current = true;
+              setCutscene(false);
+            }}
+          />
+        )}
         {race && raceCount > 0 && (
           <div className="game-overlay race-count">
             <p>Race vs {race.opponentName}</p>
@@ -1846,7 +1872,7 @@ export function CharacterSelectScreen({
 }) {
   const { isUnlocked, shards, trialEndsAt } = useCollection();
   // Secret heroes stay hidden until you have one (or a trial); events can limit the list.
-  const visible = CHARACTERS.filter((c) => (onlyHeroes ? onlyHeroes.includes(c.id) : !isSecret(c.id) || isUnlocked(c.id)));
+  const visible = CHARACTERS.filter((c) => (onlyHeroes ? onlyHeroes.includes(c.id) : !isHidden(c.id) || isUnlocked(c.id)));
   // Pinned heroes go to the top (kept in this browser).
   const [pinned, setPinned] = useState<string[]>([]);
   useEffect(() => {
@@ -1903,7 +1929,6 @@ export function CharacterSelectScreen({
             <div className="char-portrait">
               <SpritePreview char={c} appearance={appearance} />
               <div className="char-portrait-name">{c.name}</div>
-              {powerRanks().has(c.id) && <div className="char-rank">Power rank #{powerRanks().get(c.id)}</div>}
               {signedIn && unlocked && (
                 <div className="char-level">Lv {levelOf(c.id)} &nbsp;·&nbsp; OVRL {heroSnapshot(c, levelOf(c.id)).power}</div>
               )}

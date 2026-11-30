@@ -12,7 +12,7 @@ export const CHOICES_PER_SLOT = 5;
 // Each redraw costs more than the one before. The count starts again with each new league season.
 export function redrawCost(redraws: number): { shards: number; aizodon: number } {
   const n = Math.max(0, redraws);
-  return { shards: 3 + 2 * n + Math.floor((n * n) / 3), aizodon: 25 + 20 * n + 4 * n * n };
+  return { shards: 8 + 5 * n + n * n, aizodon: 80 + 60 * n + 12 * n * n };
 }
 
 // Better cards turn up less often.

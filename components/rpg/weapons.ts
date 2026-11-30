@@ -4,7 +4,7 @@ import { WORLD_HEROES } from './worldTour';
 // Every hero carries the basic gun plus one signature weapon of their own (switch with Q).
 // Weapons are data: the game reads these fields to decide how each one behaves.
 
-export type WeaponKind = 'shot' | 'melee' | 'beam' | 'mine' | 'nova' | 'zone' | 'pulse' | 'wave' | 'orbit' | 'eruption' | 'meteor' | 'vortex' | 'rockfall' | 'blitz';
+export type WeaponKind = 'shot' | 'melee' | 'beam' | 'mine' | 'nova' | 'zone' | 'pulse' | 'wave' | 'orbit' | 'eruption' | 'meteor' | 'vortex' | 'rockfall' | 'blitz' | 'dimension';
 export type MeleePattern = 'front' | 'sweep' | 'spin' | 'lunge' | 'arc' | 'x' | 'spear' | 'dash';
 export type BlastShape = 'square' | 'diamond' | 'cross';
 
@@ -133,7 +133,7 @@ export const SIGNATURE_WEAPONS: Record<string, WeaponDef> = {
   wraith: W({ name: 'Shadow Hook', desc: 'A fast hook that drags the enemy it catches 3 tiles toward you.', kind: 'shot', color: '#a78bfa', cooldownMs: 700, damage: 2, speed: 16, range: 7, pull: 3, size: 4 }, 'hook'),
   seraphine: W({ name: 'Prism Beam', desc: 'Two diagonal beams of light that bounce off walls twice.', kind: 'beam', color: '#fde68a', cooldownMs: 800, damage: 2, prism: true, bounce: 2 }, 'prism'),
   weaver: W({ name: 'Singularity', desc: 'Open a vortex 3 tiles ahead that drags nearby enemies into its centre and grinds them.', kind: 'vortex', color: '#e879f9', cooldownMs: 1400, damage: 1, range: 3, radius: 2, durationMs: 2500 }, 'vortex'),
-  parkster: W({ name: 'Rockslide Call', desc: 'Whistles up a boulder that rolls fast the way he faces, crushing every enemy in its path and scooping up any hidden Emerald Shards it rolls over.', kind: 'rockfall', color: '#a8a29e', cooldownMs: 600, damage: 4 }, 'rockslide'),
+  parkster: W({ name: 'Rockslide Call', desc: 'Whistles up a boulder that rolls fast the way he faces, crushing every enemy in its path and scooping up any hidden Emerald Shards it rolls over.', kind: 'rockfall', color: '#a8a29e', cooldownMs: 700, damage: 3 }, 'rockslide'),
   ovenhead: W({ name: 'Oven Door', desc: 'Flings the oven door open: a ring of heat rolls out 3 tiles, scorching everything it passes and leaving it burning.', kind: 'pulse', color: '#f59e0b', cooldownMs: 1100, damage: 1, radius: 3, poison: 1 }, 'ovendoor'),
   gamer: W({ name: 'Combo Blaster', desc: 'Five quick pixel shots in a tight spread that bounce off walls twice and never stop combo-ing.', kind: 'shot', color: '#22c55e', cooldownMs: 340, damage: 1, count: 5, spreadDeg: 22, speed: 16, range: 12, bounce: 2, size: 4 }, 'combo'),
   jbsoo: W({ name: 'Flying Kick', desc: 'A leaping kick that hits the two tiles in front of him and sends enemies flying 2 tiles back.', kind: 'melee', pattern: 'lunge', color: '#38bdf8', cooldownMs: 450, damage: 2, knockback: 2 }, 'flyingkick'),
@@ -145,6 +145,8 @@ export const SIGNATURE_WEAPONS: Record<string, WeaponDef> = {
   error: W({ name: 'Crash Report', desc: 'A red warning bursts around him in a diamond 2 tiles out, freezing everything it catches.', kind: 'nova', shape: 'diamond', color: '#ef4444', cooldownMs: 1100, damage: 1.4, radius: 2, freezeMs: 700 }, 'crash'),
   hacker: W({ name: 'Backdoor', desc: 'Three thin beams of code fan out and go straight through her targets.', kind: 'beam', color: '#4ade80', cooldownMs: 1000, damage: 0.9, beams: 3 }, 'backdoor'),
   gameover: W({ name: 'Continue?', desc: 'A great scythe swing that hits every tile around her.', kind: 'melee', pattern: 'spin', color: '#a78bfa', cooldownMs: 800, damage: 2 }, 'continue'),
+  techawave: W({ name: 'Cyberwave', desc: 'A wide wave of data surges forward, three tiles across, knocking enemies back and freezing them while they buffer.', kind: 'wave', color: '#22d3ee', cooldownMs: 900, damage: 1.5, range: 8, speed: 12, knockback: 1, freezeMs: 900 }, 'cyberwave'),
+  avcooon: W({ name: 'Dimension', desc: 'He opens the fourth dimension: space folds in and crushes every enemy within 7 tiles. It takes a long while to open again.', kind: 'dimension', color: '#a3e635', cooldownMs: 18000, damage: 2.5, radius: 7 }, 'dimension'),
   gambler: W({ name: 'Loaded Dice', desc: 'Two dice that bounce off walls twice and burst where they land.', kind: 'shot', color: '#fde047', cooldownMs: 520, damage: 1.1, count: 2, spreadDeg: 22, speed: 11, range: 10, bounce: 2, explode: 1, explodeAtEnd: true, size: 5 }, 'dice'),
   vector: W({ name: 'Ricochet Disc', desc: 'A disc that bounces from enemy to enemy, up to 3 more times.', kind: 'shot', color: '#94a3b8', cooldownMs: 600, damage: 2, speed: 14, range: 10, ricochet: 3, size: 5 }, 'disc'),
 };
@@ -158,7 +160,9 @@ export const TIER_WEAPON: Record<Rarity, { damage: number; cooldown: number }> =
   epic: { damage: 1.4, cooldown: 0.9 },
   legendary: { damage: 1.7, cooldown: 0.85 },
   mythic: { damage: 2, cooldown: 0.8 },
-  secret: { damage: 2.2, cooldown: 0.75 },
+  secret: { damage: 2.05, cooldown: 0.78 },
+  supersecret: { damage: 2.3, cooldown: 0.74 },
+  almostop: { damage: 3, cooldown: 0.65 },
 };
 
 export function getSignatureWeapon(characterId: string): WeaponDef {

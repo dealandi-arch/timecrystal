@@ -263,6 +263,21 @@ function fireInner(c: Combat, h: CombatHooks, weapon: WeaponDef, origin: { x: nu
     return { dashTo };
   }
 
+  if (weapon.kind === 'dimension') {
+    // Space folds in around him: everything within reach is dragged toward the centre and crushed.
+    const radius = weapon.radius ?? 7;
+    for (const e of h.enemies) {
+      if (!e.alive || Math.hypot(e.gx - origin.x, e.gy - origin.y) > radius) continue;
+      c.lines.push({ x1: (e.gx + 0.5) * h.tile, y1: (e.gy + 0.5) * h.tile, x2: ocx * h.tile, y2: ocy * h.tile, width: 4, life: 0.5, maxLife: 0.5, color: weapon.color });
+      damage(h, e, weapon.damage, weapon);
+    }
+    for (const [r, life, color] of [[radius, 0.7, weapon.color], [radius * 0.66, 0.55, '#c084fc'], [radius * 0.33, 0.4, '#ffffff']] as const) {
+      c.rings.push({ x: ocx * h.tile, y: ocy * h.tile, radius: (r + 0.5) * h.tile, life, maxLife: life, color });
+    }
+    h.shake(0.4);
+    return;
+  }
+
   if (weapon.kind === 'blitz') {
     // Spring to the nearest enemy, then from each one on to the next closest, hitting every one on the way.
     const struck = new Set<CombatEnemy>();

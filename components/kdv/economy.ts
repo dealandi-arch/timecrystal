@@ -17,6 +17,22 @@ export function seasonReward(place: number): number {
   return 60;
 }
 
+// ----- the currency exchange -----
+// Every trade goes through Maromono, and swapping there and back always loses some, so it can't be used to make money.
+export type Currency = 'maromono' | 'shards' | 'aizodon';
+export const CURRENCY_INFO: Record<Currency, { name: string; icon: string }> = {
+  maromono: { name: 'Maromono', icon: MARO },
+  shards: { name: 'Emerald Shards', icon: '💎' },
+  aizodon: { name: 'Aizodon', icon: '⬡' },
+};
+export const EXCHANGES: { id: string; give: Currency; giveAmount: number; get: Currency; getAmount: number }[] = [
+  { id: 'maromono-shards', give: 'maromono', giveAmount: 25, get: 'shards', getAmount: 1 },
+  { id: 'maromono-aizodon', give: 'maromono', giveAmount: 20, get: 'aizodon', getAmount: 10 },
+  { id: 'shards-maromono', give: 'shards', giveAmount: 1, get: 'maromono', getAmount: 15 },
+  { id: 'aizodon-maromono', give: 'aizodon', giveAmount: 10, get: 'maromono', getAmount: 10 },
+];
+export const MAX_MAROMONO_FROM_EXCHANGE_PER_DAY = 500;
+
 // ----- your cards -----
 export interface CardProgress {
   level: number; // upgrades bought, 0-5

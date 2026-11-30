@@ -5,6 +5,7 @@ import { WhatsNewButton } from '../components/UpdateLog';
 // Every place to go, as buttons on the first screen (no scrolling needed).
 const BUTTONS = [
   { href: '/play', icon: '⚔️', label: 'Play', main: true },
+  { href: '/exchange', icon: '💱', label: 'Currency exchange' },
   { href: '/kdv', icon: '🏆', label: 'Cup of Unity (KDV)' },
   { href: '/world-tour', icon: '🌍', label: 'World Tour event' },
   { href: '/paths', icon: '🗺️', label: 'Paths (6 stories)' },
@@ -18,10 +19,11 @@ const BUTTONS = [
   { href: '/gacha', icon: '🃏', label: 'Card gacha' },
   { href: '/trade', icon: '🤝', label: 'Trading' },
   { href: '/level-up', icon: '⬆️', label: 'Level up' },
+  { href: '/feedback', icon: '✉️', label: 'Feedback to admins' },
   { href: '/chat', icon: '💬', label: 'Chat' },
   { href: '/profiles', icon: '👥', label: 'Players' },
   { href: '/rank', icon: '📊', label: 'Average World Rank' },
-  { href: '/heroes', icon: '🗳️', label: 'Top 3 vote & hero ranking' },
+  { href: '/heroes', icon: '🗳️', label: 'Vote: best heroes' },
   { href: '/3d/rank', icon: '🏆', label: '3D World Rank' },
   { href: '/events/rank', icon: '🏅', label: 'Event Rank' },
   { href: '/levels/rank', icon: '🥇', label: 'Public Levels Rank' },

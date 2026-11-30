@@ -7,6 +7,7 @@ import { formatTime } from '../profile/formatTime';
 import { getAnyLevel } from '../rpg/levels3d';
 import { CUSTOM_ID_OFFSET } from '../rpg/customLevels';
 import CheatCatcher from './CheatCatcher';
+import FeedbackInbox from './FeedbackInbox';
 import { CHARACTERS } from '../rpg/pixelArt';
 import { RARITY_INFO, UNLOCKABLE_CHARACTERS, rarityOf } from '../rpg/gacha';
 import { type AdminTier, TIERS, TIER_BY_ID, atLeast, tierChangeProblem } from './tiers';
@@ -86,6 +87,7 @@ export default function AdminPanel() {
         </Link>
       </p>
       <CheatCatcher />
+      <FeedbackInbox />
       <h2>Players</h2>
       <form className="event-code" onSubmit={search}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Player name or #ID" aria-label="Find a player" />
