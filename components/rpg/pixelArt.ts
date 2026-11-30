@@ -834,7 +834,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
       "He was an ordinary raccoon rummaging behind the Temporal Archive until the night the crystal shattered and a splinter fell into the bin he was in. When he climbed out, he could see the fourth direction: the one that isn't left, up or forward. He can fold the forest, the sky and the space between them into a single point, and open it again. He is curious, greedy for snacks, fiercely loyal to the woods, and very nearly too powerful.",
     sprite: RACCOON_SPRITE,
     palette: { o: '#111827', g: '#9ca3af', k: '#1f2937', w: '#f1f5f9', e: '#a7f3d0', p: '#fb7185', y: '#22c55e', d: '#4b5563' },
-    stats: { maxHp: 14, moveMs: 75, attackCooldownMs: 100, attackDurationMs: 80, invulnS: 3, bulletSpeed: 20, passiveName: 'Fourth Dimension', passiveDesc: 'Nearly twice anyone’s health, the quickest paws there are, and a three-second recovery window.' },
+    stats: { maxHp: 14, moveMs: 68, attackCooldownMs: 95, attackDurationMs: 80, invulnS: 3, bulletSpeed: 20, passiveName: 'Fourth Dimension', passiveDesc: 'Nearly twice anyone’s health, the quickest paws there are, and a three-second recovery window.' },
   },
   // The World Tour heroes (see worldTour.ts).
   ...WORLD_HEROES.map((w) => ({ id: w.id, name: w.name, description: w.description, sprite: PLAYER_SPRITE, palette: w.palette, stats: w.stats })),

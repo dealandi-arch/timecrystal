@@ -5,12 +5,77 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '23';
+export const CURRENT_UPDATE = '24';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🌀',
+    title: 'New mode: Rift Run',
+    text: 'Endless floors with a new layout every time, and enemies that get tougher and faster. After each floor, pick 1 of 3 boons that stack for the rest of the run. One knockout ends it. Boss floors every 5th, Emerald Shards for each floor (with a daily limit), and a world leaderboard for the deepest run.',
+    href: '/rift',
+  },
+  {
+    icon: '🏅',
+    title: 'Leagues with promotion and relegation',
+    text: 'A new ladder for everyone, with up to 20 players in each league and more leagues as people join. Race leagues have two legs on two tracks; PvP leagues have two legs against each player. Every 14 days, League 1’s bottom three go down and its top four play a finals tournament, while up to three come up from the league below.',
+    href: '/league',
+  },
+  {
+    icon: '🔴',
+    title: 'Live tournaments',
+    text: 'Tournaments can now be a league, a knockout, or groups then a knockout, with or without computer teams. In a live one, matchups are drawn the moment it starts and each round follows the last. Press Join within 3 to 5 minutes (set by the organiser) or you lose automatically. A pop-up tells you when your match is on.',
+    href: '/kdv?tab=tournaments',
+  },
+  {
+    icon: '🎖️',
+    title: 'Player ranks',
+    text: 'Every player now has a rank, from New, Beginner and Amateur through Elite, Pro and Legend to the Gods, and at the very top, Universive God. Your rank comes from your Total OVRL: collect and level up heroes to climb.',
+    href: '/profiles',
+  },
+  {
+    icon: '🦝',
+    title: 'New hero: Avcooon (Almost OP)',
+    text: 'A Nature raccoon who can see the fourth direction, and now the strongest hero of all. His attack, Dimension, plays a 3D cutscene as space folds in and crushes everything around him. Bought with a lot of Maromono earned in the Cup of Unity, or given by the Godly Admin.',
+    href: '/kdv',
+  },
+  {
+    icon: '🌊',
+    title: 'New hero: Techawave (Super Secret)',
+    text: 'A Tech hero who counts the year in Cyber Mondays. His Cyberwave sweeps three tiles wide, knocking enemies back and freezing them while they buffer. He has his own story too. Bought with Maromono earned in the Cup of Unity, or given by the Godly Admin.',
+    href: '/kdv',
+  },
+  {
+    icon: '⚖️',
+    title: 'Balance changes',
+    text: 'To make room at the top, Secret heroes are a little weaker, and Parkster and Debug have less health, speed and protection. Parkster also hits a bit softer in Player Fights and with Rockslide.',
+  },
+  {
+    icon: '💱',
+    title: 'Currency exchange',
+    text: 'Swap between Maromono, Emerald Shards and Aizodon. Swapping there and back always costs a little, and you can get up to 500 Maromono a day this way. Heroes can only be bought with Maromono you earned in the Cup.',
+    href: '/exchange',
+  },
+  {
+    icon: '📨',
+    title: 'Feedback to the admins',
+    text: 'Send the admins an idea, a bug or a report, and see their reply in your notifications.',
+    href: '/feedback',
+  },
+  {
+    icon: '🗳️',
+    title: 'Heroes are ranked by your votes only',
+    text: 'The automatic hero power ranking is gone. The Top 3 vote now shows the full standings, updating as people vote.',
+    href: '/heroes',
+  },
+  {
+    icon: '🎲',
+    title: 'Cup of Unity redraws cost more',
+    text: 'Redrawing player choices now costs more Emerald Shards or Aizodon, and rises faster each time.',
+    href: '/kdv',
+  },
   {
     icon: '📺',
     title: 'Watch the Cup of Unity',

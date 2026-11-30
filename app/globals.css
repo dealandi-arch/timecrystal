@@ -2047,3 +2047,41 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 .dimension-skip { position: absolute; right: 1rem; top: 0.75rem; opacity: 0.7; }
 @keyframes dimension-slam { from { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dimension-title { animation: none; } }
+
+/* player ranks */
+.rank-badge { display: inline-block; border: 1px solid; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.8rem; font-weight: 700; white-space: nowrap; background: rgba(2, 6, 23, 0.55); }
+.rank-bar { height: 10px; max-width: 420px; border-radius: 999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
+.rank-bar span { display: block; height: 100%; }
+.rank-ladder ol { columns: 2 180px; padding-left: 1.5rem; }
+.rank-ladder li { opacity: 0.55; break-inside: avoid; }
+.rank-ladder li.passed { opacity: 0.8; }
+.rank-ladder li.on { opacity: 1; font-weight: 800; }
+
+/* tournament settings and bracket */
+.kdv-organise summary { cursor: pointer; font-weight: 700; }
+.kdv-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.kdv-settings label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; }
+.kdv-settings label.kdv-check { flex-direction: row; align-items: center; }
+.kdv-bracket { display: flex; gap: 1rem; overflow-x: auto; align-items: center; }
+.kdv-bracket > div { min-width: 180px; display: flex; flex-direction: column; gap: 0.5rem; }
+.kdv-tie { display: flex; flex-direction: column; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; padding: 0.4rem 0.6rem; }
+.kdv-tie.on { border-color: #fbbf24; }
+.kdv-tie .won { font-weight: 800; color: #86efac; }
+
+/* leagues */
+.rank3d-table tr.zone-finals td:first-child { box-shadow: inset 4px 0 0 #fbbf24; }
+.rank3d-table tr.zone-up td:first-child { box-shadow: inset 4px 0 0 #22c55e; }
+.rank3d-table tr.zone-down td:first-child { box-shadow: inset 4px 0 0 #ef4444; }
+.zone-label { opacity: 0.8; white-space: nowrap; }
+.pvp-list .won { color: #86efac; }
+.pvp-list li.on { outline: 1px solid #fbbf24; }
+
+/* Rift Run */
+.rift-boons { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.rift-boon { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center; padding: 1rem; border: 2px solid rgba(148, 163, 184, 0.4); border-radius: 12px; background: rgba(15, 23, 42, 0.7); color: inherit; cursor: pointer; font: inherit; }
+.rift-boon:hover:not(:disabled), .rift-boon:focus-visible { border-color: #a78bfa; transform: translateY(-3px); }
+.rift-boon.rare { border-color: #fbbf24; box-shadow: 0 0 18px rgba(251, 191, 36, 0.25); }
+.rift-boon .big { font-size: 2.2rem; }
+.rift-stats { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rift-stats span { border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 999px; padding: 0.15rem 0.7rem; }
+@media (prefers-reduced-motion: reduce) { .rift-boon:hover:not(:disabled) { transform: none; } }

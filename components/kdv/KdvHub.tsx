@@ -48,6 +48,10 @@ export default function KdvHub() {
   const { reload: reloadWallet } = useCollection();
   const [view, setView] = useState<View | null>(null);
   const [tab, setTab] = useState<'squad' | 'league' | 'shop' | 'tournaments' | 'teams' | 'rules'>('squad');
+  // A link from a tournament pop-up opens straight on the tournaments tab.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'tournaments') setTab('tournaments');
+  }, []);
   const [frames, setFrames] = useState<BattleState[] | null>(null);
   const [replay, setReplay] = useState<AiMatch | null>(null);
   const [boost, setBoost] = useState('');

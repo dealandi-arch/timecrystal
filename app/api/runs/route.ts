@@ -6,6 +6,7 @@ import { checkRun } from '../../../lib/runCheck';
 import { isAdmin } from '../../../lib/admin';
 import { analyzeReplay, replayChecksOn, keepReplay, reportCheat } from '../../../lib/cheatCatcher';
 import { customLevelForRuns } from '../../../lib/customLevelsServer';
+import { recordLeagueTime } from '../../../lib/leagueServer';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '../../../lib/session';
 
 export async function POST(req: NextRequest) {
@@ -51,6 +52,9 @@ export async function POST(req: NextRequest) {
   if (usedAbility) {
     return NextResponse.json({ savedAsPersonalBest: false, isWorldBest: false, skipped: true, reason: 'A help ability was used on this run.' });
   }
+
+  // If this is one of your league tracks right now, it counts (even if it isn't your best ever).
+  await recordLeagueTime(session.id, levelId, timeMs);
 
   const supabase = getSupabase();
 

@@ -65,14 +65,16 @@ export default function KdvRules() {
           League: 20 teams. You meet each of the other {MATCHDAYS} once. <strong>Win 3 points, draw 1, loss 0.</strong> Ties are split by knockout difference, then knockouts scored.
         </li>
         <li>The AI teams play each other on every matchday and earn points too. You can watch their matches.</li>
-        <li>Tournaments are against real players and only the Godly Admin organises them. Your squad is locked when the tournament starts.</li>
-        <li>In a live match, if someone takes more than 60 seconds, the computer gives their orders for that round.</li>
+        <li>Only the Godly Admin organises tournaments: a league, a knockout, or groups then a knockout, with or without computer teams. Your squad is locked when the tournament starts.</li>
+        <li><strong>Live tournaments:</strong> the matchups are drawn as soon as it starts and each round follows the last. Press Join within the time shown (3 to 5 minutes) or you lose automatically. If neither side arrives, both lose (in a knockout, the higher seed goes through).</li>
+        <li>A knockout match can’t be drawn: the healthier side at full time goes through, then the higher seed.</li>
+        <li>If someone takes too long over their orders (30 to 90 seconds, set by the organiser), the computer gives them for that round.</li>
       </ul>
 
       <h3>6. Maromono</h3>
       <ul>
         <li>
-          Earned only by playing. League: {MARO}
+          Earned by playing (it can’t be bought with real money; a little can be swapped at the currency exchange). League: {MARO}
           {LEAGUE_REWARD.win} / {MARO}
           {LEAGUE_REWARD.draw} / {MARO}
           {LEAGUE_REWARD.loss} for a win, draw or loss (half if you simulate), plus a season bonus. Tournament: {MARO}
@@ -84,7 +86,7 @@ export default function KdvRules() {
           Upgrades add {OVR_PER_UPGRADE} overall, up to {MAX_UPGRADE} times. Evolutions: {EVOS.map((e) => `${e.name} (${e.matches} matches${e.wins ? `, ${e.wins} wins` : ''})`).join(', ')}.
           No card goes above 140.
         </li>
-        <li>Upgrades and evolutions count in tournaments. Boosts work only in the league. Merch changes looks only.</li>
+        <li>Upgrades and evolutions count in tournaments unless the organiser turns them off. Walkovers pay nothing. Boosts work only in the league. Merch changes looks only.</li>
       </ul>
 
       <h3>The Time Crystal words in the club names</h3>

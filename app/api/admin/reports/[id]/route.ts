@@ -3,6 +3,7 @@ import { getSupabase } from '../../../../../lib/supabase';
 import { logAdmin, requireAdmin } from '../../../../../lib/admin';
 import { addNotification } from '../../../../../lib/notify';
 import { keepReplay } from '../../../../../lib/cheatCatcher';
+import { removeLeagueTimes } from '../../../../../lib/leagueServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
   if (decision === 'confirm') {
     // Remove the record if it's the time that was reported (a refused run never made it onto the list).
+    await removeLeagueTimes(r.profile_id, r.level_id);
     const { data: gone } = await supabase.from('best_runs').delete().eq('profile_id', r.profile_id).eq('level_id', r.level_id).eq('time_ms', r.time_ms).select('level_id');
     removed = !!gone?.length;
     await addNotification(

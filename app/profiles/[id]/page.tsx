@@ -14,6 +14,7 @@ import { useProfile } from '../../../components/profile/ProfileContext';
 import { CHARACTERS } from '../../../components/rpg/pixelArt';
 import { RARITY_INFO, rarityOf } from '../../../components/rpg/gacha';
 import { overallPower } from '../../../components/rpg/progression';
+import { RankLadder } from '../../../components/profile/RankBadge';
 import { HeroSprite } from '../../../components/rpg/GachaScreen';
 
 interface RunRow {
@@ -154,6 +155,9 @@ export default function ProfileViewPage() {
               <strong>{heroes.length}/{CHARACTERS.length}</strong>
             </div>
           </div>
+
+          <h2 className="profile-section">Player rank</h2>
+          <RankLadder power={totalOvrl} />
 
           <h2 className="profile-section">Recently used</h2>
           {recent.length === 0 ? (

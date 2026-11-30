@@ -3,6 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useProfile } from './ProfileContext';
+import { useCollection } from './CollectionContext';
+import { useProgression } from './ProgressionContext';
+import { totalPower } from '../../lib/playerRank';
+import { RankBadge } from './RankBadge';
 import Avatar from './Avatar';
 import { shownName } from './displayName';
 import { AVATAR_COLORS } from './avatarData';
@@ -16,6 +20,8 @@ export default function AuthWidget() {
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const collection = useCollection();
+  const progression = useProgression();
 
   if (loading) return null;
 
@@ -25,6 +31,7 @@ export default function AuthWidget() {
         <Avatar nickname={shownName(profile)} color={profile.avatarColor} pixels={profile.avatarPixels} size={28} />
         <span className="auth-nickname">{shownName(profile)}</span>
         <span className="auth-id">#{profile.id}</span>
+        {collection.ready && progression.ready && <RankBadge power={totalPower(collection.owned, progression.levelOf)} />}
         <Link href={`/profiles/${profile.id}`} className="auth-link">
           My profile
         </Link>

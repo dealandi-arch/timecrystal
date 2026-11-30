@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase, isBackendConfigured } from '../../../lib/supabase';
+import { godlyLevels, godlyOwned, hasEverything } from '../../../lib/maxedAccounts';
+import { totalPower } from '../../../lib/playerRank';
 import { BASE_PUBLIC, WITH_AVATAR, WITH_NAME, selectWithFallback, shownNameOf } from '../../../lib/profileFields';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +36,18 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: 'Could not load players.' }, { status: 500 });
 
   const rows = (data ?? []) as unknown as { id: string; nickname: string; display_name?: string | null; avatar_color: string; avatar_pixels?: string | null; last_seen_at?: string | null }[];
+  // Each player's total power, for their rank. (Left out if an older database doesn't have the columns.)
+  const power = new Map<string, number>();
+  if (rows.length) {
+    const { data: heroes } = await supabase.from('profiles').select('id, nickname, owned_characters, character_levels').in('id', rows.map((p) => p.id));
+    for (const h of (heroes ?? []) as { id: string; nickname: string; owned_characters: string[] | null; character_levels: Record<string, number> | null }[]) {
+      const maxed = hasEverything(h.nickname);
+      const owned = maxed ? godlyOwned(h.owned_characters ?? []) : h.owned_characters ?? [];
+      const levels = maxed ? godlyLevels(h.character_levels ?? {}) : h.character_levels ?? {};
+      power.set(h.id, totalPower(owned, (id) => levels[id] ?? 1));
+    }
+  }
   return NextResponse.json({
-    profiles: rows.map((p) => ({ id: p.id, nickname: p.nickname, displayName: shownNameOf(p), avatarColor: p.avatar_color, avatarPixels: p.avatar_pixels ?? null, lastSeenAt: p.last_seen_at ?? null })),
+    profiles: rows.map((p) => ({ power: power.get(p.id) ?? null, id: p.id, nickname: p.nickname, displayName: shownNameOf(p), avatarColor: p.avatar_color, avatarPixels: p.avatar_pixels ?? null, lastSeenAt: p.last_seen_at ?? null })),
   });
 }

@@ -1,86 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
-import { loadKdvRow, recordAppearances, saveOf, writeKdv } from '../../../../lib/kdvServer';
-import { TOURNAMENT_REWARD } from '../../../../components/kdv/economy';
-import { type BattleState, type Command, aiCommand, cleanCommand, playRound } from '../../../../components/kdv/engine';
+import { type MatchRow, type Tournament, advanceMatch, entriesOf, loadMatch, loadTournament, settingsOf, teamNameOf, tick, writeMatch } from '../../../../lib/tourneyServer';
+import { cleanCommand } from '../../../../components/kdv/engine';
+import { isAI } from '../../../../components/kdv/tourney';
 
 export const dynamic = 'force-dynamic';
 
-// A live tournament battle between two players.
+// A live tournament battle.
 //   GET ?id=            the match as you see it
 //   POST { id, command } your orders for the next round
-// The round plays when both orders are in. If your opponent takes more than 60 seconds after the round opened,
-// the computer gives their orders so the match can't get stuck.
-const ORDER_SECONDS = 60;
-
-interface Row {
-  id: number;
-  tournament_id: number;
-  a_id: string;
-  b_id: string;
-  status: 'waiting' | 'live' | 'done';
-  state: BattleState | null;
-  orders: { a?: Command; b?: Command } | null;
-  round_started_at: string | null;
-  winner_id: string | null;
-  rev: number | null;
-}
+// The round plays when the orders are in. If a player takes longer than the tournament allows, the computer gives
+// their orders so the match can't get stuck.
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const secondsUntil = (time: number) => Math.max(0, Math.ceil((time - Date.now()) / 1000));
 
-async function load(id: number): Promise<Row | null> {
-  const { data, error } = await getSupabase().from('kdv_matches').select('*').eq('id', id).maybeSingle();
-  return error || !data ? null : (data as unknown as Row);
-}
-
-// Saves a change only if nobody else changed the match in the meantime.
-async function write(row: Row, patch: Record<string, unknown>): Promise<boolean> {
-  const rev = row.rev ?? 0;
-  const { data, error } = await getSupabase().from('kdv_matches').update({ ...patch, rev: rev + 1 }).eq('id', row.id).eq('rev', rev).select('id');
-  return !error && !!data?.length;
-}
-
-// Both players earn Maromono when a tournament match ends, and their cards get it on their record.
-async function payPlayers(row: Row, state: BattleState) {
-  for (const [side, profileId] of [row.a_id, row.b_id].entries()) {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const player = await loadKdvRow(profileId);
-      if (!player) break;
-      const save = saveOf(player);
-      const result = state.winner === null ? 'draw' : state.winner === side ? 'win' : 'loss';
-      save.maromono += TOURNAMENT_REWARD[result];
-      recordAppearances(save, state.sides[side].field.map((f) => f.id), result === 'win');
-      if (await writeKdv(profileId, player, save)) break;
-    }
-  }
-}
-
-async function advance(row: Row): Promise<Row> {
-  if (row.status !== 'live' || !row.state) return row;
-  const orders = row.orders ?? {};
-  const late = !!row.round_started_at && Date.now() - new Date(row.round_started_at).getTime() > ORDER_SECONDS * 1000;
-  if (!((orders.a && orders.b) || (late && (orders.a || orders.b)))) return row;
-  const a = orders.a ?? aiCommand(row.state, 0);
-  const b = orders.b ?? aiCommand(row.state, 1);
-  const state = playRound(row.state, [a, b]);
-  const patch: Record<string, unknown> = { state, orders: {}, round_started_at: new Date().toISOString() };
-  if (state.over) {
-    patch.status = 'done';
-    patch.winner_id = state.winner === null ? null : state.winner === 0 ? row.a_id : row.b_id;
-    patch.a_kos = state.sides[0].kos;
-    patch.b_kos = state.sides[1].kos;
-    patch.finished_at = new Date().toISOString();
-  }
-  // Only the request that actually saves the final round pays out, so nobody is paid twice.
-  if ((await write(row, patch)) && state.over) await payPlayers(row, state);
-  return (await load(row.id)) ?? row;
-}
-
-function view(row: Row, me: string) {
+async function view(row: MatchRow, t: Tournament, me: string) {
   const side: 0 | 1 = row.a_id === me ? 0 : 1;
   const orders = row.orders ?? {};
+  const settings = settingsOf(t);
   const started = row.round_started_at ? new Date(row.round_started_at).getTime() : Date.now();
+  const opponent = side === 0 ? row.b_id : row.a_id;
   // Your opponent's orders are never sent to you before the round is played.
   return {
     id: row.id,
@@ -88,17 +28,36 @@ function view(row: Row, me: string) {
     side,
     state: row.state,
     sent: !!(side === 0 ? orders.a : orders.b),
-    opponentSent: !!(side === 0 ? orders.b : orders.a),
-    secondsLeft: Math.max(0, Math.ceil((started + ORDER_SECONDS * 1000 - Date.now()) / 1000)),
+    opponentSent: isAI(opponent) || !!(side === 0 ? orders.b : orders.a),
+    opponentIsAI: isAI(opponent),
+    opponentName: teamNameOf(opponent, await entriesOf(t.id)),
+    orderSeconds: settings.orderSeconds,
+    secondsLeft: secondsUntil(started + settings.orderSeconds * 1000),
+    arriveSeconds: row.status === 'waiting' && row.deadline ? secondsUntil(new Date(row.deadline).getTime()) : null,
+    forfeit: row.forfeit ?? null,
+    youWon: row.status === 'done' ? row.winner_id === me : null,
+    draw: row.status === 'done' && !row.winner_id && row.forfeit !== 'both',
   };
+}
+
+// Brings the match (and its tournament) up to date, then returns it.
+async function refresh(id: number, me: string) {
+  let row = await loadMatch(id);
+  if (!row || (row.a_id !== me && row.b_id !== me)) return null;
+  let t = await loadTournament(row.tournament_id);
+  if (!t) return null;
+  if (t.plan) await tick(t.id);
+  row = (await loadMatch(id)) ?? row;
+  if (!t.plan) row = await advanceMatch(row, t); // older tournaments have no rounds to move on
+  t = (await loadTournament(row.tournament_id)) ?? t;
+  return { row, t };
 }
 
 export async function GET(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
-  const row = await load(Number(req.nextUrl.searchParams.get('id')));
-  if (!row || (row.a_id !== auth.profileId && row.b_id !== auth.profileId)) return bad('That match doesn’t exist.', 404);
-  return NextResponse.json(view(await advance(row), auth.profileId));
+  const found = await refresh(Number(req.nextUrl.searchParams.get('id')), auth.profileId);
+  return found ? NextResponse.json(await view(found.row, found.t, auth.profileId)) : bad('That match doesn’t exist.', 404);
 }
 
 export async function POST(req: NextRequest) {
@@ -108,16 +67,21 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const id = Number(body?.id);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const row = await load(id);
+    const row = await loadMatch(id);
     if (!row || (row.a_id !== me && row.b_id !== me)) return bad('That match doesn’t exist.', 404);
-    if (row.status !== 'live' || !row.state) return NextResponse.json(view(row, me));
+    const t = await loadTournament(row.tournament_id);
+    if (!t) return bad('That match doesn’t exist.', 404);
+    if (row.status !== 'live' || !row.state) return NextResponse.json(await view(row, t, me));
     const side: 0 | 1 = row.a_id === me ? 0 : 1;
-    const key = side === 0 ? 'a' : 'b';
-    if (row.orders?.[key]) return NextResponse.json(view(await advance(row), me)); // orders can't be changed once sent
-    const orders = { ...(row.orders ?? {}), [key]: cleanCommand(row.state, side, body?.command) };
-    if (!(await write(row, { orders }))) continue; // the other player wrote at the same moment: try again
-    const fresh = (await load(id)) ?? row;
-    return NextResponse.json(view(await advance(fresh), me));
+    const slot = side === 0 ? 'a' : 'b';
+    if (!row.orders?.[slot]) {
+      // orders can't be changed once sent
+      const orders = { ...(row.orders ?? {}), [slot]: cleanCommand(row.state, side, body?.command) };
+      if (!(await writeMatch(row, { orders }))) continue; // the other player wrote at the same moment: try again
+    }
+    const after = await advanceMatch((await loadMatch(id)) ?? row, t);
+    if (after.status === 'done' && t.plan) await tick(t.id);
+    return NextResponse.json(await view(after, t, me));
   }
   return bad('The match was busy. Try again.', 409);
 }

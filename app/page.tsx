@@ -5,6 +5,8 @@ import { WhatsNewButton } from '../components/UpdateLog';
 // Every place to go, as buttons on the first screen (no scrolling needed).
 const BUTTONS = [
   { href: '/play', icon: '⚔️', label: 'Play', main: true },
+  { href: '/rift', icon: '🌀', label: 'Rift Run (new mode)' },
+  { href: '/league', icon: '🏅', label: 'Leagues' },
   { href: '/exchange', icon: '💱', label: 'Currency exchange' },
   { href: '/kdv', icon: '🏆', label: 'Cup of Unity (KDV)' },
   { href: '/world-tour', icon: '🌍', label: 'World Tour event' },

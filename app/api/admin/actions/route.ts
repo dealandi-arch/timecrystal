@@ -5,6 +5,7 @@ import { TIERS, TIER_BY_ID, type AdminTier, parseTier, tierChangeProblem } from 
 import { addNotification } from '../../../../lib/notify';
 import { UNLOCKABLE_CHARACTERS } from '../../../../components/rpg/gacha';
 import { CHARACTERS } from '../../../../components/rpg/pixelArt';
+import { removeLeagueTimes } from '../../../../lib/leagueServer';
 
 // Admin actions on a player's records. Each one is logged in admin_log.
 //   setTime      { targetId, levelId, timeMs }   change one World's Best time
@@ -38,11 +39,13 @@ export async function POST(req: NextRequest) {
     if (action === 'deleteRun') {
       const { error } = await supabase.from('best_runs').delete().eq('profile_id', targetId).eq('level_id', levelId);
       if (error) return NextResponse.json({ error: 'Could not delete the run.' }, { status: 500 });
+      await removeLeagueTimes(targetId, levelId);
       await logAdmin(admin.adminId, targetId, 'deleteRun', `level ${levelId}: removed ${fmt(before.time_ms)}`);
       return NextResponse.json({ ok: true });
     }
     if (!Number.isFinite(timeMs) || timeMs <= 0 || timeMs > 60 * 60 * 1000) return NextResponse.json({ error: 'Enter a time in seconds.' }, { status: 400 });
     const { error } = await supabase.from('best_runs').update({ time_ms: timeMs }).eq('profile_id', targetId).eq('level_id', levelId);
+    if (!error) await removeLeagueTimes(targetId, levelId);
     if (error) return NextResponse.json({ error: 'Could not change the time.' }, { status: 500 });
     await logAdmin(admin.adminId, targetId, 'setTime', `level ${levelId}: ${fmt(before.time_ms)} → ${fmt(timeMs)}`);
     return NextResponse.json({ ok: true });
@@ -53,6 +56,7 @@ export async function POST(req: NextRequest) {
     const { data, error } = await supabase.from('best_runs').update({ time_ms: timeMs }).eq('profile_id', targetId).lte('level_id', 11).lt('time_ms', timeMs).select('level_id');
     if (error) return NextResponse.json({ error: 'Could not reset the times.' }, { status: 500 });
     const levels = (data ?? []).map((r) => r.level_id).sort((a, b) => a - b);
+    for (const level of levels) await removeLeagueTimes(targetId, Number(level));
     await logAdmin(admin.adminId, targetId, 'resetUnder', `levels ${levels.join(', ') || 'none'} set to ${fmt(timeMs)}`);
     return NextResponse.json({ ok: true, changed: levels.length });
   }

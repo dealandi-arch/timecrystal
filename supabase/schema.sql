@@ -302,8 +302,6 @@ create table if not exists kdv_matches (
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );
--- each pair of players meets only once in a tournament
-create unique index if not exists kdv_matches_pair_idx on kdv_matches (tournament_id, least(a_id, b_id), greatest(a_id, b_id));
 
 -- Feedback to the admins (safe to re-run).
 create table if not exists feedback (
@@ -318,3 +316,81 @@ create table if not exists feedback (
 );
 create index if not exists feedback_status_idx on feedback (status, id desc);
 create index if not exists feedback_player_idx on feedback (profile_id, id desc);
+
+-- Tournament settings, rounds and live matchups (safe to re-run).
+alter table kdv_tournaments add column if not exists settings jsonb not null default '{}';
+alter table kdv_tournaments add column if not exists plan jsonb;
+alter table kdv_tournaments add column if not exists rev int not null default 0;
+alter table kdv_tournaments add column if not exists champion text;
+alter table kdv_tournaments add column if not exists champion_id text;
+alter table kdv_matches add column if not exists round int not null default 0;
+alter table kdv_matches add column if not exists stage text not null default 'league';
+alter table kdv_matches add column if not exists group_no int not null default 0;
+alter table kdv_matches add column if not exists leg int not null default 1;
+alter table kdv_matches add column if not exists deadline timestamptz;
+alter table kdv_matches add column if not exists a_here boolean not null default false;
+alter table kdv_matches add column if not exists b_here boolean not null default false;
+alter table kdv_matches add column if not exists forfeit text;
+-- computer teams ('ai:...') can play, and two teams can meet more than once (two legs, then the knockout)
+alter table kdv_matches drop constraint if exists kdv_matches_a_id_fkey;
+alter table kdv_matches drop constraint if exists kdv_matches_b_id_fkey;
+drop index if exists kdv_matches_pair_idx;
+create unique index if not exists kdv_matches_round_idx on kdv_matches (tournament_id, round, a_id, b_id);
+create index if not exists kdv_matches_a_idx on kdv_matches (a_id, status);
+create index if not exists kdv_matches_b_idx on kdv_matches (b_id, status);
+
+-- Main-game leagues (safe to re-run).
+create table if not exists league_seasons (
+  id bigserial primary key,
+  number int not null,
+  status text not null default 'running' check (status in ('running', 'finals', 'done')),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  modes jsonb not null default '{}',
+  finals jsonb,
+  rev int not null default 0
+);
+-- only one season runs at a time
+create unique index if not exists league_one_running_idx on league_seasons (status) where status = 'running';
+create table if not exists league_members (
+  season_id bigint not null references league_seasons(id) on delete cascade,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  tier int not null,
+  joined_at timestamptz not null default now(),
+  primary key (season_id, profile_id)
+);
+create table if not exists league_times (
+  season_id bigint not null references league_seasons(id) on delete cascade,
+  stage text not null default 'season' check (stage in ('season', 'semi', 'final')),
+  profile_id text not null references public.profiles(id) on delete cascade,
+  level_id int not null,
+  time_ms int not null,
+  set_at timestamptz not null default now(),
+  primary key (season_id, stage, profile_id, level_id)
+);
+
+-- Rift Run (safe to re-run).
+create table if not exists rift_runs (
+  id bigserial primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  hero_id text not null,
+  seed int not null,
+  floor int not null default 0,
+  status text not null default 'active' check (status in ('active', 'over')),
+  boons jsonb not null default '[]',
+  offered jsonb,
+  in_floor boolean not null default false,
+  floor_started_at timestamptz,
+  rev int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists rift_runs_player_idx on rift_runs (profile_id, status, id desc);
+create table if not exists rift_players (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  best_floor int not null default 0,
+  best_hero text,
+  best_at timestamptz,
+  day text,
+  day_shards int not null default 0
+);
+create index if not exists rift_best_idx on rift_players (best_floor desc, best_at);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ABILITIES } from './abilities';
 import { type SoundEngine, getSoundEngine } from './audio';
 import TouchControls from './TouchControls';
@@ -12,6 +12,7 @@ import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
 import { WORLD_HEROES, WORLD_HERO_IDS } from './worldTour';
 import DimensionCutscene from './DimensionCutscene';
+import { boonPerks, boonStats, boonWeapon, buildFloor, enemyPace } from '../rift/rules';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
 import { LEVELS_3D, isRankedLevelId } from './levels3d';
@@ -367,9 +368,11 @@ interface LevelRunnerProps {
   craze?: { minutes: CrazeMinutes }; // Multienemy Craze round instead of a normal level
   race?: RaceConfig; // a PvP race: countdown, opponent marker, no help abilities
   signedIn: boolean;
+  rift?: { floor: number; boons: string[]; onKnockout: () => void }; // a Rift Run floor
 }
 
-function LevelRunner({ level, save, sound, characterId, theme, appearance, displayName, onToggleAppearance, onLevelComplete, onAbilityUsed, onPowerActivated, onEmeraldFound, autoWeapon, paused, heroLevel, skill, view3d = false, onRunFinished, signedIn, ranked = true, rankTitle, rankLink, shardCount = SHARDS_PER_LEVEL, onStart, craze, race }: LevelRunnerProps) {
+function LevelRunner({ level, save, sound, characterId, theme, appearance, displayName, onToggleAppearance, onLevelComplete, onAbilityUsed, onPowerActivated, onEmeraldFound, autoWeapon, paused, heroLevel, skill, view3d = false, onRunFinished, signedIn, ranked = true, rankTitle, rankLink, shardCount = SHARDS_PER_LEVEL, onStart, craze, race, rift }: LevelRunnerProps) {
+  const riftRef = useRef(rift);
   const crazeRef = useRef(craze);
   const raceRef = useRef(race);
   // Avcooon's Dimension: the cutscene plays with the game paused, then the attack lands.
@@ -402,6 +405,11 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   // Gear and perks in a ref so the game loop always reads the latest values.
   const gearRef = useRef({ hero: charStats, base: BASELINE_STATS, signature, basicGun, normalAttack, perks, area, skill, heroLevel });
   gearRef.current = { hero: applyStatRanks(charStats, ranks), base: applyStatRanks(BASELINE_STATS, ranks), signature, basicGun, normalAttack, perks, area, skill, heroLevel };
+  // Rift boons stack on top of the hero's own power.
+  if (rift) {
+    const g = gearRef.current;
+    gearRef.current = { ...g, hero: boonStats(g.hero, rift.boons), signature: boonWeapon(g.signature, rift.boons), basicGun: boonWeapon(g.basicGun, rift.boons), normalAttack: boonWeapon(g.normalAttack, rift.boons), perks: boonPerks(g.perks, rift.boons) };
+  }
   const [skillWait, setSkillWait] = useState(0); // whole seconds until the skill is ready again
   const useSkillRef = useRef<() => void>(() => {});
   const skillWaitRef = useRef(0);
@@ -665,7 +673,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
 
     function enemySpeed(enemy: RuntimeEnemy) {
       const perk = activePerks();
-      let speed = perk.timeSlow ?? 1;
+      let speed = (perk.timeSlow ?? 1) * (riftRef.current ? enemyPace(riftRef.current.floor) : 1);
       if (s.skill.blizzardT > 0) speed *= 0.5;
       if (perk.slowAura && Math.max(Math.abs(enemy.gx - s.player.gx), Math.abs(enemy.gy - s.player.gy)) <= perk.slowAura) speed *= 0.5;
       return speed;
@@ -1203,7 +1211,10 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
           setHp(p.hp);
           if (p.hp <= 0) {
             if (crazeRef.current) endCraze(true);
-            else resetLevelRuntime();
+            else if (riftRef.current) {
+              s.won = true; // the floor stops here: the run is over
+              riftRef.current.onKnockout();
+            } else resetLevelRuntime();
             return;
           }
         }
@@ -1746,7 +1757,20 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
             </button>
           </div>
         )}
-        {won && runStats && !craze && (
+        {won && runStats && rift && (
+          <div className="game-overlay">
+            <h2>Floor {rift.floor} cleared!</h2>
+            <button
+              onClick={() => {
+                sound.playMenuClick();
+                onLevelComplete(runStats);
+              }}
+            >
+              Choose a boon
+            </button>
+          </div>
+        )}
+        {won && runStats && !craze && !rift && (
           <div className="game-overlay">
             <h2>{level.isBoss ? 'The Time Crystal Is Whole Again' : 'Crystal Secured'}</h2>
             <p>{level.isBoss ? 'You defeated the guardian and restored the final shard.' : 'On to the next level.'}</p>
@@ -1996,6 +2020,56 @@ function FinaleScreen({ onRestart, story, threeD, custom }: { onRestart: () => v
 }
 
 export const MUTE_STORAGE_KEY = 'timeCrystalMuted';
+
+// One floor of a Rift Run, played on its own (see components/rift).
+export function RiftFloor({ heroId, seed, floor, boons, appearance, heroLevel, skill, onClear, onNext, onKnockout }: {
+  heroId: string;
+  seed: number;
+  floor: number;
+  boons: string[];
+  appearance: Appearance;
+  heroLevel: number;
+  skill: SkillDef | null;
+  onClear: (timeMs: number) => void;
+  onNext: () => void;
+  onKnockout: () => void;
+}) {
+  const soundRef = useRef<SoundEngine | null>(null);
+  if (!soundRef.current) soundRef.current = getSoundEngine();
+  const level = useMemo(() => buildFloor(seed, floor), [seed, floor]);
+  const [weapon] = useState(() => loadSettings().autoWeapon);
+  // The speciality is always on, and there are no help abilities in the Rift.
+  const save = useMemo<Save>(() => ({ ...defaultSave(), characterId: heroId, appearance, powerActivated: true }), [heroId, appearance]);
+  useEffect(() => {
+    soundRef.current?.resume();
+  }, []);
+  return (
+    <LevelRunner
+      level={level}
+      save={save}
+      sound={soundRef.current}
+      characterId={heroId}
+      theme={LEVEL_THEMES[(floor - 1) % LEVEL_THEMES.length]}
+      appearance={appearance}
+      onAbilityUsed={() => {}}
+      onPowerActivated={() => {}}
+      onEmeraldFound={() => {}}
+      heroLevel={heroLevel}
+      skill={skill}
+      signedIn
+      ranked={false}
+      shardCount={0}
+      autoWeapon={weapon}
+      paused={false}
+      rift={{ floor, boons, onKnockout }}
+      onRunFinished={async (stats) => {
+        onClear(stats.timeMs);
+        return null;
+      }}
+      onLevelComplete={onNext}
+    />
+  );
+}
 
 export interface CustomPlay {
   levels: LevelDef[]; // played in order
