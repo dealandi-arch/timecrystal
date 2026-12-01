@@ -17,9 +17,9 @@ export function RankLadder({ rank, mine }: { rank: number; mine: boolean }) {
       <p>
         <RankBadge rank={rank} />{' '}
         {mine ? (
-          <Link href="/quests">📜 {rank + 1 < PLAYER_RANKS.length ? `See the riddles for ${PLAYER_RANKS[rank + 1].name}` : 'See your quests'}</Link>
+          <Link href="/quests">📜 {rank + 1 < PLAYER_RANKS.length ? `See the quests for ${PLAYER_RANKS[rank + 1].name}` : 'See your quests'}</Link>
         ) : (
-          <small>Ranks are earned by solving quests.</small>
+          <small>Ranks are earned by completing skill quests.</small>
         )}
       </p>
       <details>

@@ -1,6 +1,5 @@
-// Player ranks, from New to Universive God. You climb by solving quests: each rank has two, and you reach it once
-// both of its quests (and all the ones below) are solved. The quests themselves live in questServer.ts, which only
-// the server loads, so their answers never reach the page.
+// Player ranks, from New to Universive God. You climb by completing hard skill quests: each rank has two, and you reach
+// it once both of its quests (and all the ones below) are done. The quests are checked in questServer.ts.
 
 export interface PlayerRank {
   name: string;
@@ -29,7 +28,8 @@ export const PLAYER_RANKS: PlayerRank[] = [
 
 export const QUESTS_PER_RANK = 2;
 // The two quests that lead to rank number `rank` (1 = Beginner).
-export const questIdsFor = (rank: number) => [`${rank}a`, `${rank}b`];
+// ("s" for skill quests: they replaced the first, riddle quests, which don't carry over.)
+export const questIdsFor = (rank: number) => [`s${rank}a`, `s${rank}b`];
 
 export function rankFromSolved(solved: readonly string[] | null | undefined): number {
   const done = new Set(solved ?? []);

@@ -52,7 +52,7 @@ export function usesAmount(weapon: WeaponDef): boolean {
 }
 
 export function usesRange(weapon: WeaponDef): boolean {
-  if (weapon.kind === 'beam' || weapon.kind === 'rockfall') return false; // beams reach the next wall; rockslides cover a whole line
+  if (weapon.kind === 'beam' || weapon.kind === 'rockfall' || weapon.kind === 'barrage' || weapon.kind === 'dimension') return false; // beams reach the next wall; rockslides cover a whole line; the barrage has a fixed reach
   if (weapon.kind === 'shot') return !!weapon.range && weapon.range <= 14;
   return true; // melee reach, blast/bubble/ripple radius, wave distance
 }
@@ -125,14 +125,14 @@ export function applyStatRanks<T extends CoreStats>(base: T, ranks: Ranks): T {
 // Damage and attack speed help every weapon; quality strengthens the special weapon's effects;
 // range, amount, bounces and pierce each improve one thing about it.
 export function applyWeaponRanks(weapon: WeaponDef, ranks: Ranks, signature: boolean): WeaponDef {
-  const damage = weapon.damage * (1 + ranks.damage * 0.2);
+  const damage = weapon.kind === 'dimension' ? weapon.damage : weapon.damage * (1 + ranks.damage * 0.2);
   if (!signature) return { ...weapon, damage }; // the basic gun's fire rate comes from the hero's stats
   const q = ranks.quality;
   const range = ranks.range;
   return {
     ...weapon,
     damage,
-    cooldownMs: Math.max(60, weapon.cooldownMs * Math.pow(0.92, ranks.attackSpeed)),
+    cooldownMs: weapon.kind === 'dimension' ? weapon.cooldownMs : Math.max(60, weapon.cooldownMs * Math.pow(0.92, ranks.attackSpeed)),
     speed: weapon.speed ? weapon.speed * Math.pow(1.05, q) : weapon.speed,
     freezeMs: weapon.freezeMs ? weapon.freezeMs * (1 + q * 0.2) : weapon.freezeMs,
     homing: weapon.homing ? weapon.homing * (1 + q * 0.2) : weapon.homing,

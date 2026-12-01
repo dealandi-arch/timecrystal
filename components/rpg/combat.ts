@@ -30,7 +30,15 @@ interface Projectile {
   spin: number;
   zapT: number;
   ricochetLeft: number;
+  volley?: Volley; // a bomb from a chain barrage
 }
+
+export const BARRAGE_BOMBS = 16;
+const CHAIN_DELAY_S = 0.16;
+const MAX_BLASTS_PER_ENEMY = 2; // so standing next to him isn't sixteen hits
+// One barrage: who it has hurt (and how often), and who has already gone off as a chain bomb.
+interface Volley { hurt: Map<CombatEnemy, number>; chained: Set<CombatEnemy> }
+interface Bomb { gx: number; gy: number; t: number; radius: number; weapon: WeaponDef; volley: Volley }
 
 interface Fx {
   life: number;
@@ -67,11 +75,12 @@ export interface Combat {
   meteors: Meteor[];
   vortexes: Vortex[];
   rockfalls: Rockfall[];
+  bombs: Bomb[]; // chain bombs about to go off
   player: { x: number; y: number }; // last known hero cell, for orbiting weapons
 }
 
 export function makeCombat(): Combat {
-  return { projectiles: [], slashes: [], lines: [], rings: [], mines: [], zones: [], pulses: [], waves: [], dots: [], orbits: [], eruptions: [], meteors: [], vortexes: [], rockfalls: [], player: { x: 0, y: 0 } };
+  return { projectiles: [], slashes: [], lines: [], rings: [], mines: [], zones: [], pulses: [], waves: [], dots: [], orbits: [], eruptions: [], meteors: [], vortexes: [], rockfalls: [], bombs: [], player: { x: 0, y: 0 } };
 }
 
 export interface CombatHooks {
@@ -161,9 +170,23 @@ function enemiesAt(h: CombatHooks, x: number, y: number) {
   return h.enemies.filter((e) => e.alive && e.gx === x && e.gy === y);
 }
 
-export function explode(c: Combat, h: CombatHooks, cx: number, cy: number, radius: number, weapon: WeaponDef) {
+export function explode(c: Combat, h: CombatHooks, cx: number, cy: number, radius: number, weapon: WeaponDef, volley?: Volley) {
   for (const e of h.enemies) {
-    if (e.alive && Math.abs(e.gx - cx) <= radius && Math.abs(e.gy - cy) <= radius) damage(h, e, weapon.damage, weapon);
+    if (!e.alive || Math.abs(e.gx - cx) > radius || Math.abs(e.gy - cy) > radius) continue;
+    if (!volley) {
+      damage(h, e, weapon.damage, weapon);
+      continue;
+    }
+    const blasts = volley.hurt.get(e) ?? 0;
+    if (blasts < MAX_BLASTS_PER_ENEMY) {
+      volley.hurt.set(e, blasts + 1);
+      damage(h, e, weapon.damage, weapon);
+    }
+    // The chain: whoever is caught goes off too, once.
+    if (!volley.chained.has(e)) {
+      volley.chained.add(e);
+      c.bombs.push({ gx: e.gx, gy: e.gy, t: CHAIN_DELAY_S, radius, weapon, volley });
+    }
   }
   const px = (cx + 0.5) * h.tile;
   const py = (cy + 0.5) * h.tile;
@@ -264,10 +287,10 @@ function fireInner(c: Combat, h: CombatHooks, weapon: WeaponDef, origin: { x: nu
   }
 
   if (weapon.kind === 'dimension') {
-    // Space folds in around him: everything within reach is dragged toward the centre and crushed.
-    const radius = weapon.radius ?? 7;
+    // Space folds in around him: every enemy on the map, however far, is crushed.
+    const radius = Math.max(h.cols ?? 15, h.rows ?? 10); // only the size of the rings drawn
     for (const e of h.enemies) {
-      if (!e.alive || Math.hypot(e.gx - origin.x, e.gy - origin.y) > radius) continue;
+      if (!e.alive) continue;
       c.lines.push({ x1: (e.gx + 0.5) * h.tile, y1: (e.gy + 0.5) * h.tile, x2: ocx * h.tile, y2: ocy * h.tile, width: 4, life: 0.5, maxLife: 0.5, color: weapon.color });
       damage(h, e, weapon.damage, weapon);
     }
@@ -275,6 +298,24 @@ function fireInner(c: Combat, h: CombatHooks, weapon: WeaponDef, origin: { x: nu
       c.rings.push({ x: ocx * h.tile, y: ocy * h.tile, radius: (r + 0.5) * h.tile, life, maxLife: life, color });
     }
     h.shake(0.4);
+    return;
+  }
+
+  if (weapon.kind === 'barrage') {
+    // Bombs in every direction, all the way round.
+    const volley: Volley = { hurt: new Map(), chained: new Set() };
+    const speed = weapon.speed ?? 9;
+    const base = Math.atan2(fy, fx);
+    for (let i = 0; i < BARRAGE_BOMBS; i++) {
+      const angle = base + (i * Math.PI * 2) / BARRAGE_BOMBS;
+      c.projectiles.push({
+        x: ocx, y: ocy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, speed,
+        weapon, travelled: 0, pierceLeft: 0, bounceLeft: 0,
+        returning: false, hit: new Set(), alive: true, spin: 0,
+        zapT: 0, ricochetLeft: 0, volley,
+      });
+    }
+    h.shake(0.12);
     return;
   }
 
@@ -534,7 +575,7 @@ function updateInner(c: Combat, h: CombatHooks, dt: number, player: { x: number;
         p.hit.clear();
         continue;
       }
-      if (w.explode) explode(c, h, Math.floor(p.x), Math.floor(p.y), w.explode, w);
+      if (w.explode) explode(c, h, Math.floor(p.x), Math.floor(p.y), w.explode, w, p.volley);
       land(c, p);
       p.alive = false;
       continue;
@@ -547,7 +588,7 @@ function updateInner(c: Combat, h: CombatHooks, dt: number, player: { x: number;
         p.returning = true;
         p.hit.clear();
       } else {
-        if (w.explodeAtEnd && w.explode) explode(c, h, Math.floor(p.x), Math.floor(p.y), w.explode, w);
+        if (w.explodeAtEnd && w.explode) explode(c, h, Math.floor(p.x), Math.floor(p.y), w.explode, w, p.volley);
         land(c, p);
         p.alive = false;
       }
@@ -560,7 +601,7 @@ function updateInner(c: Combat, h: CombatHooks, dt: number, player: { x: number;
       if (p.hit.has(e)) continue;
       p.hit.add(e);
       if (w.explode) {
-        explode(c, h, cx, cy, w.explode, w);
+        explode(c, h, cx, cy, w.explode, w, p.volley);
       } else {
         damage(h, e, w.damage, w);
       }
@@ -594,6 +635,18 @@ function updateInner(c: Combat, h: CombatHooks, dt: number, player: { x: number;
     }
   }
   if (c.projectiles.length) c.projectiles = c.projectiles.filter((p) => p.alive);
+
+  // Chain bombs go off a moment apart. Ones they set off join the queue for the next moment.
+  if (c.bombs.length) {
+    const due: Bomb[] = [];
+    c.bombs = c.bombs.filter((b) => {
+      b.t -= dt;
+      if (b.t > 0) return true;
+      due.push(b);
+      return false;
+    });
+    for (const b of due) explode(c, h, b.gx, b.gy, b.radius, b.weapon, b.volley);
+  }
 
   for (const m of c.mines) {
     m.life -= dt;

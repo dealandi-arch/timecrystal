@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
 import { entriesOf, teamNameOf, tickRunning } from '../../../../lib/tourneyServer';
+import { tickLeague } from '../../../../lib/leagueServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,7 @@ export async function GET(req: NextRequest) {
   const me = auth.profileId;
   try {
     await tickRunning();
+    await tickLeague().catch(() => {}); // seasons start and end on their own
     const supabase = getSupabase();
     const open = async (side: 'a_id' | 'b_id') =>
       ((await supabase.from('kdv_matches').select('id, tournament_id, a_id, b_id, status, deadline, a_here, b_here').eq(side, me).in('status', ['waiting', 'live']).limit(20)).data ?? []) as {

@@ -1,14 +1,10 @@
 import { getSupabase } from './supabase';
 import { addNotification } from './notify';
 import { PLAYER_RANKS, rankFromSolved } from './playerRank';
-import { readSave, type KdvRow, type KdvSave } from './kdvServer';
-import { KDV_PLAYER_BY_ID } from '../components/kdv/database';
-import { STARTER_SLOTS } from '../components/kdv/league';
 import { rarityOf } from '../components/rpg/gacha';
 import { BOONS, type BoonId } from '../components/rift/rules';
 
-// SERVER ONLY. The rank quests are riddles: players see the riddle (and, if they ask, a hint). What it really
-// wants is only sent once it's solved. Every check uses what the server already knows to be true.
+// SERVER ONLY. The rank quests are skill challenges. Every check uses what the server already knows to be true.
 
 export interface RiftRecord {
   hero_id: string;
@@ -19,8 +15,6 @@ export interface Facts {
   times: Map<number, number>; // your best verified time on each level
   rifts: RiftRecord[];
   arenaWins: Map<string, number>; // opponent → Player Fights you won against them
-  kdv: KdvSave;
-  votes: string[];
   inFinals: boolean; // reached a league finals tournament
   inFinal: boolean; // reached its final
   champion: boolean;
@@ -29,73 +23,74 @@ export interface Facts {
 
 export interface Quest {
   id: string;
-  riddle: string;
-  hint: string;
-  answer: string;
+  task: string;
   solved: (f: Facts) => boolean | Promise<boolean>;
 }
 
-const CHILDREN = ['glitch', 'debug', 'error', 'hacker', 'gameover'];
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
 const CLASSIC = range(1, 11);
 const DEPTHS = range(101, 4);
 const PATHS = [1001, 1101, 1201, 1301, 1401].map((first) => range(first, 11));
 
 const clearedAll = (f: Facts, levels: number[]) => levels.every((l) => f.times.has(l));
-const eachWithin = (f: Facts, levels: number[], ms: number) => levels.every((l) => (f.times.get(l) ?? Infinity) <= ms);
+const eachWithin = (f: Facts, levels: number[], seconds: number) => levels.every((l) => (f.times.get(l) ?? Infinity) <= seconds * 1000);
+const totalWithin = (f: Facts, levels: number[], seconds: number) => clearedAll(f, levels) && levels.reduce((n, l) => n + f.times.get(l)!, 0) <= seconds * 1000;
+const pathsDone = (f: Facts) => PATHS.filter((p) => clearedAll(f, p)).length;
+const fightsWon = (f: Facts) => [...f.arenaWins.values()].reduce((a, b) => a + b, 0);
 const RARE = new Set<string>(BOONS.filter((b) => b.rare).map((b) => b.id));
-// A run that cleared `floor` floors, judged on the boons it held while doing so (one fewer than the floor number).
-const riftRun = (f: Facts, floor: number, test: (held: string[], run: RiftRecord) => boolean = () => true) => f.rifts.some((r) => r.floor >= floor && test(r.boons.slice(0, floor - 1), r));
+
+// Rift challenges only count with a Common hero, so they test the player and not the hero.
+// A run that cleared `floor` floors is judged on the boons it held while doing so (one fewer than the floor number).
+const rift = (f: Facts, floor: number, test: (held: string[]) => boolean = () => true) => f.rifts.some((r) => r.floor >= floor && rarityOf(r.hero_id) === 'common' && test(r.boons.slice(0, floor - 1)));
 const without = (...banned: BoonId[]) => (held: string[]) => !held.some((b) => (banned as string[]).includes(b));
-const commonHero = (_: string[], r: RiftRecord) => rarityOf(r.hero_id) === 'common';
-const starters = (f: Facts) => STARTER_SLOTS.map((s) => KDV_PLAYER_BY_ID.get(f.kdv.picks[s])).filter((p) => !!p);
+const noRare = (held: string[]) => !held.some((b) => RARE.has(b));
 
 export const QUESTS: Quest[] = [
   // → Beginner
-  { id: '1a', riddle: 'Every journey has a first door. Go through it, and don’t dawdle.', hint: 'The very first level. A minute is plenty.', answer: 'Clear Level 1 in under 60 seconds.', solved: (f) => eachWithin(f, [1], 60000) },
-  { id: '1b', riddle: 'One family, three steps. Let only them stand on your podium.', hint: 'The Mage has five children. Your vote has three places.', answer: 'Give all three places in your hero vote to children of the Mage.', solved: (f) => f.votes.length === 3 && f.votes.every((v) => CHILDREN.includes(v)) },
+  { id: 's1a', task: 'Clear Level 1 in 45 seconds or less.', solved: (f) => eachWithin(f, [1], 45) },
+  { id: 's1b', task: 'Clear Level 2 in 60 seconds or less.', solved: (f) => eachWithin(f, [2], 60) },
   // → Amateur
-  { id: '2a', riddle: 'Where there is no ladder back up, come home from the third stair.', hint: 'A new place that tears the world open. Floors are stairs.', answer: 'Clear floor 3 of the Rift.', solved: (f) => riftRun(f, 3) },
-  { id: '2b', riddle: 'Seven shirts, seven homes. No two may share a roof.', hint: 'Look at your starters in the Cup of Unity.', answer: 'Field 7 Cup starters from 7 different clubs.', solved: (f) => starters(f).length === 7 && new Set(starters(f).map((p) => p!.teamId)).size === 7 },
+  { id: 's2a', task: 'Clear Rift floor 5 with a Common hero.', solved: (f) => rift(f, 5) },
+  { id: 's2b', task: 'Clear Levels 1 to 5, each in 60 seconds or less.', solved: (f) => eachWithin(f, range(1, 5), 60) },
   // → Junior
-  { id: '3a', riddle: 'The first door again. Now be gone before it notices you.', hint: 'Level 1. Every second counts.', answer: 'Clear Level 1 in under 20 seconds.', solved: (f) => eachWithin(f, [1], 20000) },
-  { id: '3b', riddle: 'Go five deep as somebody anybody could be.', hint: 'The Rift, with a hero nobody ever had to unlock.', answer: 'Clear Rift floor 5 with a Common hero.', solved: (f) => riftRun(f, 5, commonHero) },
+  { id: 's3a', task: 'Clear Level 1 in 20 seconds or less.', solved: (f) => eachWithin(f, [1], 20) },
+  { id: 's3b', task: 'Clear Rift floor 8 with a Common hero.', solved: (f) => rift(f, 8) },
   // → Intermediate
-  { id: '4a', riddle: 'The world is deeper than it looks. See all four of its depths.', hint: 'Not every map is flat.', answer: 'Clear all four 3D maps.', solved: (f) => clearedAll(f, DEPTHS) },
-  { id: '4b', riddle: 'Win where no machine can take the blame for your rival.', hint: 'Another person, face to face, with abilities.', answer: 'Win a Player Fight (PvP) against another player.', solved: (f) => f.arenaWins.size > 0 },
+  { id: 's4a', task: 'Clear all four 3D maps.', solved: (f) => clearedAll(f, DEPTHS) },
+  { id: 's4b', task: 'Win a Player Fight against another player.', solved: (f) => fightsWon(f) >= 1 },
   // → Pre-Elite
-  { id: '5a', riddle: 'Refuse the strongest gift, and still go eight down.', hint: 'One boon makes you hit harder. Don’t touch it.', answer: 'Clear Rift floor 8 without taking Crystal Might.', solved: (f) => riftRun(f, 8, without('might')) },
-  { id: '5b', riddle: 'Many roads leave the crossroads. Follow one until there is no road left.', hint: 'The paths each have eleven chapters.', answer: 'Clear all 11 levels of any one path.', solved: (f) => PATHS.some((p) => clearedAll(f, p)) },
+  { id: 's5a', task: 'Clear Rift floor 10 with a Common hero, without taking Crystal Might.', solved: (f) => rift(f, 10, without('might')) },
+  { id: 's5b', task: 'Clear all 11 levels of any one path.', solved: (f) => pathsDone(f) >= 1 },
   // → Elite
-  { id: '6a', riddle: 'Ask for the same blessing until it has been given three times, then keep walking.', hint: 'Boons stack. Carry a triple past the seventh floor.', answer: 'Clear Rift floor 7 holding the same boon three times.', solved: (f) => riftRun(f, 7, (held) => held.some((b) => held.filter((x) => x === b).length >= 3)) },
-  { id: '6b', riddle: 'Nothing is born great. Make something rise, and then rise again.', hint: 'Cards in the Cup can change, in stages.', answer: 'Evolve a Cup card twice (to Elite).', solved: (f) => Object.values(f.kdv.cards).some((c) => c.evo >= 2) },
+  { id: 's6a', task: 'Clear every level from 1 to 11, each in 75 seconds or less.', solved: (f) => eachWithin(f, CLASSIC, 75) },
+  { id: 's6b', task: 'Win 5 Player Fights.', solved: (f) => fightsWon(f) >= 5 },
   // → Post-Elite
-  { id: '7a', riddle: 'Two legs make a duel. Take them both from the same rival.', hint: 'Player Fights. One opponent, two victories.', answer: 'Beat the same player in two Player Fights.', solved: (f) => [...f.arenaWins.values()].some((n) => n >= 2) },
-  { id: '7b', riddle: 'Eleven doors, and not one may hold you for a minute and a half.', hint: 'All the classic levels, each of them quick.', answer: 'Clear every level from 1 to 11, each in 90 seconds or less.', solved: (f) => eachWithin(f, CLASSIC, 90000) },
+  { id: 's7a', task: 'Clear Rift floor 12 with a Common hero.', solved: (f) => rift(f, 12) },
+  { id: 's7b', task: 'Get your best times on Levels 1 to 11 to add up to 8 minutes or less.', solved: (f) => totalWithin(f, CLASSIC, 480) },
   // → Pro
-  { id: '8a', riddle: 'Ten floors with only plain gifts. Let nothing that glitters into your bag.', hint: 'Some boons are rare. Say no to every one.', answer: 'Clear Rift floor 10 without taking any rare boon.', solved: (f) => riftRun(f, 10, (held) => !held.some((b) => RARE.has(b))) },
-  { id: '8b', riddle: 'Seven shirts, one roof. Blood is thicker than overall.', hint: 'The reverse of an earlier riddle. Not every club is expensive.', answer: 'Field 7 Cup starters who all come from the same club.', solved: (f) => starters(f).length === 7 && new Set(starters(f).map((p) => p!.teamId)).size === 1 },
+  { id: 's8a', task: 'Clear Rift floor 12 with a Common hero, without taking any rare boon.', solved: (f) => rift(f, 12, noRare) },
+  { id: 's8b', task: 'Clear every level of two different paths.', solved: (f) => pathsDone(f) >= 2 },
   // → Legend
-  { id: '9a', riddle: 'Heroes are made, not found. Prove it twelve times over.', hint: 'The Rift again, with the kind of hero everyone starts with.', answer: 'Clear Rift floor 12 with a Common hero.', solved: (f) => riftRun(f, 12, commonHero) },
-  { id: '9b', riddle: 'Somewhere, be the one that everyone else is chasing.', hint: 'One level is enough. One time must beat the world.', answer: 'Hold the World’s Best on any level.', solved: async (f) => (await f.worldBests()) >= 1 },
+  { id: 's9a', task: 'Hold the World’s Best on any level.', solved: async (f) => (await f.worldBests()) >= 1 },
+  { id: 's9b', task: 'Win 15 Player Fights, against at least 3 different players.', solved: (f) => fightsWon(f) >= 15 && f.arenaWins.size >= 3 },
   // → Post-Legend
-  { id: '10a', riddle: 'Count the floors until they equal the fingers of three hands.', hint: 'Three hands, five fingers each.', answer: 'Clear Rift floor 15.', solved: (f) => riftRun(f, 15) },
-  { id: '10b', riddle: 'Every road from the crossroads has an ending. Collect them all.', hint: 'One path was a quest. This is every path.', answer: 'Clear all 55 path levels.', solved: (f) => PATHS.every((p) => clearedAll(f, p)) },
+  { id: 's10a', task: 'Clear Rift floor 18 with a Common hero.', solved: (f) => rift(f, 18) },
+  { id: 's10b', task: 'Clear all 55 path levels.', solved: (f) => pathsDone(f) >= 5 },
   // → Minor God
-  { id: '11a', riddle: 'Take a nobody, 80 or less, and make the whole Cup remember their name.', hint: 'A weak card can still reach the last evolution.', answer: 'Evolve a card with a starting overall of 80 or less to Unity Legend.', solved: (f) => Object.entries(f.kdv.cards).some(([id, c]) => c.evo >= 3 && (KDV_PLAYER_BY_ID.get(id)?.ovr ?? 999) <= 80) },
-  { id: '11b', riddle: 'Neither faster nor stronger, yet twelve floors down.', hint: 'Two boons are off the table.', answer: 'Clear Rift floor 12 without Quick Feet or Crystal Might.', solved: (f) => riftRun(f, 12, without('swift', 'might')) },
+  { id: 's11a', task: 'Clear Rift floor 20 with a Common hero, without Quick Feet or Crystal Might.', solved: (f) => rift(f, 20, without('swift', 'might')) },
+  { id: 's11b', task: 'Get your best times on Levels 1 to 11 to add up to 6 minutes or less.', solved: (f) => totalWithin(f, CLASSIC, 360) },
   // → Mid God
-  { id: '12a', riddle: 'When the season dies, be among the four still standing.', hint: 'League 1 has something waiting at the end.', answer: 'Reach the league finals tournament.', solved: (f) => f.inFinals },
-  { id: '12b', riddle: 'Go as deep as a grown-up is old.', hint: 'In many places you grow up at this age.', answer: 'Clear Rift floor 18.', solved: (f) => riftRun(f, 18) },
+  { id: 's12a', task: 'Reach the Division 1 finals.', solved: (f) => f.inFinals },
+  { id: 's12b', task: 'Clear Rift floor 23 with a Common hero.', solved: (f) => rift(f, 23) },
   // → God
-  { id: '13a', riddle: 'All eleven doors, inside six minutes of your best.', hint: 'Add up your best times on the classic levels.', answer: 'Have your best times on Levels 1 to 11 add up to 6 minutes or less.', solved: (f) => clearedAll(f, CLASSIC) && CLASSIC.reduce((n, l) => n + f.times.get(l)!, 0) <= 360000 },
-  { id: '13b', riddle: 'One crown is luck. Wear three at once.', hint: 'You have chased the world once. Now lead it in three places.', answer: 'Hold the World’s Best on three levels at the same time.', solved: async (f) => (await f.worldBests()) >= 3 },
+  { id: 's13a', task: 'Hold the World’s Best on three levels at the same time.', solved: async (f) => (await f.worldBests()) >= 3 },
+  { id: 's13b', task: 'Clear every level from 1 to 11, each in 30 seconds or less.', solved: (f) => eachWithin(f, CLASSIC, 30) },
   // → Super God
-  { id: '14a', riddle: 'Twenty floors down, as somebody anybody could be.', hint: 'You have done this twice before, never this far.', answer: 'Clear Rift floor 20 with a Common hero.', solved: (f) => riftRun(f, 20, commonHero) },
-  { id: '14b', riddle: 'Four stood. Be one of the two who are left.', hint: 'Survive the league’s semi-final.', answer: 'Reach the league final.', solved: (f) => f.inFinal },
+  { id: 's14a', task: 'Clear Rift floor 30 with a Common hero.', solved: (f) => rift(f, 30) },
+  { id: 's14b', task: 'Reach the league final.', solved: (f) => f.inFinal },
   // → Universive God
-  { id: '15a', riddle: 'There is one crown that only one player can take each season.', hint: 'Not a level, not a card.', answer: 'Win the league finals tournament.', solved: (f) => f.champion },
-  { id: '15b', riddle: 'Go where the numbers say nobody returns from: five times five.', hint: 'How deep does the Rift go?', answer: 'Clear Rift floor 25.', solved: (f) => riftRun(f, 25) },
+  { id: 's15a', task: 'Win the league finals.', solved: (f) => f.champion },
+  { id: 's15b', task: 'Clear Rift floor 35 with a Common hero.', solved: (f) => rift(f, 35) },
 ];
 
 // Reads one kind of fact. A part of the game that isn't set up yet just counts as nothing.
@@ -109,11 +104,10 @@ async function rowsOf<T>(read: () => PromiseLike<{ data: unknown }>): Promise<T[
 
 export async function gatherFacts(profileId: string): Promise<Facts> {
   const supabase = getSupabase();
-  const [runs, rifts, wins, profile, finals] = await Promise.all([
+  const [runs, rifts, wins, finals] = await Promise.all([
     rowsOf<{ level_id: number; time_ms: number }>(() => supabase.from('best_runs').select('level_id, time_ms').eq('profile_id', profileId)),
     rowsOf<RiftRecord>(() => supabase.from('rift_runs').select('hero_id, floor, boons').eq('profile_id', profileId).gt('floor', 2).order('floor', { ascending: false }).limit(500)),
     rowsOf<{ a_id: string; b_id: string | null }>(() => supabase.from('pvp_matches').select('a_id, b_id').eq('kind', 'arena').eq('status', 'done').eq('winner_id', profileId).limit(1000)),
-    rowsOf<{ kdv: unknown; hero_votes: string[] | null }>(() => supabase.from('profiles').select('kdv, hero_votes').eq('id', profileId)),
     rowsOf<{ finals: { ties: { a: string; b: string }[]; semis: { a: string; b: string }[]; stage: string; champion: string | null } | null }>(() => supabase.from('league_seasons').select('finals').in('status', ['finals', 'done']).order('number', { ascending: false }).limit(200)),
   ]);
   const times = new Map(runs.map((r) => [r.level_id, r.time_ms]));
@@ -129,8 +123,6 @@ export async function gatherFacts(profileId: string): Promise<Facts> {
     times,
     rifts: rifts.map((r) => ({ ...r, boons: r.boons ?? [] })),
     arenaWins,
-    kdv: readSave({ kdv: profile[0]?.kdv } as KdvRow),
-    votes: profile[0]?.hero_votes ?? [],
     inFinals: played.some((f) => [...f!.ties, ...(f!.semis ?? [])].some(mine)),
     // The final is the round with a single tie (the one being played, or the one that decided it).
     inFinal: played.some((f) => f!.stage !== 'semi' && f!.ties.length === 1 && mine(f!.ties[0])),

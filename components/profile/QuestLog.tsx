@@ -8,9 +8,7 @@ import { RankBadge } from './RankBadge';
 interface QuestView {
   id: string;
   solved: boolean;
-  riddle: string | null;
-  hint: string | null;
-  answer: string | null;
+  task: string;
 }
 interface View {
   rank: number;
@@ -45,15 +43,15 @@ export default function QuestLog() {
   return (
     <div>
       <p>
-        Every rank hides behind two riddles. Nobody will tell you what they want: work it out, do it, then come back here to claim it. A solved quest stays solved. You rise a rank when both of its quests, and all the
-        ones before them, are solved. Riddles further up stay sealed until you get near.
+        Every rank has two hard challenges that test your skill. Complete them in the game, then open this page to claim them. A claimed quest stays done. You rise a rank when both of its quests, and all the ones before
+        them, are done. Rift challenges only count with a Common hero.
       </p>
       <p>
-        <RankBadge rank={view.rank} /> <small>{view.solvedCount} of {view.total} quests solved</small>
+        <RankBadge rank={view.rank} /> <small>{view.solvedCount} of {view.total} quests done</small>
       </p>
       {view.newlySolved > 0 && (
         <p className="event-ok">
-          🎉 You solved {view.newlySolved} new quest{view.newlySolved === 1 ? '' : 's'}!
+          🎉 You completed {view.newlySolved} new quest{view.newlySolved === 1 ? '' : 's'}!
         </p>
       )}
       {!view.saved && <p className="event-error">Quests can’t be saved yet. The site owner has to run the new SQL.</p>}
@@ -61,32 +59,17 @@ export default function QuestLog() {
         const info = PLAYER_RANKS[rank];
         const reached = rank <= view.rank;
         const next = rank === view.rank + 1;
-        const sealed = quests.every((q) => q.riddle === null);
         return (
-          <section key={rank} className={`quest-rank${next ? ' next' : ''}${sealed ? ' sealed' : ''}`}>
+          <section key={rank} className={`quest-rank${next ? ' next' : ''}`}>
             <h3 style={{ color: info.color }}>
               {info.icon} {info.name} <small>{reached ? '✔ reached' : next ? '← your next rank' : ''}</small>
             </h3>
             <ul>
               {quests.map((q) => (
                 <li key={q.id} className={q.solved ? 'solved' : ''}>
-                  {q.riddle === null ? (
-                    <span>🔒 A sealed riddle</span>
-                  ) : (
-                    <>
-                      <span>
-                        {q.solved ? '✅' : '❓'} <em>“{q.riddle}”</em>
-                      </span>
-                      {q.answer ? (
-                        <small>Solved: {q.answer}</small>
-                      ) : (
-                        <details>
-                          <summary>Stuck? Show a hint</summary>
-                          <small>{q.hint}</small>
-                        </details>
-                      )}
-                    </>
-                  )}
+                  <span>
+                    {q.solved ? '✅' : '⬜'} {q.task}
+                  </span>
                 </li>
               ))}
             </ul>

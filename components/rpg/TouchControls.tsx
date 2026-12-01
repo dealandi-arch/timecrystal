@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
 // On-screen controls for phones and tablets (shown by CSS only on touch devices), made for two hands:
-// - Left side: a floating joystick. Put your thumb down anywhere there and drag; the stick appears
-//   under your thumb and follows it if you drag past the edge.
+// - Left side: a joystick fixed in place, well in from the corner. Touch anywhere on that side and the
+//   knob points from the middle of the stick toward your thumb.
 // - Right side: the fire zone. Hold anywhere on it to attack, with the weapon, skill and jump buttons
 //   close by, and an auto-fire switch for one-handed play.
 // They press the same keys the keyboard does, so the game loop treats both alike.
@@ -32,8 +32,6 @@ const SWITCH_BIAS = 1.35;
 const AUTO_FIRE_KEY = 'timeCrystalAutoFire';
 
 interface Stick {
-  baseX: number; // where the stick sits, relative to the joystick zone
-  baseY: number;
   knobX: number; // knob offset from the base
   knobY: number;
 }
@@ -46,7 +44,8 @@ export default function TouchControls({ onPress, onRelease, onToggleWeapon, weap
   const dirRef = useRef<Direction | null>(null);
   const stickPointer = useRef<number | null>(null);
   const firePointers = useRef(new Set<number>());
-  const base = useRef({ x: 0, y: 0 });
+  const base = useRef({ x: 0, y: 0 }); // the middle of the stick, which never moves
+  const baseRef = useRef<HTMLDivElement | null>(null);
   const fireHeld = useRef(false);
   const autoHeld = useRef(false);
 
@@ -116,13 +115,12 @@ export default function TouchControls({ onPress, onRelease, onToggleWeapon, weap
     let dx = x - base.current.x;
     let dy = y - base.current.y;
     const dist = Math.hypot(dx, dy);
-    // Past the edge: the stick slides along with the thumb, so you never run out of room.
+    // The knob stops at the rim; the stick itself stays where it is.
     if (dist > STICK_TRAVEL) {
-      base.current = { x: x - (dx / dist) * STICK_TRAVEL, y: y - (dy / dist) * STICK_TRAVEL };
       dx = (dx / dist) * STICK_TRAVEL;
       dy = (dy / dist) * STICK_TRAVEL;
     }
-    setStick({ baseX: base.current.x, baseY: base.current.y, knobX: dx, knobY: dy });
+    setStick({ knobX: dx, knobY: dy });
     if (dist < DEAD_ZONE) {
       setDirection(null);
       return;
@@ -142,7 +140,9 @@ export default function TouchControls({ onPress, onRelease, onToggleWeapon, weap
     stickPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = local(e);
-    base.current = p;
+    const zone = e.currentTarget.getBoundingClientRect();
+    const ring = baseRef.current!.getBoundingClientRect();
+    base.current = { x: ring.left + ring.width / 2 - zone.left, y: ring.top + ring.height / 2 - zone.top };
     steer(p.x, p.y);
   }
 
@@ -177,24 +177,20 @@ export default function TouchControls({ onPress, onRelease, onToggleWeapon, weap
       <div
         className={`touch-stick-zone${stick ? ' active' : ''}`}
         role="group"
-        aria-label="Move: drag anywhere here"
+        aria-label="Move: use the joystick"
         onPointerDown={stickDown}
         onPointerMove={stickMove}
         onPointerUp={stickUp}
         onPointerCancel={stickUp}
       >
-        <div
-          className="touch-stick-base"
-          style={stick ? { left: stick.baseX, top: stick.baseY } : undefined}
-          data-dir={dir ?? ''}
-        >
+        <div ref={baseRef} className="touch-stick-base" data-dir={dir ?? ''}>
           <span className={`touch-arrow up ${dir === 'arrowup' ? 'on' : ''}`}>▲</span>
           <span className={`touch-arrow left ${dir === 'arrowleft' ? 'on' : ''}`}>◀</span>
           <span className={`touch-arrow right ${dir === 'arrowright' ? 'on' : ''}`}>▶</span>
           <span className={`touch-arrow down ${dir === 'arrowdown' ? 'on' : ''}`}>▼</span>
           <div className="touch-stick-knob" style={stick ? { transform: `translate(${stick.knobX}px, ${stick.knobY}px)` } : undefined} />
         </div>
-        {!stick && <span className="touch-zone-hint">Drag to move</span>}
+        {!stick && <span className="touch-zone-hint">Joystick</span>}
       </div>
 
       <div className={`touch-fire-zone${firing ? ' firing' : ''}`} role="group" aria-label="Attack: hold anywhere here" onPointerDown={fireDown} onPointerUp={fireUp} onPointerCancel={fireUp}>

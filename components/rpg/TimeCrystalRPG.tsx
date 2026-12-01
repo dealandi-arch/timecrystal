@@ -12,6 +12,7 @@ import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
 import { WORLD_HEROES, WORLD_HERO_IDS } from './worldTour';
 import DimensionCutscene from './DimensionCutscene';
+import { castSpectacle, drawSpectacle, makeSpectacle, updateSpectacle, vanishEnemy } from './spectacle';
 import { boonPerks, boonStats, boonWeapon, buildFloor, enemyPace } from '../rift/rules';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
@@ -379,6 +380,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   const [cutscene, setCutscene] = useState(false);
   const cutsceneRef = useRef(false);
   const dimensionReadyRef = useRef(false);
+  const dimensionShownRef = useRef(false); // the cutscene plays the first time in a level; after that it's instant
   // Everyone is held at the start until this moment (ghost races: a few seconds from now; live races: the
   // server's start time, once both players are at the start).
   const raceGateRef = useRef(race && !race.live ? Date.now() + RACE_COUNTDOWN_MS : 0);
@@ -467,6 +469,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
     enemies: makeEnemies(level),
     crystal: makeCrystal(level),
     combat: makeCombat(),
+    spectacle: makeSpectacle(),
     emeralds: pickEmeralds(level, shardCount),
     jump: { queued: false, active: false, from: 0, to: 0, cooldown: 0 },
     weaponSlot: (autoWeapon ? 1 : 0) as 0 | 1,
@@ -495,6 +498,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
     s.enemies = makeEnemies(level);
     s.crystal = makeCrystal(level);
     s.combat = makeCombat(); // shards already found stay found
+    s.spectacle = makeSpectacle();
     s.perk = freshPerkState();
     s.skill = freshSkillState();
     setSkillWait(0);
@@ -645,6 +649,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         else if (activePerks().knockback) knockBack(enemy as RuntimeEnemy, activePerks().knockback as number);
         if (killed) {
           spawnBurst(s.particles, hitX, hitY, ['#f472b6', '#fbcfe8', '#831843'], 14, 140, 220);
+          vanishEnemy(s.spectacle, charDef.id, { x: hitX, y: hitY });
           sound.playEnemyDeath();
           s.replay.kills.push([Math.round(performance.now() - s.startTime), enemy.gx, enemy.gy]);
           if (crazeRef.current && !s.won) {
@@ -665,6 +670,18 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         }
       },
     };
+
+    // A graphic character's special attack: the effect is as big as the crowd around them.
+    function showSpectacle() {
+      const p = s.player;
+      const far = charDef.id === 'avcooon' ? Infinity : 7;
+      castSpectacle(
+        s.spectacle,
+        charDef.id,
+        { x: (p.gx + 0.5) * TILE, y: (p.gy + 0.5) * TILE },
+        s.enemies.filter((e) => e.alive && Math.hypot(e.gx - p.gx, e.gy - p.gy) <= far).map((e) => ({ x: (e.gx + 0.5) * TILE, y: (e.gy + 0.5) * TILE }))
+      );
+    }
 
     // Perks only work while the speciality is active.
     function activePerks() {
@@ -1081,12 +1098,14 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         const weapon = basic ? gearRef.current.normalAttack : gearRef.current.signature;
         p.attackTimer = effectiveStats.attackDurationMs;
         p.attackCooldown = basic ? effectiveStats.attackCooldownMs : weapon.cooldownMs;
-        const cinematic = weapon.kind === 'dimension';
+        const cinematic = weapon.kind === 'dimension' && !dimensionShownRef.current;
         if (cinematic) {
+          dimensionShownRef.current = true;
           cutsceneRef.current = true;
           setCutscene(true);
           attackWasPressed = true;
         }
+        if (!basic && !cinematic) showSpectacle();
         const fired = cinematic ? {} : fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
         if ('dashTo' in fired && fired.dashTo) {
           // Blink: slide the hero to where the attack ended.
@@ -1104,6 +1123,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       }
       if (dimensionReadyRef.current) {
         dimensionReadyRef.current = false;
+        showSpectacle();
         fireWeapon(s.combat, hooks, gearRef.current.signature, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
         sound.playShoot();
       }
@@ -1122,6 +1142,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       if (s.shake > 0) s.shake -= dt;
 
       updateCombat(s.combat, hooks, dt, { x: p.gx, y: p.gy });
+      updateSpectacle(s.spectacle, dt);
 
       for (const enemy of s.enemies) {
         if (enemy.stunMs > 0) enemy.stunMs -= dt * 1000;
@@ -1415,6 +1436,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       }
 
       drawCombat(ctx, s.combat, TILE, time);
+      drawSpectacle(ctx, s.spectacle, charDef.id, WIDTH, HEIGHT);
       if (s.skill.turret) {
         const tx = s.skill.turret.x * TILE;
         const ty = s.skill.turret.y * TILE;
@@ -1957,7 +1979,7 @@ export function CharacterSelectScreen({
                 <div className="char-level">Lv {levelOf(c.id)} &nbsp;·&nbsp; OVRL {heroSnapshot(c, levelOf(c.id)).power}</div>
               )}
             </div>
-            {!unlocked && <p className="locked-note">🔒 Locked — {onlyHeroes ? <>start the tryout on the <a href="/events">Events</a> page.</> : WORLD_HERO_IDS.includes(c.id) ? <>collect their cards in the <a href="/world-tour">World Tour</a>.</> : 'get this hero from the Gacha.'}</p>}
+            {!unlocked && <p className="locked-note">🔒 Locked — {onlyHeroes ? <>this level only allows certain characters, and you don’t have this one yet.</> : WORLD_HERO_IDS.includes(c.id) ? <>collect their cards in the <a href="/world-tour">World Tour</a>.</> : 'get this hero from the Gacha.'}</p>}
             {trialEnd && <p className="trial-note">⏳ Trial · {formatTrialLeft(trialEnd)} left</p>}
             <p className="char-desc">{c.description}</p>
             <p className="char-passive"><strong>{c.stats.passiveName}</strong> — {c.stats.passiveDesc}</p>

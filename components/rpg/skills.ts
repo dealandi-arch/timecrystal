@@ -33,7 +33,7 @@ export const HERO_ELEMENT: Record<string, Element> = {
   tinker: 'tech', automaton: 'tech', drifter: 'tech', grimsby: 'tech', chronomancer: 'tech',
   cinder: 'fire', glacius: 'frost', tempest: 'storm', terra: 'earth', briar: 'nature',
   wraith: 'shadow', seraphine: 'light', weaver: 'arcane', vector: 'tech',
-  parkster: 'earth', ovenhead: 'fire', gamer: 'tech', jbsoo: 'storm', leboro: 'fire', bunny: 'nature', nimbus: 'storm', glitch: 'arcane', debug: 'arcane', techawave: 'tech', avcooon: 'nature', gambler: 'tech', error: 'fire', hacker: 'tech', gameover: 'shadow',
+  parkster: 'earth', ovenhead: 'fire', gamer: 'tech', jbsoo: 'storm', leboro: 'fire', bunny: 'nature', nimbus: 'storm', glitch: 'arcane', debug: 'arcane', pennywhistle: 'storm', lanternjack: 'light', magpie: 'shadow', ironbloom: 'nature', starforger: 'light', cipher: 'tech', unknown: 'arcane', techawave: 'tech', avcooon: 'nature', gambler: 'tech', error: 'fire', hacker: 'tech', gameover: 'shadow',
 };
 
 for (const w of WORLD_HEROES) HERO_ELEMENT[w.id] = w.element;

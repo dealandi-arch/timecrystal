@@ -23,6 +23,13 @@ export interface CustomMap {
   start: Point;
   enemies: { x: number; y: number; hp: number }[];
   crystalPath: Point[];
+  heroes?: string[]; // the only characters allowed in this level (empty or missing: any character)
+}
+
+// The creator's character rule, tidied: real hero ids, no repeats. An empty list means anyone can play.
+export const MAX_ALLOWED_HEROES = 200;
+export function allowedHeroes(map: CustomMap | undefined, known: (id: string) => boolean): string[] {
+  return Array.isArray(map?.heroes) ? [...new Set(map!.heroes.filter((id) => typeof id === 'string' && known(id)))].slice(0, MAX_ALLOWED_HEROES) : [];
 }
 
 export interface CustomLevelInfo {
@@ -116,6 +123,8 @@ export function validateCustomLevel(name: unknown, mode: unknown, map: unknown):
     spots.add(key);
   }
   if (spots.has(`${m.start.x},${m.start.y}`)) return 'An enemy is standing on the start.';
+
+  if (m.heroes !== undefined && (!Array.isArray(m.heroes) || m.heroes.length > MAX_ALLOWED_HEROES || m.heroes.some((id) => typeof id !== 'string' || id.length > 40))) return 'The list of allowed characters is broken.';
 
   const level = toLevelDef(0, name, mode, m);
   const walkable = (p: Point) => level.grid[p.y]?.[p.x] === FLOOR && kindAt(level, p.x, p.y) !== 'fence';

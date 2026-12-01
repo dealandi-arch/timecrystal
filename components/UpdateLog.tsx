@@ -5,12 +5,74 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '25';
+export const CURRENT_UPDATE = '26';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🏝',
+    title: 'The Island: a 3D world to fight in',
+    text: 'Explore a 3D island with a safe village, a beach, a forest and a mountain. Fight crabs, slimes, wolves and golems for XP and level up. Every hero plays, and graphic heroes bring giant effects. This is just the first island.',
+    href: '/world',
+  },
+  {
+    icon: '💎',
+    title: 'New game: Crystal Stack',
+    text: 'Drop slabs to build the tallest crystal tower. What hangs over is cut off, a perfect drop keeps it wide, and every tenth slab is a crystal. Beat your best.',
+    href: '/stack',
+  },
+  {
+    icon: '✨',
+    title: 'Big graphics for seven characters',
+    text: 'Avcooon, Debug, Parkster, Nimbus, Gamer, Unknown and Techawave now have giant, themed attack effects that grow with the number of enemies around them. Anything they defeat breaks apart and vanishes in their style.',
+  },
+  {
+    icon: '🧬',
+    title: 'Seven new characters, and the Arcane family’s story',
+    text: 'One new character in every tier except Super Secret: Pennywhistle, Lanternjack, Magpie, Ironbloom, Starforger, Cipher and, at Almost OP, Unknown, the missing father of the Arcane family. Mage, Glitch, Debug, Error, Hacker, Gameover and Unknown now all tell the same story from their own side.',
+    href: '/gacha',
+  },
+  {
+    icon: '🏅',
+    title: 'Divisions: everyone is in one',
+    text: 'Everyone is now in a division automatically, new accounts start in the lowest, and existing accounts were placed by how well they have played. Points are counted a new way: race tracks, Player Fights and the Rift all score together. The season starts and ends by itself.',
+    href: '/league',
+  },
+  {
+    icon: '📜',
+    title: 'Rank quests are skill challenges now',
+    text: 'No more riddles. Each rank has two hard, clearly written challenges: fast times, deep Rift runs with a Common hero, Player Fight wins, World’s Bests and more. Complete them in the game, then claim them on the Rank Quests page.',
+    href: '/quests',
+  },
+  {
+    icon: '🎭',
+    title: 'Level makers choose the characters',
+    text: 'When you build a public level, you can now allow only the characters you choose.',
+    href: '/levels/new',
+  },
+  {
+    icon: '🌀',
+    title: 'Rift Run fixed past floor 73',
+    text: 'Runs got stuck on floor 73 because there was nothing left to choose. Three boons can now be taken for ever, and runs stuck there can carry on.',
+    href: '/rift',
+  },
+  {
+    icon: '🕹️',
+    title: 'Joysticks stay put',
+    text: 'The mobile joystick now stays in one fixed place, away from the corner, in levels and in Player Fights.',
+  },
+  {
+    icon: '🦝',
+    title: 'Avcooon’s Dimension is the best attack',
+    text: 'Dimension now does 70 damage with unlimited range, and it’s the quickest attack too. In levels it reaches every enemy on the map. In Player Fights it hits your opponent anywhere in the arena, almost at once, every 3 seconds. Its video plays the first time in each level or fight.',
+  },
+  {
+    icon: '💣',
+    title: 'Parkster’s Chain Barrage',
+    text: 'Rockslide Call is gone. Parkster now flings bombs in 16 directions at once. In levels, every enemy a blast catches explodes too, setting off the ones near it. In Player Fights, each bomb sets off a chain of three blasts, and up to three can hit.',
+  },
   {
     icon: '📜',
     title: 'Player ranks and riddle quests',

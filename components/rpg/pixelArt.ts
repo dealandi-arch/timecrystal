@@ -705,7 +705,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
     id: 'parkster',
     name: 'Parkster',
     description:
-      "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he whistles, the mountains answer with a rockslide. Few ever meet him.",
+      "He grew up running the rooftops of a city that was stuck in one endless rush hour, vaulting fences and clearing gaps before anyone could tell him to stop. When the crystal broke, the city froze mid-step, and Parkster is the only one still moving. He is faster than anyone alive, almost impossible to pin down, and when he lets fly, bombs go every way at once and each one sets off the next. Few ever meet him.",
     sprite: PLAYER_SPRITE,
     palette: { o: '#1c1917', y: '#f97316', d: '#9a3412', e: '#fef3c7' },
     stats: { maxHp: 10, moveMs: 90, attackCooldownMs: 140, attackDurationMs: 105, invulnS: 2, bulletSpeed: 18, passiveName: 'Free Runner', passiveDesc: 'A very fast runner with a lot of health and a 2-second recovery window. He carries no gun: Parkour Blitz leaps him from enemy to enemy. In Player Fights he also double-jumps, runs up walls and dashes.' },
@@ -836,6 +836,69 @@ const RAW_CHARACTERS: CharacterDef[] = [
     palette: { o: '#111827', g: '#9ca3af', k: '#1f2937', w: '#f1f5f9', e: '#a7f3d0', p: '#fb7185', y: '#22c55e', d: '#4b5563' },
     stats: { maxHp: 14, moveMs: 68, attackCooldownMs: 95, attackDurationMs: 80, invulnS: 3, bulletSpeed: 20, passiveName: 'Fourth Dimension', passiveDesc: 'Nearly twice anyone’s health, the quickest paws there are, and a three-second recovery window.' },
   },
+  {
+    id: 'pennywhistle',
+    name: 'Pennywhistle',
+    description:
+      "She delivers the Archive’s messages and has never once walked when she could run. Her tin whistle was meant for calling the post cart. Since the crystal broke, one hard blow of it sends a ring of sound that knocks enemies off their feet.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#3b2f1e', y: '#fbbf24', d: '#b45309', e: '#fef3c7' },
+    stats: { maxHp: 5, moveMs: 125, attackCooldownMs: 210, attackDurationMs: 120, invulnS: 1, bulletSpeed: 12, passiveName: 'Special Delivery', passiveDesc: 'Light on her feet.' },
+  },
+  {
+    id: 'lanternjack',
+    name: 'Lanternjack',
+    description:
+      "He looked after a lighthouse on a coast that no longer exists. He still carries its lamp, because ships from other timelines keep asking him the way. Open the shutters and three beams of light cut through the dark.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#1c1917', y: '#f59e0b', d: '#78350f', e: '#fffbeb' },
+    stats: { maxHp: 6, moveMs: 145, attackCooldownMs: 220, attackDurationMs: 130, invulnS: 1.1, bulletSpeed: 12, passiveName: 'Keeper of the Light', passiveDesc: 'Sturdy and patient.' },
+  },
+  {
+    id: 'magpie',
+    name: 'Magpie',
+    description:
+      "She collects shiny things, and a broken time crystal is the shiniest thing there has ever been. She means to return the pieces. Probably. Her steel feathers always come back to her hand, usually with something in them.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#020617', y: '#1e3a8a', d: '#e2e8f0', e: '#67e8f9' },
+    stats: { maxHp: 5, moveMs: 110, attackCooldownMs: 190, attackDurationMs: 110, invulnS: 1.1, bulletSpeed: 14, passiveName: 'Light Fingers', passiveDesc: 'Quick to take and quicker to leave.' },
+  },
+  {
+    id: 'ironbloom',
+    name: 'Ironbloom',
+    description:
+      "A gardener who was tending a greenhouse when the crystal broke, and watched a thousand years pass over it in an afternoon. Her flowers turned to iron, and they still grow when she asks: straight up through whatever is standing there.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#14251a', y: '#10b981', d: '#6b7280', e: '#fbcfe8' },
+    stats: { maxHp: 8, moveMs: 135, attackCooldownMs: 200, attackDurationMs: 120, invulnS: 1.4, bulletSpeed: 12, passiveName: 'Deep Roots', passiveDesc: 'Very hard to move and hard to hurt.' },
+  },
+  {
+    id: 'starforger',
+    name: 'Starforger',
+    description:
+      "He makes stars, and has done since before there was a calendar to say when. The broken crystal has put some of his old ones back in the sky at the wrong time, so now he calls them down, one at a time, onto whoever deserves it.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#0b1026', y: '#6366f1', d: '#f59e0b', e: '#fef9c3' },
+    stats: { maxHp: 7, moveMs: 125, attackCooldownMs: 180, attackDurationMs: 120, invulnS: 1.3, bulletSpeed: 14, passiveName: 'Old Light', passiveDesc: 'Strong, fast and well protected.' },
+  },
+  {
+    id: 'cipher',
+    name: 'Cipher',
+    description:
+      "Nobody knows their real name, which they consider their finest piece of work. Cipher speaks in codes, leaves answers where questions have not been asked yet, and sends out a message that finds every enemy it was meant for.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#052e2b', y: '#0f766e', d: '#111827', e: '#5eead4' },
+    stats: { maxHp: 7, moveMs: 105, attackCooldownMs: 155, attackDurationMs: 110, invulnS: 1.5, bulletSpeed: 16, passiveName: 'Encrypted', passiveDesc: 'Hard to read and harder to catch.' },
+  },
+  {
+    id: 'unknown',
+    name: 'Unknown',
+    description:
+      "The father of the Arcane family: the Mage’s husband, and father to Glitch, Debug, Error, Hacker and Gameover. He vanished the day the crystal broke. Some said he was lost in another timeline, others that he had died. Then one day he walked back through the door, stronger than anyone remembered, with one promotional Secret card to give away.",
+    sprite: PLAYER_SPRITE,
+    palette: { o: '#000000', y: '#312e81', d: '#0f0a1f', e: '#f5f3ff' },
+    stats: { maxHp: 13, moveMs: 78, attackCooldownMs: 105, attackDurationMs: 85, invulnS: 2.7, bulletSpeed: 19, passiveName: 'Return From Nowhere', passiveDesc: 'Enormous health, great speed and a long recovery window.' },
+  },
   // The World Tour heroes (see worldTour.ts).
   ...WORLD_HEROES.map((w) => ({ id: w.id, name: w.name, description: w.description, sprite: PLAYER_SPRITE, palette: w.palette, stats: w.stats })),
 ];
@@ -843,7 +906,7 @@ const RAW_CHARACTERS: CharacterDef[] = [
 // Same stat budget for everyone in a tier; see balanceStats. Parkster's numbers are fixed by design
 // (30% faster than the baseline, a 2.1s recovery window) and skip the scaling.
 // Debug's numbers are fixed too: he is the strongest Secret hero by design.
-const FIXED_STATS = new Set(['parkster', 'debug', 'nimbus', 'avcooon']); // (Nimbus's are fixed below her tier's budget)
+const FIXED_STATS = new Set(['parkster', 'debug', 'nimbus', 'avcooon', 'unknown']); // (Nimbus's are fixed below her tier's budget)
 export const CHARACTERS: CharacterDef[] = RAW_CHARACTERS.map((c) => (FIXED_STATS.has(c.id) ? c : { ...c, stats: balanceStats(c.stats, rarityOf(c.id)) }));
 
 // Human look (story mode). Each character gets a unique 16×16 sprite assembled from layers:
@@ -1209,6 +1272,13 @@ const HUMAN_LOOKS: Record<string, HumanLook> = {
   yasmin: { layers: [DRESS, HEAD, LIPS, HOOD], s: '#c68642', h: '#115e59', a: '#fef3c7' },
   amira: { layers: [SLIM, HEAD, LIPS, MEDIUM, BANDANA], s: '#c68642', h: '#1c1917', a: '#1d4ed8' },
   techawave: { layers: [BROAD, HEAD, SPIKY, HEADSET], s: '#c68642', h: '#0891b2', a: '#f0abfc' },
+  pennywhistle: { layers: [SLIM, HEAD, LIPS, PIGTAILS, FEATHER_CAP], s: '#f1c27d', h: '#92400e', a: '#ef4444' },
+  lanternjack: { layers: [BULKY, HEAD, SHORT, MUSTACHE, TRICORN], s: '#e0ac69', h: '#57534e', a: '#fbbf24' },
+  magpie: { layers: [SLIM, HEAD, LIPS, PONYTAIL, EYE_GOGGLES], s: '#c68642', h: '#0f172a', a: '#67e8f9' },
+  ironbloom: { layers: [BROAD, HEAD, LIPS, BUN, AURORA_TIARA], s: '#8d5524', h: '#111827', a: '#f472b6' },
+  starforger: { layers: [ROBE, HEAD, LONG, BEARD, SUN_CROWN], s: '#c68642', h: '#e2e8f0', a: '#fde047' },
+  cipher: { layers: [NEUTRAL, HEAD, MEDIUM, BLINDFOLD], s: '#f1c27d', h: '#134e4a', a: '#5eead4' },
+  unknown: { layers: [ROBE, HEAD, GLOW_FACE, STORM_CROWN], s: '#1e1b4b', h: '#020617', a: '#c4b5fd' },
   gambler: { layers: [SLIM, HEAD, LIPS, BOB, TOP_HAT], s: '#f1c27d', h: '#111827', a: '#facc15' },
 };
 

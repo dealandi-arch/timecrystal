@@ -43,7 +43,7 @@ export function fightStatsOf(heroId: unknown): FightStats | null {
 // ----- abilities -----
 // volley: a spread of projectiles. strike: a close-range swing in front (or all around). beam: an instant line.
 // burst: a shockwave around yourself. blast: a marked spot that explodes after a short delay (aimed, or under your feet for mines).
-export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast' | 'boulder' | 'dimension'; // boulder: a giant rock that rolls along the ground
+export type AbilityKind = 'volley' | 'strike' | 'beam' | 'burst' | 'blast' | 'barrage' | 'dimension'; // barrage: bombs in 16 directions, each setting off a chain of blasts
 
 export interface AbilityStats {
   name: string;
@@ -101,11 +101,12 @@ export function abilityOf(heroId: unknown): AbilityStats | null {
     atFeet: false,
   };
   if (hero.id === 'avcooon') {
-    // A wide pocket of folded space where he aims. It takes a moment to open, so a quick opponent can get out.
-    return { ...out, kind: 'dimension', desc: 'Opens the fourth dimension where he aims: after a moment, everything in a huge area is crushed.', color: '#a3e635', cooldownMs: 14000, damage: 70, radius: 11, delayMs: 1400, atFeet: false };
+    // The whole arena folds: it always reaches the opponent, wherever they are.
+    return { ...out, kind: 'dimension', desc: 'Opens the fourth dimension across the whole arena: your opponent takes 70 damage wherever they are, almost at once. The quickest ability there is.', color: '#a3e635', cooldownMs: 3000, damage: 70, radius: 200, delayMs: 120, atFeet: true };
   }
   if (hero.id === 'parkster') {
-    return { ...out, kind: 'boulder', desc: 'A giant boulder rolls the way you face, over ramps and straight through whoever is in the way.', color: '#a8a29e', cooldownMs: 6000, damage: 40, radius: 2.4, speed: 23, life: 2.4 };
+    // At most 3 blasts of one barrage can hurt the opponent.
+    return { ...out, kind: 'barrage', desc: 'Bombs fly in 16 directions, and each one sets off a chain of blasts. Up to 3 of them can hit.', color: '#fb923c', cooldownMs: 10000, damage: 16, perCast: 3, count: 16, radius: 2.4, speed: 22, life: 0.55 };
   }
   switch (w.kind) {
     case 'shot': {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProfile } from '../profile/ProfileContext';
 import TimeCrystalRPG from '../rpg/TimeCrystalRPG';
+import HeroRule from './HeroRule';
 import { CUSTOM_ID_OFFSET, CUSTOM_LIMITS, CUSTOM_SIZE, type CustomMap, type CustomMode, emptyMap, toLevelDef, validateCustomLevel } from '../rpg/customLevels';
 
 type Tool =
@@ -195,7 +196,7 @@ export default function LevelBuilder() {
         <TimeCrystalRPG
           key={testing}
           mode="custom"
-          custom={{ levels: [level], rewards: false, finale: { title: 'Test Complete', text: 'Your level can be cleared. Go back to building to publish it.' } }}
+          custom={{ levels: [level], heroes: map.heroes?.length ? map.heroes : undefined, rewards: false, finale: { title: 'Test Complete', text: 'Your level can be cleared. Go back to building to publish it.' } }}
         />
       </div>
     );
@@ -231,6 +232,7 @@ export default function LevelBuilder() {
         {problem ?? nameProblem ?? (profile ? 'Ready to publish!' : 'Ready! Sign in to publish it.')}
       </p>
       {publishError && <p className="event-error">{publishError}</p>}
+      <HeroRule heroes={map.heroes ?? []} onChange={(heroes) => setMap({ ...map, heroes })} />
       <div className="builder-tools" role="toolbar" aria-label="Building tools">
         {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (
           <button key={t.id} className={`builder-tool ${toolId === t.id ? 'on' : ''}`} title={t.hint} aria-pressed={toolId === t.id} onClick={() => setToolId(t.id)}>

@@ -408,3 +408,10 @@ alter table rift_players enable row level security;
 
 -- Rank quests (safe to re-run). quests: the ids of the quests a player has solved.
 alter table public.profiles add column if not exists quests jsonb not null default '[]';
+
+-- Divisions: everyone is in one, and points are counted a new way (safe to re-run).
+-- system 2 = divisions. Any older race or PvP league season is closed automatically the first time divisions start.
+alter table league_seasons add column if not exists system int not null default 1;
+
+-- The open world (the Island): the XP a player has earned there (safe to re-run).
+alter table public.profiles add column if not exists world jsonb not null default '{}';

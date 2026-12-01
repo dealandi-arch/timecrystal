@@ -7,18 +7,19 @@ import { getLevel } from '../rpg/levels';
 import { useProfile } from '../profile/ProfileContext';
 import { RankBadge } from '../profile/RankBadge';
 import { formatTime } from '../profile/formatTime';
-import { CHAMPION_SHARDS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, MODE_NAMES, type Mode, RUNNER_UP_SHARDS, type Zone } from './rules';
+import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, type Zone } from './rules';
 
 interface Row {
   id: string;
   position: number;
   name: string;
   rank: number;
-  p: number;
-  w: number;
-  d: number;
-  l: number;
   pts: number;
+  track: number;
+  fight: number;
+  rift: number;
+  w: number;
+  l: number;
   times: (number | null)[];
   zone: Zone;
 }
@@ -34,7 +35,6 @@ interface TieView {
 }
 interface FinalsView {
   season: number;
-  mode: Mode;
   stage: 'semi' | 'final' | 'done';
   deadline: string;
   levels: { id: number; name: string }[] | null;
@@ -46,9 +46,9 @@ interface View {
   me: string;
   godly: boolean;
   season: { number: number; endsAt: string; days: number; levels: { id: number; name: string }[] } | null;
-  joined: boolean;
   myTier: number | null;
-  tiers: { tier: number; mode: Mode; rows: Row[] }[];
+  divisions: number;
+  tier: { tier: number; rows: Row[] } | null;
   finals: FinalsView | null;
   moreFinals: FinalsView[];
   message?: string;
@@ -63,16 +63,16 @@ const timeLeft = (iso: string) => {
   return hours >= 24 ? `${Math.floor(hours / 24)} days ${hours % 24}h left` : hours >= 1 ? `${hours}h left` : `${Math.ceil(ms / 60000)} min left`;
 };
 
-// One league track, played on its own. A finished run is checked by the server like any other, then counted.
+// One division track, played on its own. A finished run is checked by the server like any other, then counted.
 function Track({ levelId, onBack }: { levelId: number; onBack: () => void }) {
   const custom = useMemo(() => {
     const level = getLevel(levelId);
-    return level ? { levels: [level], finale: { title: 'League run finished!', text: 'If your clear was saved (see the message on the win screen), your best time now counts in the league. Play it again to go faster.' } } : null;
+    return level ? { levels: [level], finale: { title: 'Division run finished!', text: 'If your clear was saved (see the message on the win screen), your best time now counts. Play it again to go faster.' } } : null;
   }, [levelId]);
   return (
     <div>
       <button className="ability-btn story-skip" onClick={onBack}>
-        ← Back to the league
+        ← Back to the divisions
       </button>
       <p className="gacha-fine">Your best time on this track counts. Runs where you use a help ability don’t.</p>
       {custom ? <TimeCrystalRPG key={levelId} mode="custom" custom={custom} /> : <p className="event-error">That track doesn’t exist.</p>}
@@ -107,19 +107,17 @@ function FinalsBox({ f, onRace }: { f: FinalsView; onRace: (level: number) => vo
       )}
       {f.semis.length > 0 && <ul className="pvp-list">{f.semis.map((t, i) => tie(t, `semi${i}`))}</ul>}
       <ul className="pvp-list">{f.ties.map((t, i) => tie(t, `tie${i}`))}</ul>
-      {mine && f.mode === 'race' && f.levels && (
+      {mine && f.levels && (
         <p>
-          Your two legs:{' '}
+          Your race legs:{' '}
           {f.levels.map((l, i) => (
             <button key={l.id + '-' + i} className="ability-btn" onClick={() => onRace(l.id)}>
               🏁 Leg {i + 1}: {l.name}
             </button>
-          ))}
-        </p>
-      )}
-      {mine && f.mode === 'pvp' && (
-        <p className="gacha-fine">
-          Play your opponent twice in <Link href="/pvp">Player Fights</Link> before time runs out.
+          ))}{' '}
+          <small>
+            Player Fights between you two in <Link href="/pvp">PvP</Link> count too.
+          </small>
         </p>
       )}
     </section>
@@ -134,16 +132,16 @@ export default function LeagueHub() {
   const [track, setTrack] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await fetch('/api/league', { cache: 'no-store' });
+  const load = useCallback(async (which?: number | null) => {
+    const res = await fetch(`/api/league${which ? `?tier=${which}` : ''}`, { cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
     if (res.ok) setView(data);
-    else setNote({ ok: false, text: data?.error ?? 'Could not load the leagues.' });
+    else setNote({ ok: false, text: data?.error ?? 'Could not load the divisions.' });
   }, []);
 
   useEffect(() => {
-    if (profile && track === null) load();
-  }, [profile, track, load]);
+    if (profile && track === null) load(tier);
+  }, [profile, track, tier, load]);
 
   async function act(body: Record<string, unknown>) {
     setBusy(true);
@@ -164,49 +162,49 @@ export default function LeagueHub() {
   }
 
   if (loading) return <p>Loading…</p>;
-  if (!profile) return <p>Sign in to join a league.</p>;
+  if (!profile) return <p>Sign in to see your division.</p>;
   if (track !== null) return <Track levelId={track} onBack={() => setTrack(null)} />;
   if (!view) return note ? <p className="event-error">{note.text}</p> : <p>Loading…</p>;
 
-  const shownTier = view.tiers.find((t) => t.tier === (tier ?? view.myTier ?? 1)) ?? view.tiers[0];
+  const shown = view.tier;
+  const own = !!shown && view.myTier === shown.tier;
   return (
     <div>
       {note && <p className={note.ok ? 'event-ok' : 'event-error'}>{note.text}</p>}
       <details className="kdv-organise">
-        <summary>📜 How the leagues work</summary>
+        <summary>📜 How divisions and points work</summary>
         <ul>
-          <li>Each league has up to {LEAGUE_SIZE} players. When the lowest one is full, a new league opens below it. A season lasts 14 days.</li>
           <li>
-            <b>🏁 Race league:</b> two legs, one on each of the season’s two tracks. You’re compared with everyone in your league on each track: the faster time wins the leg (3 points, or 1 each for a dead heat). A time beats no
-            time. Level on points? Legs won, then tracks finished, then total time.
+            Everyone is in a division automatically. New accounts start in the lowest one. Each division has up to {LEAGUE_SIZE} players, and a season lasts 14 days.
           </li>
           <li>
-            <b>⚔️ PvP league:</b> two legs against each player. Your first two finished Player Fights against someone this season count: 3 points a win. Level? Wins, then fewest defeats.
+            <b>Your points come from three places at once:</b>
           </li>
           <li>
-            At the end of the season, League 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: two legs each, {FINALS_ROUND_DAYS} days a round). A tie that stays level goes to the higher league finisher.
-            The champion wins 💎 {CHAMPION_SHARDS}, the runner-up 💎 {RUNNER_UP_SHARDS}.
+            🏁 <b>Race tracks.</b> Each season has two tracks. On each, everyone in your division with a time is placed by speed, and gets {PLACE_POINTS.slice(0, 4).join(', ')}… points for 1st, 2nd, 3rd, 4th (down to {PLACE_POINTS[PLACE_POINTS.length - 1]}
+            for 9th, then 1 point for any time).
           </li>
-          <li>Up to 3 go down from the bottom of each league (18th to 20th when it’s full) and up to 3 come up from the league below. You have to have played to go up. In small leagues, fewer move.</li>
+          <li>
+            ⚔️ <b>Player Fights.</b> Against each player in your division, your first two fights count: {FIGHT_WIN_POINTS} points for a win and {FIGHT_LOSS_POINTS} just for playing.
+          </li>
+          <li>
+            🌀 <b>Rift Run.</b> One point for every floor of your deepest Rift run this season (up to {RIFT_POINT_CAP}).
+          </li>
+          <li>
+            At the end of the season, Division 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: {FINALS_ROUND_DAYS} days a round, two race legs plus any Player Fights between the pair). The champion wins 💎 {CHAMPION_SHARDS} and the runner-up
+            💎 {RUNNER_UP_SHARDS}.
+          </li>
+          <li>The bottom 3 of each division (18th to 20th when it’s full) go down, and the top 3 of the division below come up. You have to have scored to go up.</li>
         </ul>
       </details>
 
       {view.season ? (
         <p>
-          <strong>Season {view.season.number}</strong> · {timeLeft(view.season.endsAt)}
+          <strong>Season {view.season.number}</strong> · {timeLeft(view.season.endsAt)} · {view.divisions} division{view.divisions === 1 ? '' : 's'}
+          {view.myTier && <> · you’re in <b>Division {view.myTier}</b></>}
         </p>
       ) : (
-        <p>No season is running yet. Join to start the first one.</p>
-      )}
-
-      {!view.joined ? (
-        <button className="ability-btn" disabled={busy} onClick={() => act({ action: 'join' })}>
-          Join the league
-        </button>
-      ) : (
-        <button className="ability-btn story-skip" disabled={busy} onClick={() => window.confirm('Leave the league? Your results this season are removed, and rejoining puts you in the lowest league.') && act({ action: 'leave' })}>
-          Leave the league
-        </button>
+        <p>The first season is starting. Reload in a moment.</p>
       )}
 
       {view.finals && <FinalsBox f={view.finals} onRace={setTrack} />}
@@ -214,35 +212,42 @@ export default function LeagueHub() {
         <FinalsBox key={f.season} f={f} onRace={setTrack} />
       ))}
 
-      {shownTier && (
+      {shown && (
         <>
-          {view.tiers.length > 1 && (
-            <div className="rank3d-tabs" role="tablist">
-              {view.tiers.map((t) => (
-                <button key={t.tier} role="tab" aria-selected={t.tier === shownTier.tier} className={t.tier === shownTier.tier ? 'on' : ''} onClick={() => setTier(t.tier)}>
-                  League {t.tier}
-                  {t.tier === view.myTier ? ' (you)' : ''}
-                </button>
-              ))}
-            </div>
-          )}
-          <h3>
-            League {shownTier.tier} · {MODE_NAMES[shownTier.mode]} <small>({shownTier.rows.length}/{LEAGUE_SIZE})</small>
-          </h3>
-          {view.godly && (
-            <p>
-              <button className="ability-btn story-skip" disabled={busy} onClick={() => act({ action: 'setMode', tier: shownTier.tier, mode: shownTier.mode === 'race' ? 'pvp' : 'race' })}>
-                👑 Make this a {shownTier.mode === 'race' ? 'PvP' : 'race'} league
+          <p>
+            <label>
+              Division{' '}
+              <select value={shown.tier} onChange={(e) => setTier(Number(e.target.value))}>
+                {Array.from({ length: view.divisions }, (_, i) => i + 1).map((t) => (
+                  <option key={t} value={t}>
+                    Division {t}
+                    {t === view.myTier ? ' (yours)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>{' '}
+            {view.myTier && view.myTier !== shown.tier && (
+              <button className="ability-btn story-skip" onClick={() => setTier(view.myTier)}>
+                Back to mine
               </button>
-            </p>
-          )}
-          {view.joined && view.myTier === shownTier.tier && shownTier.mode === 'race' && view.season && (
+            )}
+          </p>
+          <h3>
+            Division {shown.tier} <small>({shown.rows.length}/{LEAGUE_SIZE})</small>
+          </h3>
+          {own && view.season && (
             <p>
               {view.season.levels.map((l, i) => (
                 <button key={l.id + '-' + i} className="ability-btn" onClick={() => setTrack(l.id)}>
-                  🏁 Race leg {i + 1}: {l.name}
+                  🏁 Track {i + 1}: {l.name}
                 </button>
-              ))}
+              ))}{' '}
+              <Link href="/pvp" className="ability-btn">
+                ⚔️ Player Fights
+              </Link>{' '}
+              <Link href="/rift" className="ability-btn">
+                🌀 Rift Run
+              </Link>
             </p>
           )}
           <div style={{ overflowX: 'auto' }}>
@@ -251,43 +256,33 @@ export default function LeagueHub() {
                 <tr>
                   <th>#</th>
                   <th>Player</th>
-                  <th title="Legs decided">P</th>
-                  <th>W</th>
-                  <th>D</th>
-                  <th>L</th>
-                  {shownTier.mode === 'race' && (
-                    <>
-                      <th>Leg 1</th>
-                      <th>Leg 2</th>
-                    </>
-                  )}
+                  <th title="Race track points">🏁</th>
+                  <th title="Player Fight points">⚔️</th>
+                  <th title="Rift points">🌀</th>
                   <th>Pts</th>
+                  <th>Best times</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {shownTier.rows.map((r) => (
+                {shown.rows.map((r) => (
                   <tr key={r.id} className={`${r.id === view.me ? 'me' : ''}${r.zone ? ` zone-${r.zone}` : ''}`}>
                     <td>{r.position}</td>
                     <td>
                       <Link href={`/profiles/${r.id}`}>{r.name}</Link> <RankBadge rank={r.rank} />
                       {r.zone && <small className="zone-label"> {ZONES[r.zone]}</small>}
                     </td>
-                    <td>{r.p}</td>
-                    <td>{r.w}</td>
-                    <td>{r.d}</td>
-                    <td>{r.l}</td>
-                    {shownTier.mode === 'race' && (
-                      <>
-                        <td>{time(r.times[0])}</td>
-                        <td>{time(r.times[1])}</td>
-                      </>
-                    )}
+                    <td>{r.track}</td>
+                    <td>{r.fight}</td>
+                    <td>{r.rift}</td>
                     <td>
                       <strong>{r.pts}</strong>
                     </td>
                     <td>
-                      {shownTier.mode === 'pvp' && view.joined && view.myTier === shownTier.tier && r.id !== view.me && (
+                      <small>{r.times.map(time).join(' / ')}</small>
+                    </td>
+                    <td>
+                      {own && r.id !== view.me && (
                         <button className="ability-btn" onClick={() => challenge(r.id)}>
                           Challenge
                         </button>
@@ -304,7 +299,7 @@ export default function LeagueHub() {
       {view.godly && (
         <p>
           {view.season && (
-            <button className="ability-btn story-skip" disabled={busy} onClick={() => window.confirm('End this league season now? Finals, promotions and relegations happen straight away.') && act({ action: 'endSeason' })}>
+            <button className="ability-btn story-skip" disabled={busy} onClick={() => window.confirm('End this season now? Finals, promotions and relegations happen straight away.') && act({ action: 'endSeason' })}>
               👑 End the season now
             </button>
           )}{' '}

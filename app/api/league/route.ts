@@ -4,27 +4,21 @@ import { requireSession } from '../../../lib/collectionServer';
 import { isGodly, logAdmin } from '../../../lib/admin';
 import { ranksOf } from '../../../lib/questServer';
 import { getLevel } from '../../../components/rpg/levels';
-import { type Finals, SEASON_DAYS, type Tie, countingFights, legWinner, tierToJoin, zoneOf } from '../../../components/league/rules';
-import { type Season, advanceFinals, endSeason, fightsBetween, latestSeasons, levelsFor, membersOf, tablesOf, tickLeague, timesOf } from '../../../lib/leagueServer';
+import { type Finals, SEASON_DAYS, type Tie, tieScore, zoneOf } from '../../../components/league/rules';
+import { type Season, advanceFinals, endSeason, enrollEveryone, fightsBetween, latestSeasons, levelsFor, membersOf, tablesOf, tickLeague, timesOf } from '../../../lib/leagueServer';
 
 export const dynamic = 'force-dynamic';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const notReady = () => bad('Leagues aren’t set up yet. The site owner has to run the new SQL.', 503);
+const notReady = () => bad('Divisions aren’t set up yet. The site owner has to run the new SQL.', 503);
 const levelInfo = (id: number) => ({ id, name: getLevel(id)?.name ?? `Level ${id}` });
-
-interface Person {
-  id: string;
-  nickname: string;
-  display_name?: string | null;
-}
 
 async function peopleOf(ids: string[]) {
   const out = new Map<string, { name: string; rank: number }>();
   if (!ids.length) return out;
   const supabase = getSupabase();
   const { data } = await supabase.from('profiles').select('id, nickname, display_name').in('id', ids);
-  const rows = (data ?? (await supabase.from('profiles').select('id, nickname').in('id', ids)).data ?? []) as unknown as Person[];
+  const rows = (data ?? (await supabase.from('profiles').select('id, nickname').in('id', ids)).data ?? []) as unknown as { id: string; nickname: string; display_name?: string | null }[];
   const ranks = await ranksOf(ids);
   for (const p of rows) out.set(p.id, { name: p.display_name || p.nickname, rank: ranks.get(p.id) ?? 0 });
   return out;
@@ -33,44 +27,38 @@ async function peopleOf(ids: string[]) {
 // A finals round, with how each tie stands so far.
 async function finalsView(season: Season, finals: Finals, me: string) {
   const live = finals.stage !== 'done';
-  const times = live && finals.mode === 'race' ? await timesOf(season.id, finals.stage as 'semi' | 'final') : {};
-  const levels = live ? levelsFor(season, finals.stage as 'semi' | 'final') : null;
-  const fights = live && finals.mode === 'pvp' ? await fightsBetween(finals.ties.flatMap((t) => [t.a, t.b]), finals.startedAt, finals.deadline) : [];
+  const stage = finals.stage === 'semi' ? 'semi' : 'final';
+  const times = live ? await timesOf(season.id, stage) : {};
+  const levels = live ? levelsFor(season, stage) : null;
+  const fights = live ? await fightsBetween(finals.ties.flatMap((t) => [t.a, t.b]), finals.startedAt, finals.deadline) : [];
   const ids = [...new Set([...finals.ties, ...finals.semis].flatMap((t) => [t.a, t.b]).concat(finals.champion ? [finals.champion] : []))];
   const people = await peopleOf(ids);
   const name = (id: string | null) => (id ? people.get(id)?.name ?? 'A player' : null);
   const tie = (t: Tie, current: boolean) => {
-    let a = 0;
-    let b = 0;
-    let legTimes: { a: (number | null)[]; b: (number | null)[] } | null = null;
-    if (current && finals.mode === 'race' && levels) {
-      legTimes = { a: levels.map((l) => times[t.a]?.[l] ?? null), b: levels.map((l) => times[t.b]?.[l] ?? null) };
-      legTimes.a.forEach((mine, i) => {
-        const w = legWinner(mine, legTimes!.b[i]);
-        if (w === 'a') a++;
-        if (w === 'b') b++;
-      });
-    } else if (current) {
-      for (const f of countingFights([t.a, t.b], fights)) {
-        if (f.winner === t.a) a++;
-        else b++;
-      }
-    }
-    return { a: t.a, b: t.b, aName: name(t.a), bName: name(t.b), winner: t.winner, legs: current && live ? { a, b } : null, times: legTimes, mine: t.a === me || t.b === me };
+    const score = current && live && levels ? tieScore(t, times, levels, fights) : null;
+    return {
+      a: t.a,
+      b: t.b,
+      aName: name(t.a),
+      bName: name(t.b),
+      winner: t.winner,
+      legs: score,
+      times: current && levels ? { a: levels.map((l) => times[t.a]?.[l] ?? null), b: levels.map((l) => times[t.b]?.[l] ?? null) } : null,
+      mine: t.a === me || t.b === me,
+    };
   };
   return {
     season: season.number,
-    mode: finals.mode,
     stage: finals.stage,
     deadline: finals.deadline,
-    levels: levels && finals.mode === 'race' ? levels.map(levelInfo) : null,
+    levels: levels ? levels.map(levelInfo) : null,
     semis: finals.semis.map((t) => tie(t, false)),
     ties: finals.ties.map((t) => tie(t, true)),
     champion: name(finals.champion),
   };
 }
 
-async function overview(me: string) {
+async function overview(me: string, wanted?: number) {
   await tickLeague();
   const { ready, running, past } = await latestSeasons();
   if (!ready) return null;
@@ -78,29 +66,29 @@ async function overview(me: string) {
   const shownFinals = past.find((s) => s.status === 'finals' && s.finals) ?? past.find((s) => s.finals) ?? null;
   const finals = shownFinals?.finals ? await finalsView(shownFinals, shownFinals.finals, me) : null;
   const olderFinals = past.filter((s) => s.status === 'finals' && s.finals && s.id !== shownFinals?.id);
-  if (!running) return { me, godly, season: null, joined: false, myTier: null, tiers: [], finals, moreFinals: [] };
-  const members = await membersOf(running.id);
+  if (!running) return { me, godly, season: null, myTier: null, divisions: 0, tier: null, finals, moreFinals: [] };
+  let members = await membersOf(running.id);
+  // Someone who signed up since the last check is put in the lowest division now.
+  if (!members.some((m) => m.profile_id === me)) {
+    await enrollEveryone(running, true);
+    members = await membersOf(running.id);
+  }
   const tables = await tablesOf(running, members);
-  const people = await peopleOf(members.map((m) => m.profile_id));
   const mine = members.find((m) => m.profile_id === me);
-  const tierCount = tables.length;
+  const shown = tables.find((t) => t.tier === (wanted ?? mine?.tier ?? 1)) ?? tables[0];
+  const people = await peopleOf(shown ? shown.rows.map((r) => r.id) : []);
   return {
     me,
     godly,
     season: { number: running.number, endsAt: running.ends_at, days: SEASON_DAYS, levels: levelsFor(running, 'season').map(levelInfo) },
-    joined: !!mine,
     myTier: mine?.tier ?? null,
-    tiers: tables.map((t) => ({
-      tier: t.tier,
-      mode: t.mode,
-      rows: t.rows.map((r, i) => ({
-        ...r,
-        position: i + 1,
-        name: people.get(r.id)?.name ?? 'A player',
-        rank: people.get(r.id)?.rank ?? 0,
-        zone: zoneOf(i + 1, t.rows.length, t.tier, tierCount),
-      })),
-    })),
+    divisions: tables.length,
+    tier: shown
+      ? {
+          tier: shown.tier,
+          rows: shown.rows.map((r, i) => ({ ...r, position: i + 1, name: people.get(r.id)?.name ?? 'A player', rank: people.get(r.id)?.rank ?? 0, zone: zoneOf(i + 1, shown.rows.length, shown.tier, tables.length) })),
+        }
+      : null,
     finals,
     moreFinals: await Promise.all(olderFinals.map((s) => finalsView(s, s.finals!, me))),
   };
@@ -109,20 +97,21 @@ async function overview(me: string) {
 export async function GET(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
-  const out = await overview(auth.profileId);
+  const tier = Number(req.nextUrl.searchParams.get('tier'));
+  const out = await overview(auth.profileId, Number.isInteger(tier) && tier > 0 ? tier : undefined);
   return out ? NextResponse.json(out) : notReady();
 }
 
-// POST { action }
-//   join, leave
-//   Godly Admin only: setMode { tier, mode }, endSeason, advanceFinals
+// POST { action }   (everyone is in a division automatically, so there's nothing to join)
+//   Godly Admin only: endSeason, advanceFinals
 export async function POST(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);
   const action = String(body?.action ?? '');
-  const supabase = getSupabase();
+  if (!['endSeason', 'advanceFinals'].includes(action)) return bad('Unknown action.');
+  if (!(await isGodly(me))) return bad('Only the Godly Admin runs the divisions.', 403);
   await tickLeague();
   const { ready, running, past } = await latestSeasons();
   if (!ready) return notReady();
@@ -130,42 +119,6 @@ export async function POST(req: NextRequest) {
     const out = await overview(me);
     return out ? NextResponse.json({ ...out, message }) : notReady();
   };
-
-  if (action === 'join') {
-    let season = running;
-    if (!season) {
-      const now = new Date();
-      // (the database allows only one running season, so two first joiners can't make two)
-      await supabase.from('league_seasons').insert({ number: (past[0]?.number ?? 0) + 1, status: 'running', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + SEASON_DAYS * 86400000).toISOString(), modes: past[0]?.modes ?? {}, finals: null, rev: 0 });
-      season = (await latestSeasons()).running;
-      if (!season) return notReady();
-    }
-    const members = await membersOf(season.id);
-    if (members.some((m) => m.profile_id === me)) return bad('You’re already in the league.');
-    const sizes: Record<number, number> = {};
-    for (const m of members) sizes[m.tier] = (sizes[m.tier] ?? 0) + 1;
-    const tier = tierToJoin(sizes);
-    const { error } = await supabase.from('league_members').insert({ season_id: season.id, profile_id: me, tier, joined_at: new Date().toISOString() });
-    return error ? bad('That didn’t work. Try again.', 409) : reply(`Welcome to League ${tier}!`);
-  }
-
-  if (action === 'leave') {
-    if (!running) return bad('There’s no season to leave.');
-    await supabase.from('league_members').delete().eq('season_id', running.id).eq('profile_id', me);
-    await supabase.from('league_times').delete().eq('season_id', running.id).eq('profile_id', me);
-    return reply('You left the league. You can join again; you’d start in the lowest league.');
-  }
-
-  if (!['setMode', 'endSeason', 'advanceFinals'].includes(action)) return bad('Unknown action.');
-  if (!(await isGodly(me))) return bad('Only the Godly Admin runs the leagues.', 403);
-
-  if (action === 'setMode') {
-    const tier = Number(body?.tier);
-    const mode = body?.mode;
-    if (!running || !Number.isInteger(tier) || tier < 1 || tier > 99 || (mode !== 'race' && mode !== 'pvp')) return bad('Pick a league and its rules.');
-    await supabase.from('league_seasons').update({ modes: { ...(running.modes ?? {}), [String(tier)]: mode }, rev: running.rev + 1 }).eq('id', running.id).eq('rev', running.rev);
-    return reply(`League ${tier} is now a ${mode === 'race' ? 'race' : 'PvP'} league.`);
-  }
 
   if (action === 'endSeason') {
     if (!running) return bad('No season is running.');

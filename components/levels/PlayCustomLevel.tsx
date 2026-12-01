@@ -5,6 +5,7 @@ import TimeCrystalRPG from '../rpg/TimeCrystalRPG';
 import { CUSTOM_ID_OFFSET, type CustomLevelInfo, toLevelDef } from '../rpg/customLevels';
 import { useProfile } from '../profile/ProfileContext';
 import LeaderboardPanel from '../profile/LeaderboardPanel';
+import { CHARACTERS } from '../rpg/pixelArt';
 import { formatTime } from '../profile/formatTime';
 
 export default function PlayCustomLevel({ id }: { id: number }) {
@@ -29,6 +30,7 @@ export default function PlayCustomLevel({ id }: { id: number }) {
       levels: [toLevelDef(CUSTOM_ID_OFFSET + info.id, info.name, info.mode, info.map)],
       customLevelId: info.id,
       ownLevel: profile?.id === info.authorId,
+      heroes: info.map.heroes?.length ? info.map.heroes : undefined,
       finale: info.verifiedAt
         ? { title: 'Level Cleared!', text: `You beat “${info.name}” by ${info.author}. Find another one on the Public Levels page.` }
         : { title: 'Verification Run Complete', text: `If your clear was saved (see the message on the win screen), “${info.name}” is now on Public Levels for everyone to play.` },
@@ -51,6 +53,11 @@ export default function PlayCustomLevel({ id }: { id: number }) {
           <span className="unverified-badge">Not verified yet</span>
         )}
       </p>
+      {!!info.map.heroes?.length && (
+        <p className="verify-note">
+          🎭 The creator allows only: <strong>{info.map.heroes.map((id) => CHARACTERS.find((c) => c.id === id)?.name ?? id).join(', ')}</strong>
+        </p>
+      )}
       {!info.verifiedAt ? (
         <p className="verify-note">
           Only you can see this level for now. <strong>Beat it once to verify it</strong>; that proves it can be cleared, and it goes public on

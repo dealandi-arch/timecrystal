@@ -19,7 +19,7 @@ function flat(spec: Omit<MapSpec, 'dark' | 'themeIndex'> & { themeIndex?: number
   return { ...level, terrain: undefined };
 }
 
-// Parkster Tryout: levels laid out in long rows and columns, made for his Rockslide Call.
+// Parkster Tryout: levels laid out in long rows and columns.
 export const PARKSTER_EVENT_LEVELS: LevelDef[] = [
   flat({
     id: 201,
@@ -99,6 +99,6 @@ export interface GameEvent {
 export const PARKSTER_TRYOUT: GameEvent = {
   id: 'parkster-tryout',
   title: 'Parkster Tryout',
-  blurb: `Play Parkster free for ${TRIAL_DAYS} days, with three event levels built in long rows and columns for his Rockslide Call. Clear them for Aizodon and a spot on each level’s World’s Best.`,
+  blurb: `Play Parkster free for ${TRIAL_DAYS} days, with three event levels built in long rows and columns. Clear them for Aizodon and a spot on each level’s World’s Best.`,
   heroId: 'parkster',
 };

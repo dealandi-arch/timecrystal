@@ -2091,5 +2091,66 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 .quest-rank h3 { margin: 0.5rem 0; }
 .quest-rank ul { list-style: none; padding: 0; margin: 0; }
 .quest-rank li { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.4rem 0; }
-.quest-rank li.solved em { color: #86efac; }
+.quest-rank li.solved span { color: #86efac; }
 .quest-rank summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }
+
+/* a joystick fixed in place, in from the corner */
+.fixed-stick { display: none; position: absolute; left: 12%; bottom: 12%; width: 7.5rem; height: 7.5rem; border-radius: 50%; background: rgba(15, 23, 42, 0.5); border: 2px solid rgba(226, 232, 240, 0.45); touch-action: none; user-select: none; -webkit-touch-callout: none; z-index: 4; }
+.fixed-stick i { position: absolute; left: 50%; top: 50%; width: 3.2rem; height: 3.2rem; margin: -1.6rem 0 0 -1.6rem; border-radius: 50%; background: rgba(226, 232, 240, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); pointer-events: none; }
+@media (pointer: coarse) { .fixed-stick { display: block; } }
+/* in levels: a little in from the screen edge and up from the bottom */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) { .touch-stick-base { left: 56%; top: 46%; } }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) { .touch-stick-base { left: 56%; top: 54%; } }
+
+/* level maker: allowed characters */
+.hero-rule { margin: 0.5rem 0; }
+.hero-rule summary { cursor: pointer; }
+.hero-rule-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.35rem; max-height: 16rem; overflow-y: auto; }
+.hero-rule-list label { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.5rem; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px; cursor: pointer; }
+.hero-rule-list label.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+.hero-rule-list small { margin-left: auto; }
+
+/* the open world */
+.container.wide { max-width: 1100px; }
+.world { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 22rem; border-radius: 14px; overflow: hidden; border: 2px solid #334155; background: #0b1226; touch-action: none; user-select: none; }
+.world canvas { width: 100%; height: 100%; display: block; }
+.world-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+.world-hud { position: absolute; left: 0.6rem; right: 0.6rem; top: 0.5rem; display: flex; justify-content: space-between; gap: 0.5rem; pointer-events: none; }
+.world-hud button { pointer-events: auto; }
+.world-bars { display: flex; flex-direction: column; gap: 0.25rem; min-width: 12rem; text-shadow: 0 1px 3px #000; }
+.world-bar { position: relative; height: 1.1rem; border-radius: 999px; background: rgba(2, 6, 23, 0.7); overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.3); }
+.world-bar i { position: absolute; inset: 0 auto 0 0; }
+.world-bar.hp i { background: linear-gradient(90deg, #ef4444, #f97316); }
+.world-bar.xp i { background: linear-gradient(90deg, #a855f7, #38bdf8); }
+.world-bar span { position: relative; display: block; text-align: center; font-size: 0.75rem; font-weight: 700; line-height: 1.1rem; }
+.world-where { text-align: right; text-shadow: 0 1px 3px #000; font-weight: 700; display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.world-message { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: clamp(1.4rem, 5vw, 2.6rem); font-weight: 900; color: #fff; text-shadow: 0 0 14px #a855f7, 0 3px 0 #000; pointer-events: none; }
+.world-help { position: absolute; left: 0.6rem; bottom: 0.3rem; margin: 0; font-size: 0.7rem; opacity: 0.8; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.world .fixed-stick { bottom: 14%; left: 10%; }
+.world-buttons { display: none; position: absolute; right: 1rem; bottom: 12%; align-items: flex-end; gap: 0.6rem; }
+.world-buttons button { width: 3.6rem; height: 3.6rem; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.6); background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 1.4rem; touch-action: none; position: relative; }
+.world-buttons button.big { width: 5rem; height: 5rem; font-size: 2rem; background: rgba(250, 204, 21, 0.55); }
+.world-buttons button.special { background: rgba(168, 85, 247, 0.6); }
+.world-buttons small { position: absolute; right: 0.3rem; bottom: 0.1rem; font-size: 0.8rem; }
+@media (pointer: coarse) { .world-buttons { display: flex; } .world-help { display: none; } }
+
+/* Crystal Stack */
+.stack-game { position: relative; max-width: 360px; margin: 0 auto; }
+.stack-game canvas { width: 100%; height: auto; display: block; border-radius: 14px; border: 2px solid #4c1d95; box-shadow: 0 0 30px rgba(168, 85, 247, 0.35); touch-action: manipulation; cursor: pointer; }
+.stack-score { position: absolute; top: 0.6rem; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 2px 6px #000; }
+.stack-score strong { display: block; font-size: 3rem; line-height: 1; }
+.stack-score em { display: block; color: #fde047; font-style: normal; font-weight: 800; animation: stack-pop 0.6s ease-out; }
+.stack-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; background: rgba(2, 6, 23, 0.72); border-radius: 14px; text-align: center; }
+@keyframes stack-pop { from { transform: scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .stack-score em { animation: none; } }
+
+/* a little more polish everywhere */
+body { background-attachment: fixed; }
+.ability-btn, .update-ok, .auth-submit-btn { transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease; }
+.ability-btn:hover:not(:disabled), .update-ok:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35); filter: brightness(1.08); }
+.ability-btn:active:not(:disabled) { transform: translateY(1px); }
+.ability-card, .kdv-tournament, .quest-rank, .kdv-item, .rift-boon { backdrop-filter: blur(4px); }
+.ability-card:hover { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); }
+.profile-hero, .profile-result-row { transition: transform 0.15s ease, border-color 0.15s ease; }
+.profile-hero:hover, .profile-result-row:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .ability-btn, .update-ok, .auth-submit-btn, .profile-hero, .profile-result-row { transition: none; } .ability-btn:hover:not(:disabled), .update-ok:hover, .profile-hero:hover, .profile-result-row:hover { transform: none; } }

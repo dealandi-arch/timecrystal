@@ -8,7 +8,7 @@ const PLAY = {
   levels: PARKSTER_EVENT_LEVELS,
   heroes: ['parkster'],
   rank: { title: 'Event Rank', link: { href: '/events/rank', label: 'See the full Event Rank' } },
-  finale: { title: 'Tryout Complete', text: 'You cleared every Parkster event level. Get him from the Gacha to keep the rockslides coming.' },
+  finale: { title: 'Tryout Complete', text: 'You cleared every Parkster event level. Get him from the Gacha to keep the chain reactions coming.' },
 };
 
 export default function ParksterEventPage() {
@@ -19,7 +19,7 @@ export default function ParksterEventPage() {
       </Link>
       <h1>Parkster Tryout</h1>
       <p>
-        Three levels laid out in long rows and columns. Switch to Parkster’s Rockslide Call (Q) and flatten a whole line at a time. Your times go on the{' '}
+        Three levels laid out in long rows and columns. Switch to Parkster’s Chain Barrage (Q) and set the enemies off one after another. Your times go on the{' '}
         <Link href="/events/rank">Event Rank</Link>.
       </p>
       <TimeCrystalRPG mode="custom" custom={PLAY} />

@@ -84,10 +84,10 @@ export interface Boon {
 }
 
 export const BOONS: Boon[] = [
-  { id: 'might', name: 'Crystal Might', icon: '⚔️', desc: 'All your attacks hit 30% harder.', rare: false, max: 20 },
+  { id: 'might', name: 'Crystal Might', icon: '⚔️', desc: 'All your attacks hit 30% harder.', rare: false, max: Infinity },
   { id: 'swift', name: 'Quick Feet', icon: '👟', desc: 'Move 8% faster.', rare: false, max: 6 },
-  { id: 'haste', name: 'Time Haste', icon: '⏩', desc: 'Attack 12% more often.', rare: false, max: 8 },
-  { id: 'heart', name: 'Spare Heart', icon: '❤️', desc: '2 more health.', rare: false, max: 8 },
+  { id: 'haste', name: 'Time Haste', icon: '⏩', desc: 'Attack 12% more often.', rare: false, max: Infinity },
+  { id: 'heart', name: 'Spare Heart', icon: '❤️', desc: '2 more health.', rare: false, max: Infinity },
   { id: 'ward', name: 'Long Ward', icon: '🛡️', desc: 'Half a second more protection after you’re hit.', rare: false, max: 4 },
   { id: 'velocity', name: 'Swift Shots', icon: '💨', desc: 'Your shots fly 25% faster.', rare: false, max: 4 },
   { id: 'barrier', name: 'Barrier', icon: '🔵', desc: 'A barrier blocks one hit, then recharges. Take it again to recharge faster.', rare: true, max: 3 },

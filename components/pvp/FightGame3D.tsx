@@ -28,6 +28,7 @@ import {
 } from './arenaConfig';
 import { buildArena } from './arenaScenery';
 import DimensionCutscene from '../rpg/DimensionCutscene';
+import FixedStick from '../FixedStick';
 import { type AbilityStats, abilityOf, fightStatsOf, simulateHp } from './fightHeroes';
 
 const SEND_EVERY_MS = 110;
@@ -57,7 +58,7 @@ interface Bullet {
   pierce: number;
   freezeMs: number;
   spent: boolean;
-  boulder: number; // 0 for a normal shot, otherwise the rolling rock's radius
+  bomb: { hits: number; ab: AbilityStats } | null; // a barrage bomb; all 16 share the count of hits
   mesh: THREE.Mesh;
 }
 
@@ -372,12 +373,23 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       const color = mine ? ab?.color ?? '#67e8f9' : ab?.color ?? '#fb923c';
       if (kind === 's') {
         const isAb = !!s.ab && !!ab;
-        const rock = isAb && ab!.kind === 'boulder';
-        const mesh = rock
-          ? new THREE.Mesh(new THREE.DodecahedronGeometry(1.6), new THREE.MeshLambertMaterial({ color, flatShading: true }))
-          : new THREE.Mesh(bulletGeo, isAb ? new THREE.MeshBasicMaterial({ color }) : mine ? mineMat : theirMat);
+        // A barrage is sent as one shot; both screens fan it out into the same 16 bombs.
+        const volley = isAb && ab!.kind === 'barrage' ? { hits: 0, ab: ab! } : null;
+        if (volley) {
+          const base = Math.atan2(s.dz, s.dx);
+          for (let i = 0; i < ab!.count; i++) {
+            const angle = base + (i * Math.PI * 2) / ab!.count;
+            const mesh = new THREE.Mesh(bulletGeo, new THREE.MeshBasicMaterial({ color }));
+            mesh.position.set(s.x, s.y, s.z);
+            mesh.scale.setScalar(2);
+            scene.add(mesh);
+            bullets.push({ x: s.x, y: s.y, z: s.z, dx: Math.cos(angle), dy: 0, dz: Math.sin(angle), age, life: ab!.life, speed: ab!.speed, mine, ability: true, homing: 0, pierce: 0, freezeMs: 0, spent: false, bomb: volley, mesh });
+          }
+          return;
+        }
+        const mesh = new THREE.Mesh(bulletGeo, isAb ? new THREE.MeshBasicMaterial({ color }) : mine ? mineMat : theirMat);
         mesh.position.set(s.x, s.y, s.z);
-        if (isAb && !rock) mesh.scale.setScalar(1.3);
+        if (isAb) mesh.scale.setScalar(1.3);
         scene.add(mesh);
         bullets.push({
           x: s.x, y: s.y, z: s.z, dx: s.dx, dy: s.dy, dz: s.dz, age,
@@ -389,7 +401,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
           pierce: isAb ? ab!.pierce : 0,
           freezeMs: isAb ? ab!.freezeMs : 0,
           spent: false,
-          boulder: rock ? ab!.radius : 0,
+          bomb: null,
           mesh,
         });
         return;
@@ -442,14 +454,37 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       } else {
         // An area: marked now, goes off after the delay (bursts go off almost at once).
         const delay = Math.max(120, ab.delayMs);
-        if (ab.kind === 'dimension') setDimension((n) => n + 1);
+        // The video plays the first time only, so it doesn't cover the screen every few seconds.
+        if (ab.kind === 'dimension') setDimension((n) => (n === 0 ? 1 : n));
         ringFx(s.x, s.y, s.z, ab.radius, color, delay, true);
         window.setTimeout(() => {
           if (finished) return;
           const t = targetOf(mine);
           ringFx(s.x, s.y, s.z, ab.radius, color, 260, false);
-          if (t && Math.abs(t.y - s.y) < 3.6 && Math.hypot(t.x - s.x, t.z - s.z) < ab.radius + (mine ? 0.5 : 0)) registerHit(mine, true, ab.freezeMs);
+          // Dimension reaches everywhere, at any height.
+          const reached = ab.kind === 'dimension' || (!!t && Math.abs(t.y - s.y) < 3.6 && Math.hypot(t.x - s.x, t.z - s.z) < ab.radius + (mine ? 0.5 : 0));
+          if (t && reached) registerHit(mine, true, ab.freezeMs);
         }, delay);
+      }
+    }
+
+    // A barrage bomb goes off, then sets off two more blasts further along the way it was flying.
+    function bombChain(b: { x: number; y: number; z: number; dx: number; dz: number; mine: boolean }, volley: { hits: number; ab: AbilityStats }) {
+      const { x, y, z, dx, dz, mine } = b;
+      const ab = volley.ab;
+      for (let link = 0; link < 3; link++) {
+        window.setTimeout(() => {
+          if (finished) return;
+          const px = x + dx * link * 3;
+          const pz = z + dz * link * 3;
+          if (px < 0 || pz < 0 || px > ARENA_W || pz > ARENA_D || (link > 0 && pointBlocked(px, y, pz))) return;
+          ringFx(px, Math.max(surfaceHeightAt(px, pz), y - 1.4), pz, ab.radius, link === 1 ? '#fde047' : ab.color, 240, false);
+          const t = targetOf(mine);
+          if (t && volley.hits < ab.perCast && Math.abs(t.y + 1.2 - y) < 3.2 && Math.hypot(t.x - px, t.z - pz) < ab.radius) {
+            volley.hits++;
+            registerHit(mine, true, 0);
+          }
+        }, link * 150);
       }
     }
 
@@ -614,11 +649,11 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         }
         return;
       }
-      if (ab.kind === 'boulder') {
+      if (ab.kind === 'barrage') {
         const bx = view2d ? aim.dx : fx_;
         const bz = view2d ? aim.dz : fz_;
         const l = Math.hypot(bx, bz) || 1;
-        const s: ArenaShot = { n: ++shotN, x: me.x + (bx / l) * 2, y: me.y + 1.4, z: me.z + (bz / l) * 2, dx: bx / l, dy: 0, dz: bz / l, k: 's', ab: 1 };
+        const s: ArenaShot = { n: ++shotN, x: me.x, y: me.y + 1.4, z: me.z, dx: bx / l, dy: 0, dz: bz / l, k: 's', ab: 1 };
         pushShot(s);
         resolveAttack(s, true, ab);
         return;
@@ -819,19 +854,13 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         b.age += dt;
         let gone = b.age > b.life;
         let touching = false;
-        if (b.boulder) {
-          // It follows the floor (up ramps, down ledges) and only a real wall stops it.
-          const floorY = surfaceHeightAt(b.x, b.z);
-          if (floorY > b.y - 1.4 + 1.6 || b.x < 0 || b.z < 0 || b.x > ARENA_W || b.z > ARENA_D) gone = true;
-          else b.y = floorY + 1.4;
-          b.mesh.rotation.x += dt * 9;
-          b.mesh.rotation.z += dt * 4;
-          touching = !!target && Math.abs(target.y - (b.y - 1.4)) < 3 && Math.hypot(b.x - target.x, b.z - target.z) < b.boulder + hitRadius(b.mine) * 0.4;
-        } else {
-          gone = gone || pointBlocked(b.x, b.y, b.z);
-          touching = !!target && b.y > target.y - 0.3 && b.y < target.y + PLAYER_H && Math.hypot(b.x - target.x, b.z - target.z) < hitRadius(b.mine);
-        }
-        if (!gone && open && !b.spent && touching) {
+        gone = gone || pointBlocked(b.x, b.y, b.z);
+        touching = !!target && b.y > target.y - 0.3 && b.y < target.y + PLAYER_H && Math.hypot(b.x - target.x, b.z - target.z) < hitRadius(b.mine);
+        if (b.bomb) {
+          // A bomb goes off on whatever stops it; its blasts do the hitting.
+          if (touching) gone = true;
+          if (gone) bombChain(b, b.bomb);
+        } else if (!gone && open && !b.spent && touching) {
           registerHit(b.mine, b.ability, b.freezeMs);
           b.spent = true; // one bullet can only hit once
           if (b.pierce > 0) b.pierce--;
@@ -841,7 +870,6 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
         if (gone) {
           scene.remove(b.mesh);
           if (b.ability) (b.mesh.material as THREE.Material).dispose();
-          if (b.boulder) b.mesh.geometry.dispose();
           bullets.splice(i, 1);
         }
       }
@@ -944,7 +972,6 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
   }, [matchId, side, heroId, opponentName, view2d]);
 
   // On-screen controls for phones: left half = move stick, right half = look around (or aim, in 2D), plus fire, ability and jump buttons.
-  const stick = useRef<{ id: number; x: number; y: number } | null>(null);
   const look = useRef<{ id: number; x: number; y: number } | null>(null);
   const hero = CHARACTERS.find((c) => c.id === heroId);
 
@@ -975,7 +1002,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       <div className="fight-stage" ref={holderRef}>
         <canvas ref={canvasRef} className="fight-canvas" />
         {!view2d && <div className="fight-cross" aria-hidden="true" />}
-        {dimension > 0 && <DimensionCutscene key={dimension} overlay onDone={() => setDimension(0)} />}
+        {dimension > 0 && <DimensionCutscene key={dimension} overlay onDone={() => setDimension(-1)} />}
         {ability0 && (
           <div className={`fight-ability${hud.cd > 0 ? ' cooling' : ''}`} style={{ borderColor: ability0.color }}>
             <strong>E · {ability0.name}</strong>
@@ -987,27 +1014,10 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
             <h2>{hud.count > 4 ? 'Waiting for your opponent…' : hud.count}</h2>
           </div>
         )}
-        <div
-          className="fight-zone fight-zone-move"
-          onPointerDown={(e) => {
-            stick.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-            (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const s = stick.current;
-            if (!s || s.id !== e.pointerId) return;
-            touch.current.moveX = Math.max(-1, Math.min(1, (e.clientX - s.x) / 50));
-            touch.current.moveY = Math.max(-1, Math.min(1, -(e.clientY - s.y) / 50));
-          }}
-          onPointerUp={() => {
-            stick.current = null;
-            touch.current.moveX = 0;
-            touch.current.moveY = 0;
-          }}
-          onPointerCancel={() => {
-            stick.current = null;
-            touch.current.moveX = 0;
-            touch.current.moveY = 0;
+        <FixedStick
+          onMove={(x, y) => {
+            touch.current.moveX = x;
+            touch.current.moveY = y;
           }}
         />
         <div

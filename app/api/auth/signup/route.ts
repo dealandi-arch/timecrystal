@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { getSupabase, isBackendConfigured } from '../../../../lib/supabase';
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_S } from '../../../../lib/session';
 import { generateProfileId, validateAvatarColor, validateNickname, validatePassword } from '../../../../lib/profileValidation';
+import { enrollNewAccount } from '../../../../lib/leagueServer';
 
 export async function POST(req: NextRequest) {
   if (!isBackendConfigured()) {
@@ -39,6 +40,9 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ error: 'Could not create profile. Try again.' }, { status: 500 });
   }
+
+  // Everyone is in a division: a new account starts in the lowest one.
+  await enrollNewAccount();
 
   const token = createSessionToken({ id, nickname });
   const res = NextResponse.json({ profile: { id, nickname, displayName: nickname, nameChangedAt: null, avatarColor, avatarPixels: null } });

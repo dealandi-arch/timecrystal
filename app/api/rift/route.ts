@@ -60,6 +60,12 @@ async function writeRun(run: Run, patch: Partial<Run> & Record<string, unknown>)
 }
 const publicRun = (run: Run) => ({ id: run.id, heroId: run.hero_id, seed: run.seed, floor: run.floor, boons: run.boons, offered: run.offered });
 
+// Runs that reached floor 73 were offered nothing to choose (every boon was used up), so they couldn't go on.
+// They get a proper choice now.
+async function unstick(run: Run) {
+  if (run.offered && run.offered.length === 0) await writeRun(run, { offered: offerBoons(run.boons, run.floor, secureRandom) });
+}
+
 async function overview(me: string, run: Run | null) {
   const supabase = getSupabase();
   const { data: top } = await supabase.from('rift_players').select('*').gt('best_floor', 0).order('best_floor', { ascending: false }).order('best_at', { ascending: true }).limit(20);
@@ -87,6 +93,7 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
   const { ready, run } = await activeRun(auth.profileId);
   if (!ready) return notReady();
+  if (run) await unstick(run);
   // Leaving in the middle of a floor ends the run (otherwise you could reload just before being knocked out).
   let left = false;
   let shown = run;
@@ -131,6 +138,7 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { ready, run } = await activeRun(me);
   if (!ready) return notReady();
+  if (run) await unstick(run);
 
   if (action === 'start') {
     const heroId = String(body?.heroId ?? '');

@@ -4,7 +4,8 @@ import { requireSession } from '../../../lib/collectionServer';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '../../../lib/session';
 import { LEVEL_COLUMNS, LEVEL_COLUMNS_NO_NAME, levelsStorageError, toInfo } from '../../../lib/customLevelsServer';
 import { selectWithFallback } from '../../../lib/profileFields';
-import { CUSTOM_ID_OFFSET, CUSTOM_LIMITS, validateCustomLevel } from '../../../components/rpg/customLevels';
+import { CUSTOM_ID_OFFSET, CUSTOM_LIMITS, allowedHeroes, validateCustomLevel } from '../../../components/rpg/customLevels';
+import { CHARACTERS } from '../../../components/rpg/pixelArt';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   // The list doesn't need every tile; the play page loads the full map.
   const levels = (data ?? []).map((row) => {
     const info = toInfo(row as never);
-    return { ...info, map: undefined, enemies: info.map.enemies.length };
+    return { ...info, map: undefined, enemies: info.map.enemies.length, heroes: info.map.heroes ?? [] };
   });
   // Which of these has the signed-in player already cleared? (The rest get an "Unplayed" sign.)
   let played = new Set<number>();
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
       author_id: auth.profileId,
       name: String(body.name).trim(),
       mode: body.mode,
-      data: { rows: map.rows, dark: map.dark, start: map.start, enemies: map.enemies, crystalPath: map.crystalPath },
+      data: { rows: map.rows, dark: map.dark, start: map.start, enemies: map.enemies, crystalPath: map.crystalPath, heroes: allowedHeroes(map, (id) => CHARACTERS.some((c) => c.id === id)) },
     })
     .select('id')
     .single();
