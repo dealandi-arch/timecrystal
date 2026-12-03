@@ -11,8 +11,8 @@ import { customRewardWeight } from './customLevels';
 import { type CrazeMinutes, crazeEnemyHp, crazeLevelId } from './craze';
 import { newReplay, positionAt, recordSample } from './replay';
 import { WORLD_HEROES, WORLD_HERO_IDS } from './worldTour';
-import DimensionCutscene from './DimensionCutscene';
-import { castSpectacle, drawSpectacle, makeSpectacle, updateSpectacle, vanishEnemy } from './spectacle';
+import AttackCutscene, { type CutsceneEnemy } from './AttackCutscene';
+import { GRAPHIC_HEROES, drawSpectacle, makeSpectacle, updateSpectacle, vanishEnemy } from './spectacle';
 import { boonPerks, boonStats, boonWeapon, buildFloor, enemyPace } from '../rift/rules';
 import { RACE_COUNTDOWN_MS, type RaceConfig } from './race';
 import CrazeRank from './CrazeRank';
@@ -376,8 +376,11 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
   const riftRef = useRef(rift);
   const crazeRef = useRef(craze);
   const raceRef = useRef(race);
-  // Avcooon's Dimension: the cutscene plays with the game paused, then the attack lands.
-  const [cutscene, setCutscene] = useState(false);
+  // A graphic character's special attack: the first one in a level plays a full cinematic with the game paused, then the
+  // attack lands. Later ones get a quick version over the live game.
+  const [cutscene, setCutscene] = useState<{ enemies: CutsceneEnemy[]; damage: number } | null>(null);
+  const [overlay, setOverlay] = useState<{ enemies: CutsceneEnemy[]; damage: number; id: number } | null>(null);
+  const lastOverlayRef = useRef(0);
   const cutsceneRef = useRef(false);
   const dimensionReadyRef = useRef(false);
   const dimensionShownRef = useRef(false); // the cutscene plays the first time in a level; after that it's instant
@@ -671,16 +674,15 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       },
     };
 
-    // A graphic character's special attack: the effect is as big as the crowd around them.
-    function showSpectacle() {
+    // The enemies the cinematic shows being hit: everyone on the map for Avcooon, the ones nearby for the rest.
+    function cutsceneEnemies(): CutsceneEnemy[] {
       const p = s.player;
-      const far = charDef.id === 'avcooon' ? Infinity : 7;
-      castSpectacle(
-        s.spectacle,
-        charDef.id,
-        { x: (p.gx + 0.5) * TILE, y: (p.gy + 0.5) * TILE },
-        s.enemies.filter((e) => e.alive && Math.hypot(e.gx - p.gx, e.gy - p.gy) <= far).map((e) => ({ x: (e.gx + 0.5) * TILE, y: (e.gy + 0.5) * TILE }))
-      );
+      const far = charDef.id === 'avcooon' ? Infinity : 9;
+      return s.enemies
+        .filter((e) => e.alive && Math.hypot(e.gx - p.gx, e.gy - p.gy) <= far)
+        .sort((a, b) => Math.hypot(a.gx - p.gx, a.gy - p.gy) - Math.hypot(b.gx - p.gx, b.gy - p.gy))
+        .slice(0, 14)
+        .map((e) => ({ x: (e.gx + 0.5) / level.grid[0].length, y: (e.gy + 0.5) / level.grid.length, hp: e.hp }));
     }
 
     // Perks only work while the speciality is active.
@@ -1098,14 +1100,17 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         const weapon = basic ? gearRef.current.normalAttack : gearRef.current.signature;
         p.attackTimer = effectiveStats.attackDurationMs;
         p.attackCooldown = basic ? effectiveStats.attackCooldownMs : weapon.cooldownMs;
-        const cinematic = weapon.kind === 'dimension' && !dimensionShownRef.current;
+        const special = !basic && !!GRAPHIC_HEROES[charDef.id];
+        const cinematic = special && !dimensionShownRef.current;
         if (cinematic) {
           dimensionShownRef.current = true;
           cutsceneRef.current = true;
-          setCutscene(true);
+          setCutscene({ enemies: cutsceneEnemies(), damage: Math.round(weapon.damage * 10) / 10 });
           attackWasPressed = true;
+        } else if (special && performance.now() - lastOverlayRef.current > 1800) {
+          lastOverlayRef.current = performance.now();
+          setOverlay({ enemies: cutsceneEnemies(), damage: Math.round(weapon.damage * 10) / 10, id: Math.round(performance.now()) });
         }
-        if (!basic && !cinematic) showSpectacle();
         const fired = cinematic ? {} : fireWeapon(s.combat, hooks, weapon, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
         if ('dashTo' in fired && fired.dashTo) {
           // Blink: slide the hero to where the attack ended.
@@ -1123,7 +1128,6 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
       }
       if (dimensionReadyRef.current) {
         dimensionReadyRef.current = false;
-        showSpectacle();
         fireWeapon(s.combat, hooks, gearRef.current.signature, { x: p.gx, y: p.gy }, DIR_VECTORS[p.facing], effectiveStats.bulletSpeed);
         sound.playShoot();
       }
@@ -1746,14 +1750,18 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         {view3dError && <div className="rpg-toast">{view3dError}</div>}
         {toast && <div className="rpg-toast">{toast}</div>}
         {cutscene && (
-          <DimensionCutscene
+          <AttackCutscene
+            heroId={charDef.id}
+            enemies={cutscene.enemies}
+            damage={cutscene.damage}
             onDone={() => {
               cutsceneRef.current = false;
               dimensionReadyRef.current = true;
-              setCutscene(false);
+              setCutscene(null);
             }}
           />
         )}
+        {overlay && <AttackCutscene key={overlay.id} short heroId={charDef.id} enemies={overlay.enemies} damage={overlay.damage} onDone={() => setOverlay(null)} />}
         {race && raceCount > 0 && (
           <div className="game-overlay race-count">
             <p>Race vs {race.opponentName}</p>

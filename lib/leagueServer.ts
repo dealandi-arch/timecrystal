@@ -39,6 +39,7 @@ export interface Season {
   starts_at: string;
   ends_at: string;
   system: number | null; // 2 = divisions with the combined points (older seasons were race or PvP leagues)
+  pinged: boolean | null; // everyone has been told about this season's divisions
   finals: Finals | null;
   rev: number;
 }
@@ -48,7 +49,7 @@ export interface Member {
   tier: number;
   joined_at: string;
 }
-const SEASON_COLUMNS = 'id, number, status, starts_at, ends_at, system, finals, rev';
+const SEASON_COLUMNS = 'id, number, status, starts_at, ends_at, system, pinged, finals, rev';
 const PAGE = 1000;
 
 export const levelsFor = (season: Season, stage: Stage) => legLevels(season.number, stage, RACE_POOL);
@@ -111,12 +112,20 @@ async function riftInWindow(from: string, to: string): Promise<Record<string, nu
   return best;
 }
 
+// Each player's best Crystal Stack tower that was built inside the window.
+async function stackInWindow(from: string, to: string): Promise<Record<string, number>> {
+  const rows = await pages<{ profile_id: string; score: number }>((a, b) => getSupabase().from('stack_runs').select('profile_id, score').gte('at', from).lte('at', to).order('id', { ascending: true }).range(a, b)).catch(() => []);
+  const best: Record<string, number> = {};
+  for (const r of rows) best[r.profile_id] = Math.max(best[r.profile_id] ?? 0, r.score);
+  return best;
+}
+
 // The tables of one season, Division 1 first.
 export async function tablesOf(season: Season, members: Member[]): Promise<{ tier: number; rows: Standing[] }[]> {
   const tiers = [...new Set(members.map((m) => m.tier))].sort((a, b) => a - b);
-  const [times, fights, rift] = await Promise.all([timesOf(season.id, 'season'), fightsInWindow(season.starts_at, season.ends_at), riftInWindow(season.starts_at, season.ends_at)]);
+  const [times, fights, rift, stack] = await Promise.all([timesOf(season.id, 'season'), fightsInWindow(season.starts_at, season.ends_at), riftInWindow(season.starts_at, season.ends_at), stackInWindow(season.starts_at, season.ends_at)]);
   const levels = levelsFor(season, 'season');
-  return tiers.map((tier) => ({ tier, rows: divisionStandings(members.filter((m) => m.tier === tier).map((m) => m.profile_id), times, levels, fights, rift) }));
+  return tiers.map((tier) => ({ tier, rows: divisionStandings(members.filter((m) => m.tier === tier).map((m) => m.profile_id), times, levels, fights, rift, stack) }));
 }
 
 async function claim(season: Season, patch: Record<string, unknown>): Promise<boolean> {
@@ -215,6 +224,25 @@ export async function enrollEveryone(season: Season, force = false, now = Date.n
   return missing.length;
 }
 
+// Tells every account which division it's in and what scores points, once per season-system start.
+export async function pingEveryone(season: Season): Promise<number> {
+  if (season.pinged) return 0;
+  if (!(await claim(season, { pinged: true }))) return 0; // another request is already doing it
+  const members = await membersOf(season.id);
+  const supabase = getSupabase();
+  for (let i = 0; i < members.length; i += 200) {
+    await supabase.from('notifications').insert(
+      members.slice(i, i + 200).map((m) => ({
+        profile_id: m.profile_id,
+        kind: 'info',
+        title: `🏅 You’re in Division ${m.tier}`,
+        message: 'Everyone is in a division now. Score points four ways: race tracks, Player Fights, the Rift and Crystal Stack (a pure skill game). Open Divisions to see your table, then play to climb. The season runs 14 days.',
+      }))
+    );
+  }
+  return members.length;
+}
+
 // A brand new account: straight into the lowest division.
 export async function enrollNewAccount(): Promise<void> {
   try {
@@ -225,10 +253,10 @@ export async function enrollNewAccount(): Promise<void> {
   }
 }
 
-async function startSeason(number: number, modesFrom: Season | null, now: Date): Promise<Season | null> {
+async function startSeason(number: number, modesFrom: Season | null, now: Date, pinged = false): Promise<Season | null> {
   const { data, error } = await getSupabase()
     .from('league_seasons')
-    .insert({ number, status: 'running', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + SEASON_DAYS * 86400000).toISOString(), system: 2, finals: null, rev: 0 })
+    .insert({ number, status: 'running', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + SEASON_DAYS * 86400000).toISOString(), system: 2, pinged, finals: null, rev: 0 })
     .select(SEASON_COLUMNS)
     .single();
   void modesFrom;
@@ -248,7 +276,7 @@ export async function endSeason(season: Season, now = new Date()): Promise<boole
   if (finals.stage === 'done') await crownLeague(season, finals);
   const next = rollover(tables.map((t) => t.rows));
   if (!next.length) return true;
-  const created = await startSeason(season.number + 1, season, now);
+  const created = await startSeason(season.number + 1, season, now, true); // (everyone is told about moves below, so no second announcement)
   if (!created) return false;
   await addMembers(created.id, next, now.getTime());
   const was = new Map(members.map((m) => [m.profile_id, m.tier]));
@@ -298,10 +326,14 @@ export async function tickLeague(now = new Date()): Promise<void> {
   if (!running) {
     const last = (await latestSeasons()).past[0];
     running = await startSeason((last?.number ?? 0) + 1, last ?? null, now);
-    if (running) await enrollEveryone(running, true, now.getTime());
+    if (running) {
+      await enrollEveryone(running, true, now.getTime());
+      await pingEveryone(running);
+    }
     return;
   }
   await enrollEveryone(running, false, now.getTime());
+  if (!running.pinged) await pingEveryone(running);
 }
 
 async function keepBest(seasonId: number, stage: Stage, profileId: string, levelId: number, timeMs: number) {

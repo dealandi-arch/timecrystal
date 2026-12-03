@@ -27,7 +27,8 @@ import {
   walkBlocked,
 } from './arenaConfig';
 import { buildArena } from './arenaScenery';
-import DimensionCutscene from '../rpg/DimensionCutscene';
+import AttackCutscene from '../rpg/AttackCutscene';
+import { GRAPHIC_HEROES } from '../rpg/spectacle';
 import FixedStick from '../FixedStick';
 import { type AbilityStats, abilityOf, fightStatsOf, simulateHp } from './fightHeroes';
 
@@ -140,7 +141,7 @@ function makeFighter(heroId: string, name: string, color: string, topDown: boole
 // 2D: a top-down view that follows you; the mouse aims, everything else is the same. Climb the ramps to the towers and
 // snipe from the high ground. Health comes back a few seconds after the last hit.
 export default function FightGame3D({ matchId, side, heroId, opponentName, view, onMatch }: Props) {
-  const [dimension, setDimension] = useState(0); // counts up each time a Dimension opens, to play its video
+  const [cast, setCast] = useState<{ id: number; hero: string; damage: number } | null>(null); // a graphic character's special, shown as a short cinematic
   const holderRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const touch = useRef({ moveX: 0, moveY: 0, fire: false, ability: false, jump: false, dash: false });
@@ -370,6 +371,11 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
     // Works out one attack (mine, or the opponent's seen on my screen). Shots fly; everything else goes off at once or after a delay.
     function resolveAttack(s: ArenaShot, mine: boolean, ab: AbilityStats | null, age = 0) {
       const kind = s.k ?? 's';
+      // A graphic character's special plays its cinematic (one at a time).
+      if (s.ab && ab) {
+        const who = mine ? heroId : opp?.hero;
+        if (who && GRAPHIC_HEROES[who]) setCast((c) => c ?? { id: Date.now(), hero: who, damage: ab.damage });
+      }
       const color = mine ? ab?.color ?? '#67e8f9' : ab?.color ?? '#fb923c';
       if (kind === 's') {
         const isAb = !!s.ab && !!ab;
@@ -454,8 +460,6 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       } else {
         // An area: marked now, goes off after the delay (bursts go off almost at once).
         const delay = Math.max(120, ab.delayMs);
-        // The video plays the first time only, so it doesn't cover the screen every few seconds.
-        if (ab.kind === 'dimension') setDimension((n) => (n === 0 ? 1 : n));
         ringFx(s.x, s.y, s.z, ab.radius, color, delay, true);
         window.setTimeout(() => {
           if (finished) return;
@@ -1002,7 +1006,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       <div className="fight-stage" ref={holderRef}>
         <canvas ref={canvasRef} className="fight-canvas" />
         {!view2d && <div className="fight-cross" aria-hidden="true" />}
-        {dimension > 0 && <DimensionCutscene key={dimension} overlay onDone={() => setDimension(-1)} />}
+        {cast && <AttackCutscene key={cast.id} short heroId={cast.hero} enemies={[{ x: 0.5, y: 0.35, hp: 9999 }]} damage={cast.damage} onDone={() => setCast(null)} />}
         {ability0 && (
           <div className={`fight-ability${hud.cd > 0 ? ' cooling' : ''}`} style={{ borderColor: ability0.color }}>
             <strong>E · {ability0.name}</strong>

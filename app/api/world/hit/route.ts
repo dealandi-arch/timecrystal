@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabase } from '../../../../lib/supabase';
+import { requireSession } from '../../../../lib/collectionServer';
+import { type Effects, active, loadWorld, levelOfWorld } from '../../../../lib/worldServer';
+import { playerDamage } from '../../../../components/world/rules';
+import { townAt } from '../../../../components/world/atlas';
+
+export const dynamic = 'force-dynamic';
+
+// A hit on another player. Both of you need PvP on, you both need to have been seen recently, and you can't be
+// in a town (towns are safe). The server works out the damage from your level and your boosts: the client only
+// says who it hit.
+//   POST { target }  →  { damage }
+const REACH = 9; // generous: positions are about a second old
+const MIN_GAP_MS = 320;
+const FRESH_MS = 10000;
+
+interface Row {
+  profile_id: string;
+  x: number;
+  z: number;
+  pvp: boolean;
+  level: number;
+  hero: string;
+  effects: Effects | null;
+  pending: number;
+  last_hit_at: string | null;
+  updated_at: string;
+}
+
+export async function POST(req: NextRequest) {
+  const auth = requireSession(req);
+  if (!auth.ok) return auth.response;
+  const me = auth.profileId;
+  const body = await req.json().catch(() => null);
+  const target = String(body?.target ?? '');
+  if (!target || target === me) return NextResponse.json({ error: 'Pick another player.' }, { status: 400 });
+  const supabase = getSupabase();
+  const { data } = await supabase.from('world_players').select('*').in('profile_id', [me, target]);
+  const rows = (data ?? []) as unknown as Row[];
+  const mine = rows.find((r) => r.profile_id === me);
+  const theirs = rows.find((r) => r.profile_id === target);
+  const now = Date.now();
+  if (!mine || !theirs) return NextResponse.json({ error: 'They’re not here.' }, { status: 404 });
+  if (!mine.pvp || !theirs.pvp) return NextResponse.json({ error: 'Both players need PvP on.' }, { status: 403 });
+  if (now - new Date(mine.updated_at).getTime() > FRESH_MS || now - new Date(theirs.updated_at).getTime() > FRESH_MS) return NextResponse.json({ error: 'That player left.' }, { status: 404 });
+  if (townAt(mine.x, mine.z) || townAt(theirs.x, theirs.z)) return NextResponse.json({ error: 'Towns are safe.' }, { status: 403 });
+  if (Math.hypot(mine.x - theirs.x, mine.z - theirs.z) > REACH) return NextResponse.json({ error: 'Too far away.' }, { status: 400 });
+  if (mine.last_hit_at && now - new Date(mine.last_hit_at).getTime() < MIN_GAP_MS) return NextResponse.json({ damage: 0 });
+
+  const { world } = await loadWorld(me);
+  let damage = playerDamage(Math.max(1, levelOfWorld(world), mine.level));
+  if (active(mine.effects?.pvpDamage, now)) damage *= 1.5;
+  if (active(theirs.effects?.pvpGuard, now)) damage *= 0.5;
+  if (active(theirs.effects?.guard, now)) damage *= 0.4;
+  damage = Math.max(1, Math.round(damage));
+  await supabase.from('world_players').update({ last_hit_at: new Date(now).toISOString() }).eq('profile_id', me);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: fresh } = await supabase.from('world_players').select('pending').eq('profile_id', target).maybeSingle();
+    const before = Number((fresh as { pending?: number } | null)?.pending ?? 0);
+    const { data: done } = await supabase.from('world_players').update({ pending: before + damage }).eq('profile_id', target).eq('pending', before).select('profile_id');
+    if (done?.length) return NextResponse.json({ damage });
+  }
+  return NextResponse.json({ damage: 0 });
+}

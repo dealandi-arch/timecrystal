@@ -2154,3 +2154,45 @@ body { background-attachment: fixed; }
 .profile-hero, .profile-result-row { transition: transform 0.15s ease, border-color 0.15s ease; }
 .profile-hero:hover, .profile-result-row:hover { transform: translateY(-2px); }
 @media (prefers-reduced-motion: reduce) { .ability-btn, .update-ok, .auth-submit-btn, .profile-hero, .profile-result-row { transition: none; } .ability-btn:hover:not(:disabled), .update-ok:hover, .profile-hero:hover, .profile-result-row:hover { transform: none; } }
+
+/* the world: islands, menus, panels */
+.world.fs { position: fixed; inset: 0; z-index: 90; width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; border: 0; }
+.world:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; }
+.world-menu { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; text-shadow: 0 1px 3px #000; pointer-events: none; max-width: 60%; }
+.world-menu > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; pointer-events: auto; }
+.world-menu button { border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(15, 23, 42, 0.7); color: #fff; border-radius: 8px; padding: 0.25rem 0.55rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.world-menu button.on { background: rgba(220, 38, 38, 0.8); border-color: #fca5a5; }
+.world-boosts { display: flex; flex-wrap: wrap; gap: 0.25rem; font-size: 0.8rem; }
+.world-boosts span { background: rgba(15, 23, 42, 0.7); border-radius: 999px; padding: 0.05rem 0.45rem; }
+.world-hotbar { position: absolute; left: 50%; bottom: 0.6rem; transform: translateX(-50%); display: flex; gap: 0.4rem; z-index: 3; }
+.world-hotbar button { position: relative; width: 3.2rem; height: 3.2rem; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(15, 23, 42, 0.7); color: #fff; font-size: 1.5rem; cursor: pointer; }
+.world-hotbar button:disabled { opacity: 0.4; cursor: default; }
+.world-hotbar small { position: absolute; left: 0.25rem; top: 0.05rem; font-size: 0.7rem; opacity: 0.8; }
+.world-hotbar b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.7); border-radius: 8px; font-size: 1rem; }
+.world-buttons button.interact { width: auto; height: auto; min-width: 5rem; border-radius: 12px; padding: 0.5rem 0.8rem; font-size: 1rem; background: rgba(245, 158, 11, 0.7); }
+@media (min-width: 900px) { .world-buttons { display: flex; } .world-buttons button:not(.interact) { display: none; } }
+.floating-stick { position: absolute; left: 0; bottom: 0; width: 48%; height: 62%; touch-action: none; z-index: 2; display: none; }
+@media (pointer: coarse) { .floating-stick { display: block; } }
+.floating-stick-base { position: absolute; width: 8rem; height: 8rem; margin: -4rem 0 0 -4rem; border-radius: 50%; background: rgba(15, 23, 42, 0.45); border: 2px solid rgba(226, 232, 240, 0.5); pointer-events: none; }
+.floating-stick-base i { position: absolute; left: 50%; top: 50%; width: 3.4rem; height: 3.4rem; margin: -1.7rem 0 0 -1.7rem; border-radius: 50%; background: rgba(226, 232, 240, 0.9); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+.floating-stick-hint { position: absolute; left: 1rem; bottom: 4.5rem; font-size: 0.75rem; opacity: 0.55; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.world-panel { position: absolute; inset: 0.5rem; z-index: 6; overflow-y: auto; background: rgba(2, 6, 23, 0.94); border: 1px solid #334155; border-radius: 12px; padding: 0.75rem 1rem; }
+.world-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; position: sticky; top: -0.75rem; background: rgba(2, 6, 23, 0.97); padding: 0.4rem 0; z-index: 1; }
+.world-panel-head h2 { margin: 0; }
+.world-panel-head .ability-btn { margin-left: auto; }
+.world-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem; margin-top: 0.6rem; }
+.world-card { border: 2px solid #334155; border-radius: 10px; overflow: hidden; background: rgba(15, 23, 42, 0.8); padding-bottom: 0.4rem; }
+.world-card header { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.6rem; color: #0f172a; font-weight: 800; }
+.world-card header small { font-weight: 700; }
+.world-card p, .world-card ul, .world-card > small { margin: 0.3rem 0.6rem; }
+.world-card ul { padding-left: 1rem; font-size: 0.82rem; }
+.world-card.unknown { opacity: 0.6; filter: grayscale(0.6); }
+.world-map-body { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-start; }
+.world-map canvas { flex: 1 1 360px; max-width: 640px; width: 100%; height: auto; border-radius: 10px; border: 2px solid #334155; cursor: pointer; image-rendering: auto; }
+.world-islands { flex: 1 1 180px; list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; max-height: 640px; overflow-y: auto; }
+.world-islands button { width: 100%; text-align: left; display: flex; flex-direction: column; background: rgba(15, 23, 42, 0.8); color: inherit; border: 1px solid #334155; border-radius: 8px; padding: 0.35rem 0.6rem; cursor: pointer; font: inherit; }
+.world-islands button:disabled { opacity: 0.5; cursor: default; }
+.world-islands button:hover:not(:disabled) { border-color: #38bdf8; }
+@media (max-width: 700px) { .world-menu { max-width: 70%; } .world-hotbar { bottom: 0.4rem; } .world-hotbar button { width: 2.7rem; height: 2.7rem; } }
+
+.dimension-title small { display: block; font-size: 0.32em; letter-spacing: 0.35em; opacity: 0.85; margin-top: 0.3em; }

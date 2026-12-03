@@ -5,12 +5,41 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '26';
+export const CURRENT_UPDATE = '27';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🏝',
+    title: 'The Island is now a whole world',
+    text: 'Nineteen islands in one shared world: Bacika, deserts, savanna, snow, jungle, swamp, a cherry grove and two volcanoes. See other players with their names and health bars, pick an island to start on, explore with fullscreen, and watch the map fill in as you go. Some islands are big, some tiny, some have landmarks and towns.',
+    href: '/world',
+  },
+  {
+    icon: '📖',
+    title: 'Monsters, item cards, houses and PvP',
+    text: '22 monsters with a monster book that fills in as you defeat them. Item cards with real powers (speed, shields, PvP boosts and more) that you find in chests, each with a limit on how many players can own it. Move into a house in a town, and turn PvP on to fight other players outside towns. The easy joystick is back.',
+    href: '/world',
+  },
+  {
+    icon: '🎬',
+    title: 'Real cinematics for seven characters',
+    text: 'Avcooon, Debug, Parkster, Nimbus, Gamer, Unknown and Techawave now each play a 3D cinematic for their special attack, like Dimension. The attack’s name slams onto the screen, and the enemies take the damage during the animation and vanish. Avcooon’s own scene is improved too.',
+  },
+  {
+    icon: '💎',
+    title: 'Crystal Stack has a world rank',
+    text: 'Your Crystal Stack score now goes on a world rank. The server replays your taps, so scores can’t be faked. Your best tower each season also scores division points.',
+    href: '/stack',
+  },
+  {
+    icon: '🏅',
+    title: 'Skill points in divisions',
+    text: 'Divisions now score four ways: race tracks, Player Fights, the Rift and Crystal Stack, a pure skill game. Everyone has been told which division they’re in.',
+    href: '/league',
+  },
   {
     icon: '🏝',
     title: 'The Island: a 3D world to fight in',

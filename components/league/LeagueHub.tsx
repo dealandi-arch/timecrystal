@@ -7,7 +7,7 @@ import { getLevel } from '../rpg/levels';
 import { useProfile } from '../profile/ProfileContext';
 import { RankBadge } from '../profile/RankBadge';
 import { formatTime } from '../profile/formatTime';
-import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, type Zone } from './rules';
+import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, STACK_MIN_SCORE, type Zone } from './rules';
 
 interface Row {
   id: string;
@@ -18,6 +18,8 @@ interface Row {
   track: number;
   fight: number;
   rift: number;
+  stack: number;
+  stackBest: number;
   w: number;
   l: number;
   times: (number | null)[];
@@ -178,7 +180,7 @@ export default function LeagueHub() {
             Everyone is in a division automatically. New accounts start in the lowest one. Each division has up to {LEAGUE_SIZE} players, and a season lasts 14 days.
           </li>
           <li>
-            <b>Your points come from three places at once:</b>
+            <b>Your points come from four places at once:</b>
           </li>
           <li>
             🏁 <b>Race tracks.</b> Each season has two tracks. On each, everyone in your division with a time is placed by speed, and gets {PLACE_POINTS.slice(0, 4).join(', ')}… points for 1st, 2nd, 3rd, 4th (down to {PLACE_POINTS[PLACE_POINTS.length - 1]}
@@ -189,6 +191,9 @@ export default function LeagueHub() {
           </li>
           <li>
             🌀 <b>Rift Run.</b> One point for every floor of your deepest Rift run this season (up to {RIFT_POINT_CAP}).
+          </li>
+          <li>
+            💎 <b>Crystal Stack (pure skill).</b> Everyone in your division with a tower of {STACK_MIN_SCORE} or more is placed by their best tower this season, with the same points as a race track. <Link href="/stack">Play Crystal Stack</Link>.
           </li>
           <li>
             At the end of the season, Division 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: {FINALS_ROUND_DAYS} days a round, two race legs plus any Player Fights between the pair). The champion wins 💎 {CHAMPION_SHARDS} and the runner-up
@@ -247,6 +252,9 @@ export default function LeagueHub() {
               </Link>{' '}
               <Link href="/rift" className="ability-btn">
                 🌀 Rift Run
+              </Link>{' '}
+              <Link href="/stack" className="ability-btn">
+                💎 Crystal Stack
               </Link>
             </p>
           )}
@@ -259,6 +267,7 @@ export default function LeagueHub() {
                   <th title="Race track points">🏁</th>
                   <th title="Player Fight points">⚔️</th>
                   <th title="Rift points">🌀</th>
+                  <th title="Crystal Stack points">💎</th>
                   <th>Pts</th>
                   <th>Best times</th>
                   <th />
@@ -275,6 +284,10 @@ export default function LeagueHub() {
                     <td>{r.track}</td>
                     <td>{r.fight}</td>
                     <td>{r.rift}</td>
+                    <td>
+                      {r.stack}
+                      {r.stackBest ? <small> ({r.stackBest})</small> : null}
+                    </td>
                     <td>
                       <strong>{r.pts}</strong>
                     </td>

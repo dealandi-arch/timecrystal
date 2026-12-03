@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useProfile } from '../profile/ProfileContext';
 import { initialStack, dropBlock, slidePosition, type Stack } from './rules';
 
 // Crystal Stack: tap (or press Space) as the sliding slab passes over the tower. Whatever hangs over is cut off, so the
 // tower gets narrower. Land one dead centre and it stays full width (and after a few in a row, it grows back).
-// Every tenth slab is a crystal. How high can you go? Your best is kept in this browser.
+// Every tenth slab is a crystal. How high can you go? The world rank is checked by the server, which replays your taps.
+// Your best is also kept in this browser, and it counts towards your division's points.
 
 const BEST_KEY = 'timeCrystalStackBest';
 const W = 360;
@@ -29,14 +32,44 @@ function iso(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, d: 
   face([pt(w, 0, h), pt(w, d, h), pt(w, d, 0), pt(w, 0, 0)], `hsl(${hue} 70% 32%)`);
 }
 
+interface Board {
+  best: number;
+  place: number | null;
+  top: { id: string; name: string; score: number }[];
+}
+
 export default function CrystalStack() {
+  const { profile } = useProfile();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const game = useRef<Stack>(initialStack());
+  const taps = useRef<number[]>([]);
+  const origin = useRef(0);
+  const ticket = useRef<string | null>(null);
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(0);
   const [over, setOver] = useState(false);
   const [note, setNote] = useState('');
+  const [world, setWorld] = useState<Board | null>(null);
+  const [status, setStatus] = useState('');
   const bestRef = useRef(0);
+
+  const loadBoard = useCallback(async () => {
+    try {
+      const r = await fetch('/api/stack', { cache: 'no-store' });
+      if (r.ok) setWorld(await r.json());
+    } catch {
+      /* offline */
+    }
+  }, []);
+  const getTicket = useCallback(async () => {
+    ticket.current = null;
+    try {
+      const r = await fetch('/api/stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start' }) });
+      if (r.ok) ticket.current = (await r.json()).ticket ?? null;
+    } catch {
+      /* no ticket: the run just won't reach the world rank */
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -46,17 +79,45 @@ export default function CrystalStack() {
       /* no storage: the best lasts for this visit */
     }
   }, []);
+  useEffect(() => {
+    if (!profile) return;
+    loadBoard();
+    getTicket();
+  }, [profile, loadBoard, getTicket]);
+
+  async function submit() {
+    if (!profile || !ticket.current || taps.current.length < 2) return;
+    setStatus('Checking your run…');
+    try {
+      const r = await fetch('/api/stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'submit', taps: taps.current, ticket: ticket.current }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) setStatus(d?.error ?? 'Your run wasn’t counted.');
+      else {
+        setWorld(d);
+        setStatus(d.newBest ? `🌍 New world rank best! You’re #${d.place}.` : `Counted. You’re #${d.place ?? '–'} in the world.`);
+      }
+    } catch {
+      setStatus('Your run couldn’t be sent.');
+    }
+    getTicket();
+  }
 
   function tap() {
     const g = game.current;
     if (g.over) {
       game.current = initialStack();
+      taps.current = [];
       setScore(0);
       setOver(false);
       setNote('');
+      setStatus('');
       return;
     }
-    const r = dropBlock(g, performance.now());
+    const now = performance.now();
+    if (!taps.current.length) origin.current = now;
+    taps.current.push(Math.round(now - origin.current));
+    // the game itself uses the same rounded times the server will replay
+    const r = dropBlock(g, taps.current[taps.current.length - 1]);
     setScore(g.score);
     setNote(r.perfect ? (g.streak >= 3 ? `✨ Perfect ×${g.streak}` : '✨ Perfect!') : '');
     if (g.over) {
@@ -70,6 +131,7 @@ export default function CrystalStack() {
           /* not saved */
         }
       }
+      void submit();
     }
   }
 
@@ -88,6 +150,8 @@ export default function CrystalStack() {
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
       const g = game.current;
+      // the slab's clock is the same one the taps use (time since the first tap)
+      const clock = taps.current.length ? now - origin.current : 0;
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, `hsl(${HUES[Math.floor(g.score / 10) % HUES.length]} 60% 14%)`);
       sky.addColorStop(1, '#020617');
@@ -100,14 +164,14 @@ export default function CrystalStack() {
       // the camera climbs with the tower
       const baseY = H - 120 + Math.max(0, g.slabs.length - 8) * 22;
       g.slabs.forEach((s, i) => iso(ctx, W / 2 + (s.x - 100) * 0.5, baseY - i * 22 + (s.x - 100) * 0.25, s.w, s.d, 22, HUES[Math.floor(i / 10) % HUES.length], (i + 1) % 10 === 0));
-      if (!g.over) {
-        const p = slidePosition(g, now);
+      if (!g.over && g.startedAt !== null) {
+        const p = slidePosition(g, clock);
         const top = g.slabs[g.slabs.length - 1];
         iso(ctx, W / 2 + (p - 100) * 0.5, baseY - g.slabs.length * 22 + (p - 100) * 0.25, top.w, top.d, 22, HUES[Math.floor(g.slabs.length / 10) % HUES.length], (g.slabs.length + 1) % 10 === 0);
       }
       for (const c of g.cuts) {
-        const age = (now - c.at) / 700;
-        if (age > 1) continue;
+        const age = (clock - c.at) / 700;
+        if (age > 1 || age < 0) continue;
         ctx.globalAlpha = 1 - age;
         iso(ctx, W / 2 + (c.x - 100) * 0.5, baseY - c.level * 22 + (c.x - 100) * 0.25 + age * 160, c.w, c.d, 22, HUES[Math.floor(c.level / 10) % HUES.length], false);
         ctx.globalAlpha = 1;
@@ -123,23 +187,58 @@ export default function CrystalStack() {
   }, []);
 
   return (
-    <div className="stack-game">
-      <div className="stack-score">
-        <strong>{score}</strong>
-        <small>Best {best}</small>
-        {note && <em key={note + score}>{note}</em>}
-      </div>
-      <canvas ref={canvasRef} width={W} height={H} onPointerDown={tap} aria-label="Tap to drop the slab" />
-      {over && (
-        <div className="stack-over">
-          <h2>Tower fell at {score}</h2>
-          <p>{score >= best && score > 0 ? '🎉 A new best!' : `Your best is ${best}.`}</p>
-          <button className="ability-btn" onClick={tap}>
-            Try again
-          </button>
+    <div>
+      <div className="stack-game">
+        <div className="stack-score">
+          <strong>{score}</strong>
+          <small>
+            Best {best}
+            {world?.place ? ` · World #${world.place}` : ''}
+          </small>
+          {note && <em key={note + score}>{note}</em>}
         </div>
-      )}
-      {score === 0 && !over && <p className="gacha-fine">Tap, click or press Space to drop the slab.</p>}
+        <canvas ref={canvasRef} width={W} height={H} onPointerDown={tap} aria-label="Tap to drop the slab" />
+        {over && (
+          <div className="stack-over">
+            <h2>Tower fell at {score}</h2>
+            <p>{score >= best && score > 0 ? '🎉 A new best!' : `Your best is ${best}.`}</p>
+            {status && <p className="gacha-fine">{status}</p>}
+            <button className="ability-btn" onClick={tap}>
+              Try again
+            </button>
+          </div>
+        )}
+        {score === 0 && !over && <p className="gacha-fine">Tap, click or press Space to drop the slab.</p>}
+      </div>
+      <section className="stack-board">
+        <h2>🌍 World rank</h2>
+        {!profile ? (
+          <p>
+            Sign in to put your score on the world rank. <Link href="/">Sign in</Link>
+          </p>
+        ) : !world ? (
+          <p>Loading…</p>
+        ) : world.top.length === 0 ? (
+          <p className="profile-empty">No scores yet. Be the first.</p>
+        ) : (
+          <table className="profile-runs-table rank3d-table">
+            <tbody>
+              {world.top.map((r, i) => (
+                <tr key={r.id} className={r.id === profile.id ? 'me' : ''}>
+                  <td>{i + 1}</td>
+                  <td>
+                    <Link href={`/profiles/${r.id}`}>{r.name}</Link>
+                  </td>
+                  <td>
+                    <strong>{r.score}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="gacha-fine">Scores are checked by replaying your taps on the server. Your best this season also scores points in your division.</p>
+      </section>
     </div>
   );
 }

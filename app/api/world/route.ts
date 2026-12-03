@@ -1,31 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../lib/supabase';
 import { requireSession } from '../../../lib/collectionServer';
-import { allowedGain, levelFromXp, xpToReach, MAX_WORLD_LEVEL } from '../../../components/world/rules';
+import { loadWorld, mergeWorld, saveWorld } from '../../../lib/worldServer';
+import { allowedGain, levelFromXp } from '../../../components/world/rules';
 
 export const dynamic = 'force-dynamic';
 
-// The open world's XP, kept on your profile.
-//   GET                 your XP and level
-//   POST { gained }     adds the XP you earned since the last time (the server only allows so much so fast)
-interface World {
-  xp?: number;
-  at?: number; // when XP was last added (ms)
-}
+// The open world: your progress, kept on your profile.
+//   GET                                   your XP, explored map, monster catalog, items and house
+//   POST { gained, seen, monsters, bar }  adds XP (the server only allows so much so fast), the map you've explored
+//                                         (it only ever grows), monsters you've defeated and your hotbar
 
-const MAX_XP = xpToReach(MAX_WORLD_LEVEL) + 1000;
-const view = (w: World) => ({ xp: w.xp ?? 0, level: levelFromXp(w.xp ?? 0) });
-
-async function load(id: string): Promise<{ ready: boolean; world: World }> {
-  const { data, error } = await getSupabase().from('profiles').select('world').eq('id', id).maybeSingle();
-  return { ready: !error, world: ((data as { world?: World } | null)?.world ?? {}) as World };
+async function extras(me: string) {
+  const supabase = getSupabase();
+  const [owned, house] = await Promise.all([supabase.from('world_item_owners').select('item_id').eq('profile_id', me), supabase.from('world_houses').select('house_id').eq('profile_id', me).maybeSingle()]);
+  return { items: ((owned.data ?? []) as { item_id: string }[]).map((r) => r.item_id), house: (house.data as { house_id: string } | null)?.house_id ?? null };
 }
 
 export async function GET(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
-  const { ready, world } = await load(auth.profileId);
-  return NextResponse.json({ ...view(world), saved: ready });
+  const { ready, world, name } = await loadWorld(auth.profileId);
+  return NextResponse.json({ xp: world.xp ?? 0, level: levelFromXp(world.xp ?? 0), seen: world.seen ?? '', monsters: world.monsters ?? {}, bar: world.bar ?? [], name, saved: ready, ...(await extras(auth.profileId).catch(() => ({ items: [], house: null }))) });
 }
 
 export async function POST(req: NextRequest) {
@@ -33,15 +29,13 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
   const body = await req.json().catch(() => null);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { ready, world } = await load(auth.profileId);
-    if (!ready) return NextResponse.json({ ...view(world), saved: false });
+    const { ready, world } = await loadWorld(auth.profileId);
+    if (!ready) return NextResponse.json({ xp: 0, level: 1, saved: false });
     const now = Date.now();
     // The first claim has nothing to compare with, so it only gets the small starting allowance.
     const gain = allowedGain(body?.gained, world.at ? (now - world.at) / 1000 : 0);
-    const next: World = { xp: Math.min(MAX_XP, (world.xp ?? 0) + gain), at: now };
-    // Only save if nobody else saved in between (two tabs).
-    const { data } = await getSupabase().from('profiles').update({ world: next }).eq('id', auth.profileId).select('id');
-    if (data?.length) return NextResponse.json({ ...view(next), saved: true, added: gain });
+    const next = mergeWorld(world, { gain, seen: body?.seen, monsters: body?.monsters, bar: body?.bar }, now);
+    if (await saveWorld(auth.profileId, next)) return NextResponse.json({ xp: next.xp, level: levelFromXp(next.xp ?? 0), saved: true, added: gain });
   }
-  return NextResponse.json({ error: 'Could not save your XP. Try again.' }, { status: 409 });
+  return NextResponse.json({ error: 'Could not save your progress. Try again.' }, { status: 409 });
 }

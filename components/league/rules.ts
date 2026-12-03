@@ -2,7 +2,7 @@
 //
 // Everyone is in a division: new accounts start in the lowest one, and the first time divisions were switched on,
 // every existing account was placed by how well it had played. A division holds up to 20 players. A season lasts 14
-// days. Points come from three places at once: the race tracks, Player Fights and the Rift.
+// days. Points come from four places at once: the race tracks, Player Fights, the Rift and Crystal Stack.
 
 export const LEAGUE_SIZE = 20;
 export const SEASON_DAYS = 14;
@@ -21,6 +21,9 @@ export const FIGHT_WIN_POINTS = 10;
 export const FIGHT_LOSS_POINTS = 3;
 // Rift points: one for every floor of your deepest Rift run this season.
 export const RIFT_POINT_CAP = 30;
+// Crystal Stack points (a pure skill game): everyone in the division with a score is placed by their best tower this
+// season, with the same points as a race track.
+export const STACK_MIN_SCORE = 3; // a tower this tall or taller counts
 
 export type Stage = 'season' | 'semi' | 'final';
 
@@ -38,6 +41,8 @@ export interface Standing {
   track: number; // points from the race tracks
   fight: number; // points from Player Fights
   rift: number; // points from the Rift
+  stack: number; // points from Crystal Stack
+  stackBest: number; // your best tower this season
   w: number; // fights won
   l: number; // fights lost
   times: (number | null)[]; // best time on each track
@@ -74,11 +79,11 @@ export const trackPoints = (place: number) => PLACE_POINTS[place] ?? FINISH_POIN
 
 // One division's table. `members` is in joining order, which settles anything still level.
 // `rift` is each player's deepest Rift floor this season.
-export function divisionStandings(members: string[], times: Times, levels: [number, number], fights: Fight[], rift: Record<string, number> = {}): Standing[] {
+export function divisionStandings(members: string[], times: Times, levels: [number, number], fights: Fight[], rift: Record<string, number> = {}, stack: Record<string, number> = {}): Standing[] {
   const rows = new Map<string, Standing>(
     members.map((id) => {
       const mine = levels.map((l) => times[id]?.[l] ?? null);
-      return [id, { id, pts: 0, track: 0, fight: 0, rift: Math.min(RIFT_POINT_CAP, Math.max(0, Math.floor(rift[id] ?? 0))), w: 0, l: 0, times: mine, active: false }];
+      return [id, { id, pts: 0, track: 0, fight: 0, rift: Math.min(RIFT_POINT_CAP, Math.max(0, Math.floor(rift[id] ?? 0))), stack: 0, stackBest: Math.max(0, Math.floor(stack[id] ?? 0)), w: 0, l: 0, times: mine, active: false }];
     })
   );
   levels.forEach((_, leg) => {
@@ -87,6 +92,10 @@ export function divisionStandings(members: string[], times: Times, levels: [numb
       .sort((a, b) => rows.get(a)!.times[leg]! - rows.get(b)!.times[leg]!) // (a stable sort: equal times keep joining order)
       .forEach((id, place) => (rows.get(id)!.track += trackPoints(place)));
   });
+  members
+    .filter((id) => rows.get(id)!.stackBest >= STACK_MIN_SCORE)
+    .sort((a, b) => rows.get(b)!.stackBest - rows.get(a)!.stackBest)
+    .forEach((id, place) => (rows.get(id)!.stack += trackPoints(place)));
   for (const f of countingFights(members, fights)) {
     const winner = rows.get(f.winner)!;
     const loser = rows.get(f.winner === f.a ? f.b : f.a)!;
@@ -97,7 +106,7 @@ export function divisionStandings(members: string[], times: Times, levels: [numb
   }
   const order = new Map(members.map((id, i) => [id, i]));
   for (const r of rows.values()) {
-    r.pts = r.track + r.fight + r.rift;
+    r.pts = r.track + r.fight + r.rift + r.stack;
     r.active = r.pts > 0;
   }
   return [...rows.values()].sort((a, b) => b.pts - a.pts || b.track - a.track || b.w - a.w || order.get(a.id)! - order.get(b.id)!);

@@ -90,10 +90,10 @@ export function xpFor(kind: Kind, playerLevel: number): number {
 
 // ----- saving XP -----
 // The server only believes so much XP so quickly: the best kill is worth 150 and takes a few seconds, even at full power.
-export const MAX_XP_PER_SECOND = 40;
-export const MAX_XP_PER_CLAIM = 6000;
+export const MAX_XP_PER_SECOND = 120;
+export const MAX_XP_PER_CLAIM = 12000;
 export function allowedGain(claimed: unknown, secondsSinceLast: number): number {
   const asked = Math.floor(Number(claimed));
   if (!Number.isFinite(asked) || asked <= 0) return 0;
-  return Math.min(asked, MAX_XP_PER_CLAIM, Math.floor(Math.max(0, secondsSinceLast) * MAX_XP_PER_SECOND) + 300);
+  return Math.min(asked, MAX_XP_PER_CLAIM, Math.floor(Math.max(0, secondsSinceLast) * MAX_XP_PER_SECOND) + 1500);
 }

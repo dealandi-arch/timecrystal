@@ -415,3 +415,67 @@ alter table league_seasons add column if not exists system int not null default 
 
 -- The open world (the Island): the XP a player has earned there (safe to re-run).
 alter table public.profiles add column if not exists world jsonb not null default '{}';
+
+-- Crystal Stack world rank (safe to re-run). Scores are checked by replaying the taps on the server.
+create table if not exists stack_scores (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  best int not null default 0,
+  best_at timestamptz
+);
+create index if not exists stack_best_idx on stack_scores (best desc, best_at);
+create table if not exists stack_runs (
+  id bigserial primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  score int not null,
+  at timestamptz not null default now()
+);
+create index if not exists stack_runs_at_idx on stack_runs (at);
+alter table stack_scores enable row level security;
+alter table stack_runs enable row level security;
+
+-- Divisions: everyone is told once which division they are in.
+alter table league_seasons add column if not exists pinged boolean not null default false;
+
+-- The open world: one shared world for everyone (safe to re-run).
+create table if not exists world_players (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  name text not null default '',
+  hero text not null default 'wanderer',
+  x real not null default 0,
+  z real not null default 0,
+  yaw real not null default 0,
+  hp int not null default 100,
+  max_hp int not null default 100,
+  level int not null default 1,
+  pvp boolean not null default false,
+  effects jsonb not null default '{}',
+  pending int not null default 0,
+  last_hit_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+create index if not exists world_players_seen_idx on world_players (updated_at);
+-- every chest can be picked up once
+create table if not exists world_claims (
+  spawn_key text primary key,
+  profile_id text not null,
+  item_id text not null,
+  at timestamptz not null default now()
+);
+-- who owns which item card (each card has a limit on owners)
+create table if not exists world_item_owners (
+  item_id text not null,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (item_id, profile_id)
+);
+-- one house each
+create table if not exists world_houses (
+  house_id text primary key,
+  profile_id text unique references public.profiles(id) on delete cascade,
+  name text not null default '',
+  at timestamptz not null default now()
+);
+alter table world_players enable row level security;
+alter table world_claims enable row level security;
+alter table world_item_owners enable row level security;
+alter table world_houses enable row level security;
