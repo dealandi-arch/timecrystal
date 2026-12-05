@@ -431,7 +431,7 @@ export const islandDiscovered = (seen: Uint8Array, island: Island) => {
 export type NpcKind = 'shop' | 'navigator' | 'healer' | 'tailor' | 'smith' | 'bounty' | 'guide' | 'cards';
 export const NPC_INFO: Record<NpcKind, { title: string; icon: string; names: string[]; color: string; line: string }> = {
   shop: { title: 'Shopkeeper', icon: '🛒', names: ['Mara', 'Olli', 'Tess', 'Bo'], color: '#f59e0b', line: 'Potions and tonics, fresh today!' },
-  navigator: { title: 'Navigator', icon: '🧭', names: ['Finn', 'Sela', 'Cap', 'Ren'], color: '#38bdf8', line: 'No shortcuts out here: swim, fly, or buy one of my boats. They’re not cheap.' },
+  navigator: { title: 'Navigator', icon: '🧭', names: ['Finn', 'Sela', 'Cap', 'Ren'], color: '#38bdf8', line: 'Swim, fly, or buy one of my boats. Warp Crystals? Rare as anything. They’re not cheap.' },
   healer: { title: 'Healer', icon: '💚', names: ['Sol', 'Mira', 'Hale', 'June'], color: '#4ade80', line: 'Rest a moment. There you go, good as new.' },
   tailor: { title: 'Tailor', icon: '🧵', names: ['Ivy', 'Pim', 'Lark', 'Noor'], color: '#f472b6', line: 'New look? Hair, clothes, colours: hundreds to choose from.' },
   smith: { title: 'Blacksmith', icon: '⚒️', names: ['Bram', 'Greta', 'Ash', 'Tor'], color: '#94a3b8', line: 'Bring coins and I’ll sharpen your strikes.' },

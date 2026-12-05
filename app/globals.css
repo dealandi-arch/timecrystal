@@ -2246,3 +2246,4 @@ body { background-attachment: fixed; }
 @media (max-width: 700px) { .world-menu { max-width: 70%; } .world-hotbar { bottom: 0.4rem; } .world-hotbar button { width: 2.7rem; height: 2.7rem; } }
 
 .dimension-title small { display: block; font-size: 0.32em; letter-spacing: 0.35em; opacity: 0.85; margin-top: 0.3em; }
+@media (max-width: 640px) { .world-hotbar { gap: 0.25rem; } .world-hotbar button { width: 2.5rem; height: 2.5rem; font-size: 1.15rem; } .world-hotbar button.ware { width: 2.3rem; height: 2.3rem; } }

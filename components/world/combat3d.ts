@@ -622,6 +622,74 @@ export class WorldCombat {
     this.shake(0.45);
   }
 
+  // A totem planted on the ground for a while (Storm Totem, Healing Totem), with a glow and a ring showing its reach.
+  totem(x: number, z: number, color: string, seconds: number, radius: number, each?: (k: number, dt: number) => void) {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.6, 8), solid('#57534e'));
+    pole.position.y = 1.3;
+    const top = new THREE.Mesh(geo.ball, solid(color));
+    top.scale.setScalar(1.6);
+    top.position.y = 2.8;
+    const halo = glow(color, 3.5);
+    halo.position.y = 2.8;
+    const area = new THREE.Mesh(geo.ring, solid(color, 0.6, true));
+    area.rotation.x = -Math.PI / 2;
+    area.position.y = 0.3;
+    area.scale.setScalar(radius);
+    g.add(pole, top, halo, area);
+    g.position.set(x, this.y(x, z), z);
+    this.add(g, seconds, (k, dt) => {
+      top.position.y = 2.8 + Math.sin(k * 40) * 0.15;
+      (area.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(k * 30) * 0.2;
+      each?.(k, dt);
+    });
+  }
+  // Storm Totem: fires lightning at the nearest enemy every half second.
+  turret(x: number, z: number, damage: number, color: string, seconds: number, reach = 22) {
+    let tick = 0;
+    this.totem(x, z, color, seconds, reach, (_, dt) => {
+      tick -= dt;
+      if (tick > 0) return;
+      tick = 0.55;
+      let best: Target | null = null;
+      let bd = reach;
+      for (const t of this.alive()) {
+        const d = Math.hypot(t.x - x, t.z - z);
+        if (d < bd) {
+          bd = d;
+          best = t;
+        }
+      }
+      if (!best) return;
+      this.beamLine(x, z, best.x, best.z, color, 0.5, 0.2, this.y(x, z) + 2.8);
+      this.strike(best, damage, true, color);
+    });
+  }
+  // A decoy that monsters chase (the game moves them; this only shows it).
+  decoy(x: number, z: number, seconds: number) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.5), solid('#f472b6'));
+    body.position.y = 0.9;
+    const head = new THREE.Mesh(geo.ball, solid('#fde68a'));
+    head.scale.setScalar(1.3);
+    head.position.y = 1.9;
+    const mark = glow('#f472b6', 3);
+    mark.position.y = 3;
+    g.add(body, head, mark);
+    g.position.set(x, this.y(x, z), z);
+    this.add(g, seconds, (k) => {
+      g.rotation.y = Math.sin(k * 30) * 0.4;
+      mark.material.opacity = 0.5 + Math.sin(k * 50) * 0.4;
+    });
+  }
+  // A flash where you leave and where you arrive (Blink Stone, Warp Crystal).
+  blinkFx(x1: number, z1: number, x2: number, z2: number, color: string) {
+    this.impact(x1, z1, color, true);
+    this.impact(x2, z2, color, true);
+    this.ring(x2, z2, 6, color, 0.5);
+    if (Math.hypot(x2 - x1, z2 - z1) < 60) this.beamLine(x1, z1, x2, z2, color, 0.5, 0.3);
+  }
+
   // Leap to the nearest enemy, then on to the next, hitting each.
   private blitz(damage: number, color: string, chain: number, reach: number) {
     const p = this.ctx.player;

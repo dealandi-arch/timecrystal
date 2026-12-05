@@ -109,7 +109,7 @@ export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown;
     }
     next.monsters = kills;
   }
-  if (Array.isArray(add.bar)) next.bar = (add.bar as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 3);
+  if (Array.isArray(add.bar)) next.bar = (add.bar as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 5);
   return next;
 }
 

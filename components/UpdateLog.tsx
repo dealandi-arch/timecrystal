@@ -5,12 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '30';
+export const CURRENT_UPDATE = '31';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🌀',
+    title: 'Active items, and warping (with a Warp Crystal)',
+    text: 'Five new item cards that do something when you use them. 🌀 Warp Crystal: the only way to warp, straight to any town you’ve found or your house. ✴️ Blink Stone: blink 18 m forward. ⚡ Storm Totem: plants a totem that zaps the nearest enemy. 🌿 Healing Totem: heals you while you stand near it. 🎎 Decoy Doll: monsters chase it instead of you. Your hotbar now holds 5 cards (keys 1 to 5).',
+    href: '/world',
+  },
   {
     icon: '🪽',
     title: 'Every hero flies their own way',

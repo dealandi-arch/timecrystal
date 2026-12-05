@@ -330,7 +330,7 @@ export default function WorldMap({
         </ul>
       </div>
       <p className="gacha-fine">
-        {mode === 'pick' ? 'Pick an island you’ve found to start there.' : 'Scroll, pinch or use ＋/－ to zoom; drag to look around; tap an island in the list to fly the map there. No warping: swim, fly or buy a boat. 🔴 you · 🟡 towns · 🏠 your house.'}
+        {mode === 'pick' ? 'Pick an island you’ve found to start there.' : 'Scroll, pinch or use ＋/－ to zoom; drag to look around; tap an island in the list to fly the map there. Swim, fly or sail between islands (a Warp Crystal card can warp you to a town you’ve found). 🔴 you · 🟡 towns · 🏠 your house.'}
       </p>
     </div>
   );

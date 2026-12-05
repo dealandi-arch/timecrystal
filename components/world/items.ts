@@ -12,7 +12,7 @@ export const RARITY: Record<Rarity, { name: string; color: string; weight: numbe
   legendary: { name: 'Legendary', color: '#fbbf24', weight: 2 },
 };
 
-export type Effect = 'speed' | 'damage' | 'shield' | 'heal' | 'jump' | 'xp' | 'magnet' | 'pvpDamage' | 'pvpGuard' | 'ghost' | 'thunder' | 'compass' | 'maxHp' | 'reset' | 'fireGuard' | 'xpBurst';
+export type Effect = 'speed' | 'damage' | 'shield' | 'heal' | 'jump' | 'xp' | 'magnet' | 'pvpDamage' | 'pvpGuard' | 'ghost' | 'thunder' | 'compass' | 'maxHp' | 'reset' | 'fireGuard' | 'xpBurst' | 'warp' | 'blink' | 'turret' | 'healTotem' | 'decoy';
 export interface Item {
   id: string;
   name: string;
@@ -33,7 +33,7 @@ export const ITEMS: Item[] = [
   { id: 'skysandals', name: 'Sky Sandals', icon: '🩴', rarity: 'common', cap: 350, effect: 'jump', power: 2, seconds: 12, cooldown: 50, blurb: 'Jump twice as high for 12 seconds.', pvp: false },
   { id: 'titangauntlet', name: 'Titan Gauntlet', icon: '🥊', rarity: 'uncommon', cap: 200, effect: 'damage', power: 1.6, seconds: 12, cooldown: 45, blurb: 'Hit 60% harder for 12 seconds.', pvp: false },
   { id: 'bubblecharm', name: 'Bubble Ward', icon: '🫧', rarity: 'uncommon', cap: 200, effect: 'shield', power: 150, seconds: 15, cooldown: 60, blurb: 'A bubble soaks up the next 150 damage.', pvp: false },
-  { id: 'magnetring', name: 'Magnet Ring', icon: '💍', rarity: 'uncommon', cap: 180, effect: 'magnet', power: 40, seconds: 30, cooldown: 60, blurb: 'Pulls chests to you from far away for 30 seconds.', pvp: false },
+  { id: 'magnetring', name: 'Magnet Ring', icon: '💍', rarity: 'uncommon', cap: 180, effect: 'magnet', power: 40, seconds: 30, cooldown: 60, blurb: 'Pulls items lying about to you from far away for 30 seconds.', pvp: false },
   { id: 'duelistsash', name: 'Duelist’s Sash', icon: '🎗️', rarity: 'rare', cap: 100, effect: 'pvpDamage', power: 1.5, seconds: 15, cooldown: 40, blurb: 'Deal 50% more damage to other players for 15 seconds.', pvp: true },
   { id: 'aegis', name: 'Player Aegis', icon: '🛡️', rarity: 'rare', cap: 100, effect: 'pvpGuard', power: 0.5, seconds: 15, cooldown: 50, blurb: 'Take half damage from other players for 15 seconds.', pvp: true },
   { id: 'luckyclover', name: 'Lucky Clover', icon: '🍀', rarity: 'rare', cap: 90, effect: 'xp', power: 2, seconds: 60, cooldown: 180, blurb: 'Double XP for a whole minute.', pvp: false },
@@ -44,6 +44,12 @@ export const ITEMS: Item[] = [
   { id: 'dragonscale', name: 'Dragon Scale', icon: '🐉', rarity: 'legendary', cap: 20, effect: 'fireGuard', power: 0.4, seconds: 20, cooldown: 80, blurb: 'Take 60% less damage from every source for 20 seconds.', pvp: true },
   { id: 'timeshard', name: 'Time Crystal Shard', icon: '💎', rarity: 'legendary', cap: 12, effect: 'reset', power: 1, seconds: 0, cooldown: 150, blurb: 'Instantly refreshes your special and every item.', pvp: false },
   { id: 'wardencrown', name: 'Warden’s Crown', icon: '👑', rarity: 'legendary', cap: 5, effect: 'damage', power: 2.2, seconds: 15, cooldown: 90, blurb: 'Only from the Secret Isle. Hit more than twice as hard for 15 seconds.', pvp: false },
+  // active items: they do something in the world when you use them
+  { id: 'healtotem', name: 'Healing Totem', icon: '🌿', rarity: 'uncommon', cap: 220, effect: 'healTotem', power: 0.08, seconds: 10, cooldown: 50, blurb: 'Plants a totem that heals you 8% a second while you stand near it, for 10 seconds.', pvp: false },
+  { id: 'decoydoll', name: 'Decoy Doll', icon: '🎎', rarity: 'uncommon', cap: 200, effect: 'decoy', power: 1, seconds: 10, cooldown: 45, blurb: 'Drops a doll that every monster nearby chases instead of you, for 10 seconds.', pvp: false },
+  { id: 'blinkstone', name: 'Blink Stone', icon: '✴️', rarity: 'rare', cap: 120, effect: 'blink', power: 18, seconds: 0, cooldown: 10, blurb: 'Blink 18 metres forward in an instant (not through walls).', pvp: false },
+  { id: 'stormtotem', name: 'Storm Totem', icon: '⚡', rarity: 'rare', cap: 100, effect: 'turret', power: 0.9, seconds: 12, cooldown: 45, blurb: 'Plants a totem that fires lightning at the nearest enemy for 12 seconds.', pvp: false },
+  { id: 'warpcrystal', name: 'Warp Crystal', icon: '🌀', rarity: 'epic', cap: 40, effect: 'warp', power: 1, seconds: 0, cooldown: 120, blurb: 'The only way to warp: jump straight to any town you’ve found, or your house.', pvp: false },
   { id: 'starfruit', name: 'Star Fruit', icon: '⭐', rarity: 'legendary', cap: 10, effect: 'xpBurst', power: 300, seconds: 0, cooldown: 300, blurb: 'Instantly gives you a burst of XP.', pvp: false },
 ];
 export const ITEM_BY_ID = new Map(ITEMS.map((i) => [i.id, i]));

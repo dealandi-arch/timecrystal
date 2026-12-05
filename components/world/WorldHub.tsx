@@ -73,7 +73,7 @@ export default function WorldHub() {
     return (
       <div>
         <p>
-          Explore {ISLANDS.length} islands in one shared world, far apart across the sea. There’s no warping: swim, fly or buy a boat. Every town has a shop, a navigator, a healer, a tailor, a blacksmith, a bounty master, a guide and a card keeper. Every monster lives in its own habitat, and you can jump your way up the landmarks. Some say a secret island hides in the mist.
+          Explore {ISLANDS.length} islands in one shared world, far apart across the sea. Swim, fly or buy a boat to get around (the only warp is a rare Warp Crystal card). Every town has a shop, a navigator, a healer, a tailor, a blacksmith, a bounty master, a guide and a card keeper. Every monster lives in its own habitat, and you can jump your way up the landmarks. Some say a secret island hides in the mist.
           {!profile && ' Sign in to be seen by other players, chat, collect item cards and keep your progress on your profile; as a guest it’s kept in this browser.'}
         </p>
         {me && saved?.hero && (

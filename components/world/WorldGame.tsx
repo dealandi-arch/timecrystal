@@ -30,11 +30,13 @@ import {
   START_TOWN,
   TOWNS,
   biomeAt,
+  cellOf,
   decodeSeen,
   emptySeen,
   encodeSeen,
   groundHeight,
   islandAt,
+  isSeen,
   reveal,
   townAt,
 } from './atlas';
@@ -50,7 +52,7 @@ import { DROP_SPEED, GROUND_REFILL, START_COST, flightOf, flightStep } from './f
 import { ABILITIES, ABILITY_BY_KEY, type AbilityId, DASH_DISTANCE, WAVE_RADIUS } from './abilities';
 import { levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
 
-// The open world: 51 islands far apart in one shared world, with a secret one hidden in the mist. No warping: swim,
+// The open world: 51 islands far apart in one shared world, with a secret one hidden in the mist. The only warp is a Warp Crystal card: otherwise swim,
 // fly or sail. Towns have eight kinds of townspeople, every monster lives in its own habitat, items lie about and
 // move, landmarks can be climbed by jumping, and every hero attacks like their weapon in the normal game.
 
@@ -110,6 +112,7 @@ interface ChatLine {
 interface Ctl {
   setPvp: (on: boolean) => void;
   useSlot: (i: number) => void;
+  warp: (to: string) => void;
   useWare: (id: string) => void;
   interact: () => void;
   ability: (id: AbilityId) => void;
@@ -164,7 +167,8 @@ const STICK_KEY = 'timeCrystalWorldStick';
 // the island chat is the site's everyone-chat, so it works straight away and players on the site can talk to you
 const CHAT = 'world';
 const MAX_LIVE_FOES = 60;
-const bar3 = (a: string[]) => [a[0] ?? '', a[1] ?? '', a[2] ?? ''];
+const SLOTS = 5;
+const barOf = (a: string[]) => Array.from({ length: SLOTS }, (_, i) => a[i] ?? '');
 const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null };
 
 function floating(text: string, color: string) {
@@ -202,12 +206,12 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const ctl = useRef<Ctl | null>(null);
   const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false, jumpTap: false, descend: false });
   const panelRef = useRef<string | null>(null);
-  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | null>(null);
+  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | 'warp' | null>(null);
   const [npc, setNpc] = useState<Npc | null>(null);
-  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0], boosts: [], abilities: [], flightName: '' });
+  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0, 0, 0], boosts: [], abilities: [], flightName: '' });
   const [prog, setProg] = useState<Prog>(EMPTY_PROG);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
-  const [bar, setBar] = useState<string[]>(['', '', '']);
+  const [bar, setBar] = useState<string[]>(barOf([]));
   const [catalog, setCatalog] = useState<{ id: string; owners: number; cap: number }[]>([]);
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [chatOpen, setChatOpen] = useState(true);
@@ -218,7 +222,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const [mapTick, setMapTick] = useState(0);
   const [statDraft, setStatDraft] = useState<Stats>(emptyStats());
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const barRef = useRef<string[]>(['', '', '']);
+  const barRef = useRef<string[]>(barOf([]));
   const progRef = useRef(prog);
   progRef.current = prog;
 
@@ -504,7 +508,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const level = () => levelFromXp(P.xp);
     const bonus = () => statBonus(P.stats);
     const arts = () => P.arts[heroId] ?? [];
-    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0 };
+    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0, heal: 0, healX: 0, healZ: 0, healRate: 0, decoy: 0, decoyX: 0, decoyZ: 0 };
+    const HEAL_REACH = 8;
+    const DECOY_REACH = 30;
     const cdUntil: Record<string, number> = {};
     const maxHpNow = () => Math.round((playerMaxHp(level()) + bonus().hp) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
     const merge = (d: Record<string, unknown>) => {
@@ -523,7 +529,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             P.kills = d.monsters ?? {};
             P.house = d.house ?? null;
             seen = decodeSeen(d.seen);
-            barRef.current = bar3(d.bar ?? []);
+            barRef.current = barOf(d.bar ?? []);
             setBar(barRef.current);
             if (P.look) setMyLook(P.look);
             // carry on where you were (or wake up at home)
@@ -1033,12 +1039,39 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         case 'xpBurst':
           gain(item.power, player.x, player.z);
           break;
+        // active items
+        case 'blink': {
+          // forward in short steps, so walls still stop you
+          const fx = player.x;
+          const fz = player.z;
+          for (let s = 0; s < 18; s++) {
+            const m = slide(player.x, player.z, player.y, (Math.sin(player.yaw) * item.power) / 18, (Math.cos(player.yaw) * item.power) / 18);
+            player.x = m.x;
+            player.z = m.z;
+          }
+          combat.blinkFx(fx, fz, player.x, player.z, '#22d3ee');
+          break;
+        }
+        case 'turret':
+          combat.turret(player.x + Math.sin(player.yaw) * 2, player.z + Math.cos(player.yaw) * 2, skillDamage(level(), power) * item.power * dmgMult(), '#facc15', item.seconds);
+          break;
+        case 'healTotem':
+          Object.assign(effects, { heal: until, healX: player.x, healZ: player.z, healRate: item.power });
+          combat.totem(player.x, player.z, '#4ade80', item.seconds, HEAL_REACH);
+          break;
+        case 'decoy': {
+          const dx = player.x + Math.sin(player.yaw) * 4;
+          const dz = player.z + Math.cos(player.yaw) * 4;
+          Object.assign(effects, { decoy: until, decoyX: dx, decoyZ: dz });
+          combat.decoy(dx, dz, item.seconds);
+          break;
+        }
         default:
           break; // PvP boosts are kept by the server
       }
       combat.ring(player.x, player.z, 6, RARITY[item.rarity].color, 0.7);
     }
-    async function useSlot(i: number) {
+    async function useSlot(i: number, extra: Record<string, unknown> = {}) {
       const id = barRef.current[i];
       if (!id || player.dead > 0) return;
       const item = ITEM_BY_ID.get(id);
@@ -1048,8 +1081,12 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         return;
       }
       if (!signedIn) return;
+      if (item.effect === 'warp' && !extra.to) {
+        setPanel('warp');
+        return;
+      }
       try {
-        const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use', item: id }) });
+        const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use', item: id, ...extra }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           say(d?.error ?? 'It didn’t work.');
@@ -1057,6 +1094,16 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         }
         cdUntil[id] = Date.now() + item.cooldown * 1000;
         applyItem(id);
+        if (d.warp && Number.isFinite(d.warp.x)) {
+          const fx = player.x;
+          const fz = player.z;
+          moveTo(d.warp.x, d.warp.z);
+          for (let k = 0; k < 9; k++) buildOne();
+          combat.blinkFx(fx, fz, player.x, player.z, '#a855f7');
+          flash(0.6);
+          say(`🌀 Warped to ${d.warp.name}!`);
+          void saveProgress();
+        }
         if (d.gone) {
           P.owned = P.owned.filter((o) => o.id !== id);
           barRef.current = barRef.current.map((b) => (b === id ? '' : b));
@@ -1183,6 +1230,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         say(on ? '⚔ PvP is on: other players with PvP on can fight you outside towns.' : 'PvP is off.');
       },
       useSlot: (i) => void useSlot(i),
+      warp: (to) => {
+        const slot = barRef.current.findIndex((b) => ITEM_BY_ID.get(b)?.effect === 'warp');
+        if (slot >= 0) void useSlot(slot, { to });
+        setPanel(null);
+      },
       useWare: (id) => void useWare(id),
       interact: () => void interact(),
       ability: (id) => fireAbility(id),
@@ -1232,7 +1284,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       else if (k === 'i' && !e.repeat) toggle('items');
       else if (k === 'l' && !e.repeat) toggle('hero');
       else if (k === 'escape') setPanel(null);
-      else if (['1', '2', '3'].includes(k)) void useSlot(Number(k) - 1);
+      else if (['1', '2', '3', '4', '5'].includes(k)) void useSlot(Number(k) - 1);
       else if (k === 'e' && !e.repeat) void interact();
       else if (!e.repeat && ABILITY_BY_KEY.has(k) && !['f', 'r'].includes(k)) fireAbility(ABILITY_BY_KEY.get(k)!.id);
       else if (k === 'enter' || k === 't') {
@@ -1437,6 +1489,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         input.current.skill = false;
         player.max = maxHpNow();
         if (player.hp < player.max && player.regen > 5) player.hp = Math.min(player.max, player.hp + player.max * 0.03 * dt);
+        if (effects.heal > wall && Math.hypot(player.x - effects.healX, player.z - effects.healZ) < HEAL_REACH) player.hp = Math.min(player.max, player.hp + player.max * effects.healRate * dt);
         if (inTown) player.hp = Math.min(player.max, player.hp + player.max * 0.12 * dt);
       }
       avatar.group.position.set(player.x, player.boat ? SEA_LEVEL + 0.7 : player.swim ? player.y - 0.9 + Math.sin(t * 3) * 0.1 : player.y, player.z);
@@ -1497,6 +1550,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
 
       // monsters
       const ghost = effects.ghost > wall;
+      const decoyOn = effects.decoy > wall;
       for (const f of foes.values()) {
         const dx = player.x - f.x;
         const dz = player.z - f.z;
@@ -1504,7 +1558,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         let tx = f.wander.x;
         let tz = f.wander.z;
         let sp = f.m.speed * 0.35;
-        const chasing = player.dead <= 0 && !inTown && !ghost && !player.boat && d < (f.m.ranged ? 22 : 15) && player.y - groundHeight(player.x, player.z) < 12 && Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38;
+        const lured = decoyOn && Math.hypot(f.x - effects.decoyX, f.z - effects.decoyZ) < DECOY_REACH;
+        const chasing = !lured && player.dead <= 0 && !inTown && !ghost && !player.boat && d < (f.m.ranged ? 22 : 15) && player.y - groundHeight(player.x, player.z) < 12 && Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38;
         if (chasing) {
           const keepAway = f.m.ranged ? f.m.ranged * 0.7 : 1.4 + f.m.size;
           if (d > keepAway) {
@@ -1515,6 +1570,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         } else {
           f.wander.t -= dt;
           if (f.wander.t <= 0) f.wander = { x: f.spawn.x + (Math.random() - 0.5) * 14, z: f.spawn.z + (Math.random() - 0.5) * 14, t: 2 + Math.random() * 3 };
+        }
+        if (lured) {
+          tx = effects.decoyX;
+          tz = effects.decoyZ;
+          sp = Math.hypot(f.x - tx, f.z - tz) > 1.5 + f.m.size ? f.m.speed * 1.35 : 0;
         }
         const vx = tx - f.x;
         const vz = tz - f.z;
@@ -1969,9 +2029,41 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           ⚔
         </HoldButton>
       </div>
-      <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · 1-3 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
+      <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · 1-5 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
 
       {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" secret={prog.relics.length >= RELICS.length} onClose={() => setPanel(null)} />}
+      {panel === 'warp' && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>🌀 Warp Crystal: where to?</h2>
+            <small>You can warp to any town you’ve found, or your house. Each warp uses one charge.</small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          <div className="world-cards">
+            {(() => {
+              const s = ctl.current?.state();
+              const found = s ? TOWNS.filter((t) => isSeen(s.seen, cellOf(t.x, t.z))) : [];
+              return (
+                <>
+                  {s?.house && (
+                    <button className="ability-btn" onClick={() => ctl.current?.warp('house')}>
+                      🏠 My house
+                    </button>
+                  )}
+                  {found.map((t) => (
+                    <button key={t.id} className="ability-btn story-skip" onClick={() => ctl.current?.warp(t.id)}>
+                      🏘 {t.name} <small>({Math.round(Math.hypot(t.x - s!.x, t.z - s!.z))} m)</small>
+                    </button>
+                  ))}
+                  {found.length === 0 && !s?.house && <p>You haven’t found any towns yet.</p>}
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
       {panel === 'monsters' && <MonsterBook kills={prog.kills} onClose={() => setPanel(null)} />}
       {panel === 'items' && <ItemBook catalog={catalog.length ? catalog : ITEMS.map((i) => ({ id: i.id, owners: 0, cap: i.cap }))} mine={prog.owned} onClose={() => setPanel(null)} />}
       {panel === 'avatar' && <AvatarCreator initial={prog.look} onSave={async (look) => (ctl.current ? ctl.current.saveLook(look) : 'Not saved.')} onClose={() => setPanel(null)} />}
@@ -2100,7 +2192,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           )}
           {npc.kind === 'navigator' && boat && (
             <>
-              <p>There’s no warping between islands. Swim (slowly), fly while your energy lasts (jump, then jump again in the air), or sail.</p>
+              <p>The only warp is a rare Warp Crystal card, and it only takes you to towns you’ve found. Otherwise swim (slowly), fly while your stamina lasts (jump, then jump again in the air), or sail.</p>
               <article className="world-card">
                 <header style={{ background: '#7dd3fc' }}>
                   <b>⛵ {boat.name}</b>
@@ -2162,7 +2254,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               <li>Every monster lives in a habitat: burrows, nests, dens, webs, ponds, hives, ruins, ice caves, lava vents and old groves. Find the habitat and you’ll find the group.</li>
               <li>The landmarks (pyramid, temple, giant trees, lighthouse) can be climbed. Jump from step to step.</li>
               <li>Each level gives you {POINTS_PER_LEVEL} stat points (📈). Mastery with a hero earns 💠 crystals for new attack styles.</li>
-              <li>No warping: swim, fly (jump twice) or buy a Navigator’s boat. Islands far out are tougher.</li>
+              <li>Swim, fly (jump twice) or buy a Navigator’s boat. The only warp is a rare 🌀 Warp Crystal card, and only to towns you’ve found. Islands far out are tougher.</li>
               <li>Item cards lie on the islands and move every few minutes. Each card has a few uses, then it goes back out into the world.</li>
               <li>Some say three relics hide on three islands, and a fourth island hides in the mist…</li>
             </ul>

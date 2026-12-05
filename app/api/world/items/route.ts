@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
-import type { Effects } from '../../../../lib/worldServer';
+import { type Effects, loadWorld, saveWorld } from '../../../../lib/worldServer';
+import { HOUSE_BY_ID, TOWNS, cellOf, decodeSeen, isSeen } from '../../../../components/world/atlas';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, SPAWN_LIFE_MS, SPAWN_TARGET, type Spawned, pickItem, randomSpot, usesOf } from '../../../../components/world/items';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 //   GET                               the catalog (how many own each card), your cards with their uses left, and the items lying out
 //   POST { action: 'pick', id, x, z } pick up an item you're standing at. If you already have that card, it flies off
 //                                     somewhere else instead (no extra uses)
-//   POST { action: 'use', item }      use one of your cards. When its uses run out it leaves your inventory and goes back
+//   POST { action: 'use', item, to? } use one of your cards (a Warp Crystal needs 'to': a town you've found, or 'house'). When its uses run out it leaves your inventory and goes back
 //                                     out into the world
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const notReady = () => bad('Items aren’t set up yet. The site owner has to run the new SQL.', 503);
@@ -124,6 +125,21 @@ export async function POST(req: NextRequest) {
     if (!item) return bad('Unknown item.');
     const { data: own } = await supabase.from('world_item_owners').select('uses').eq('profile_id', me).eq('item_id', item.id).maybeSingle();
     if (!own) return bad('You don’t have that card.', 403);
+    // the Warp Crystal: the only warp there is, and only to a town you've been to (or your own house)
+    let warpTo: { x: number; z: number; name: string } | null = null;
+    if (item.effect === 'warp') {
+      const to = String(body?.to ?? '');
+      if (to === 'house') {
+        const { data: h } = await supabase.from('world_houses').select('house_id').eq('profile_id', me).maybeSingle();
+        const found = h ? HOUSE_BY_ID.get((h as { house_id: string }).house_id) : null;
+        if (found) warpTo = { x: found.house.x + Math.sin(found.house.yaw) * 4.5, z: found.house.z + Math.cos(found.house.yaw) * 4.5, name: 'your house' };
+      } else {
+        const town = TOWNS.find((t) => t.id === to);
+        const { world } = await loadWorld(me);
+        if (town && isSeen(decodeSeen(world.seen), cellOf(town.x, town.z))) warpTo = { x: town.x, z: town.z + 3, name: town.name };
+      }
+      if (!warpTo) return bad('You can only warp to a town you’ve found, or your house.');
+    }
     const { data: row } = await supabase.from('world_players').select('effects').eq('profile_id', me).maybeSingle();
     if (!row) return bad('Enter the world first.', 400);
     const effects: Effects = { ...((row as { effects?: Effects | null }).effects ?? {}) };
@@ -145,8 +161,15 @@ export async function POST(req: NextRequest) {
     if (item.effect === 'pvpGuard') effects.pvpGuard = until;
     if (item.effect === 'fireGuard') effects.guard = until;
     effects.cd = item.effect === 'reset' ? {} : cd;
-    await supabase.from('world_players').update({ effects }).eq('profile_id', me);
-    return NextResponse.json({ ok: true, item: item.id, uses: Math.max(0, left), gone: left <= 0, until, ...(left <= 0 ? { message: `That was ${item.name}’s last use. It’s gone back out into the world.` } : {}) });
+    await supabase.from('world_players').update({ effects, ...(warpTo ? { x: warpTo.x, z: warpTo.z } : {}) }).eq('profile_id', me);
+    if (warpTo) {
+      // your saved position moves too, so the anti-warp check knows this jump was allowed
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { world } = await loadWorld(me);
+        if (await saveWorld(me, { ...world, pos: { x: warpTo.x, z: warpTo.z, at: Date.now() } })) break;
+      }
+    }
+    return NextResponse.json({ ok: true, item: item.id, uses: Math.max(0, left), gone: left <= 0, until, ...(warpTo ? { warp: warpTo } : {}), ...(left <= 0 ? { message: `That was ${item.name}’s last use. It’s gone back out into the world.` } : {}) });
   }
   return bad('Unknown action.');
 }

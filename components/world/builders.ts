@@ -603,6 +603,20 @@ export function buildItemModel(id: string, color: string): THREE.Group {
     case 'timeshard': { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: '#67e8f9', emissive: '#22d3ee', emissiveIntensity: 0.6, transparent: true, opacity: 0.9 })); m.scale.y = 1.6; m.position.y = 0.9; g.add(m); break; }
     case 'starfruit': for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 6), new THREE.MeshStandardMaterial({ color: '#fde047', ...shiny })); const a = (i / 5) * Math.PI * 2; c.position.set(Math.cos(a) * 0.3, 0.8 + Math.sin(a) * 0.3, 0); c.rotation.z = a - Math.PI / 2; g.add(c); } break;
     case 'wardencrown': g.add(box(0.9, 0.3, 0.9, '#fbbf24', 0.5, 0, 0, shiny)); for (const [x, z] of [[-0.35, 0.35], [0.35, 0.35], [-0.35, -0.35], [0.35, -0.35]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 6), new THREE.MeshStandardMaterial({ color: '#fbbf24' })); c.position.set(x, 0.8, z); g.add(c); } break;
+    case 'warpcrystal': {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#7c3aed', emissiveIntensity: 0.7 }));
+      m.scale.y = 1.5;
+      m.position.y = 0.95;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.06, 8, 32), new THREE.MeshStandardMaterial({ color: '#e9d5ff', emissive: '#c084fc', emissiveIntensity: 0.6 }));
+      ring.rotation.x = Math.PI / 2.4;
+      ring.position.y = 0.95;
+      g.add(m, ring);
+      break;
+    }
+    case 'blinkstone': { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: '#22d3ee', emissive: '#06b6d4', emissiveIntensity: 0.6, flatShading: true })); m.position.y = 0.6; g.add(m); break; }
+    case 'stormtotem': g.add(box(0.3, 1.3, 0.3, '#78350f', 0.65), box(0.6, 0.15, 0.6, '#57534e', 0.08), sphere(0.32, '#fde047', 1.45, 0, 0, { emissive: '#facc15', emissiveIntensity: 0.8 })); break;
+    case 'healtotem': { const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.7, 7), new THREE.MeshStandardMaterial({ color: '#4ade80', ...shiny })); leaf.position.y = 1.35; g.add(box(0.25, 1.1, 0.25, '#a16207', 0.55), leaf); break; }
+    case 'decoydoll': g.add(box(0.5, 0.7, 0.3, '#f472b6', 0.45), sphere(0.25, '#fde68a', 1.0), box(0.15, 0.4, 0.15, '#f472b6', 0.45, -0.35), box(0.15, 0.4, 0.15, '#f472b6', 0.45, 0.35)); break;
     default: g.add(sphere(0.4, color, 0.6, 0, 0, shiny));
   }
   return g;
