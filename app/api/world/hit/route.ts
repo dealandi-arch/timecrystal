@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
-import { type Effects, active, loadWorld, levelOfWorld } from '../../../../lib/worldServer';
+import { type Effects, active, addProficiency, loadWorld, levelOfWorld, saveWorld } from '../../../../lib/worldServer';
 import { playerDamage } from '../../../../components/world/rules';
-import { smithBonus, statBonus } from '../../../../components/world/economy';
+import { PROFICIENCY_FOR, proficiencyBonus, smithBonus, statBonus } from '../../../../components/world/economy';
 import { townAt } from '../../../../components/world/atlas';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   if (mine.last_hit_at && now - new Date(mine.last_hit_at).getTime() < MIN_GAP_MS) return NextResponse.json({ damage: 0 });
 
   const { world } = await loadWorld(me);
-  let damage = playerDamage(Math.max(1, levelOfWorld(world), mine.level)) * statBonus(world.stats ?? {}).damage * smithBonus(world.smith ?? 0);
+  let damage = playerDamage(Math.max(1, levelOfWorld(world), mine.level)) * statBonus(world.stats ?? {}).damage * smithBonus(world.smith ?? 0) * proficiencyBonus(world.hero ? world.mastery?.[world.hero] ?? 0 : 0);
   if (active(mine.effects?.pvpDamage, now)) damage *= 1.5;
   if (active(theirs.effects?.pvpGuard, now)) damage *= 0.5;
   if (active(theirs.effects?.guard, now)) damage *= 0.4;
@@ -60,7 +60,12 @@ export async function POST(req: NextRequest) {
     const { data: fresh } = await supabase.from('world_players').select('pending').eq('profile_id', target).maybeSingle();
     const before = Number((fresh as { pending?: number } | null)?.pending ?? 0);
     const { data: done } = await supabase.from('world_players').update({ pending: before + damage }).eq('profile_id', target).eq('pending', before).select('profile_id');
-    if (done?.length) return NextResponse.json({ damage });
+    if (done?.length) {
+      // a landed hit in a real fight raises your hero's proficiency a little (best effort: a busy save is skipped)
+      const w = JSON.parse(JSON.stringify(world));
+      if (addProficiency(w, w.hero, PROFICIENCY_FOR.pvpHit)) await saveWorld(me, w).catch(() => false);
+      return NextResponse.json({ damage });
+    }
   }
   return NextResponse.json({ damage: 0 });
 }

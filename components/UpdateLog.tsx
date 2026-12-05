@@ -5,12 +5,30 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '28';
+export const CURRENT_UPDATE = '29';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '💥',
+    title: 'Attacks you can really see',
+    text: 'Every attack in the island world is now solid and glowing, so it shows up against the sky: bullets with a white-hot core and a trail, thick beams, sweeping sword slashes, domes with glowing edges, meteors with fiery tails. Hits burst into sparks where they land, specials shake the screen, and you flash red when something hits you. Shots really fly: they only hurt what they reach.',
+    href: '/world',
+  },
+  {
+    icon: '✦',
+    title: 'Hero proficiency',
+    text: 'Every hero now has its own proficiency, from Untrained up to Legend, earned by beating things with that hero: monsters (tougher ones give more), new kinds for your monster book, the Warden, bounties, relics, the Secret Isle and hits in PvP. Each rank makes that hero hit 4% harder and pays 💠 Mastery Crystals.',
+    href: '/world',
+  },
+  {
+    icon: '🔍',
+    title: 'Zoom the map, and chat that works',
+    text: 'Zoom the world map with the mouse wheel, a pinch or the ＋/－ buttons, and drag to look around. Close up, it redraws sharp and shows landmarks, houses and even the townspeople. Island chat now works for everyone straight away, and it shares the chat with players on the rest of the site.',
+    href: '/world',
+  },
   {
     icon: '🌊',
     title: '51 islands, far apart, and no warping',

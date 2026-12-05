@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
-import { type WorldSave, crystalsOf, levelOfWorld, loadWorld, saveWorld } from '../../../../lib/worldServer';
+import { type WorldSave, addProficiency, crystalsOf, levelOfWorld, loadWorld, saveWorld } from '../../../../lib/worldServer';
 import { godlyOwned, hasEverything } from '../../../../lib/maxedAccounts';
 import { rarityOf } from '../../../../components/rpg/gacha';
 import { CHARACTERS } from '../../../../components/rpg/pixelArt';
 import { NPCS, RELICS, RELIC_REACH, SECRET_SHRINE, TOWNS, npcNear } from '../../../../components/world/atlas';
-import { ART_BY_ID, MAX_SMITH, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
+import { ART_BY_ID, MAX_SMITH, PROFICIENCY, PROFICIENCY_FOR, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
 import { cleanLook } from '../../../../components/world/look';
 import { ITEM_BY_ID, usesOf } from '../../../../components/world/items';
 
@@ -96,7 +96,8 @@ export async function POST(req: NextRequest) {
       w.xp = (w.xp ?? 0) + b.xp;
       w.bountyDone = [...(w.bountyDone ?? []).slice(-40), `${b.town}:${b.day}`];
       w.bounty = null;
-      reply = { message: `Bounty done! 🪙${b.coins}, 💠${b.crystals} and ${b.xp} XP.` };
+      const prof = addProficiency(w, w.hero, PROFICIENCY_FOR.bounty(b.xp));
+      reply = { message: `Bounty done! 🪙${b.coins}, 💠${b.crystals}, ${b.xp} XP${prof ? ` and +${prof} ✦ proficiency` : ''}.`, proficiency: prof };
     } else if (action === 'stats') {
       const stats = cleanStats(body?.stats, levelOfWorld(w));
       if (!stats) return bad('You don’t have that many points.');
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest) {
       const hero = String(body?.hero ?? '');
       const art = ART_BY_ID.get(body?.art);
       if (!art || !CHARACTERS.some((c) => c.id === hero)) return bad('Unknown art.');
-      if (masteryLevel(w.mastery?.[hero] ?? 0) < art.needs) return bad(`${art.name} needs mastery ${art.needs} with this hero.`);
+      if (masteryLevel(w.mastery?.[hero] ?? 0) < art.needs) return bad(`${art.name} needs ${PROFICIENCY[art.needs]} proficiency (rank ${art.needs}) with this hero.`);
       if ((w.arts?.[hero] ?? []).includes(art.id)) return bad('You already know it.');
       if (crystals < art.cost) return bad(`It costs 💠${art.cost}. You have 💠${crystals}.`);
       w.crystals = crystals - art.cost;
@@ -139,6 +140,7 @@ export async function POST(req: NextRequest) {
       if (!relic || !at || Math.hypot(relic.x - at.x, relic.z - at.z) > RELIC_REACH + 4) return bad('There’s nothing here.');
       if ((w.relics ?? []).includes(relic.id)) return bad('You already have it.');
       w.relics = [...(w.relics ?? []), relic.id];
+      addProficiency(w, w.hero, PROFICIENCY_FOR.relic);
       reply = { message: w.relics.length === RELICS.length ? '✨ All three relics! The mist round the Secret Isle has lifted.' : `Found the ${relic.name} (${w.relics.length}/${RELICS.length}).` };
     } else if (action === 'secret') {
       if ((w.relics ?? []).length < RELICS.length) return bad('The mist still hides the island.');
@@ -146,6 +148,7 @@ export async function POST(req: NextRequest) {
       const at = await wherePlayerIs(me);
       if (!at || Math.hypot(at.x - SECRET_SHRINE.x, at.z - SECRET_SHRINE.z) > 12) return bad('Reach the shrine on the Secret Isle.');
       w.secretDone = true;
+      addProficiency(w, w.hero, PROFICIENCY_FOR.secret);
       w.crystals = crystals + SECRET_REWARD.crystals;
       w.coins = coins + SECRET_REWARD.coins;
       const crown = ITEM_BY_ID.get('wardencrown')!;
@@ -156,7 +159,7 @@ export async function POST(req: NextRequest) {
     } else return bad('Unknown action.');
 
     if (await saveWorld(me, w)) {
-      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0 });
+      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {} });
     }
   }
   return bad('Busy. Try again.', 409);

@@ -40,7 +40,7 @@ import {
 } from './atlas';
 import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn } from './monsters';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
-import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, maxEnergy, pointsFor, smithBonus, smithCost, spent, statBonus } from './economy';
+import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, maxEnergy, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
 import { COLORS, type Look, SKINS } from './look';
 import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
 import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
@@ -156,7 +156,8 @@ interface Bit {
 
 const LOCAL_SAVE = 'timeCrystalWorldGuest';
 const STICK_KEY = 'timeCrystalWorldStick';
-const CHAT = 'island';
+// the island chat is the site's everyone-chat, so it works straight away and players on the site can talk to you
+const CHAT = 'world';
 const MAX_LIVE_FOES = 60;
 const bar3 = (a: string[]) => [a[0] ?? '', a[1] ?? '', a[2] ?? ''];
 const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null };
@@ -562,7 +563,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           const d = await r.json();
           const before = P.crystals;
           merge({ coins: d.coins, crystals: d.crystals, mastery: d.mastery });
-          if (P.crystals > before) say(`💠 Mastery up! +${P.crystals - before} Mastery Crystals`);
+          if (P.crystals > before) say(`💠 Proficiency rank up! +${P.crystals - before} Mastery Crystals`);
           publish();
         } else window.localStorage.setItem(LOCAL_SAVE, JSON.stringify({ xp: P.xp, seen: encodeSeen(seen), monsters: P.kills, pos }));
       } catch {
@@ -583,6 +584,18 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         combat.ring(player.x, player.z, 7, '#fde047', 0.9);
         shatter(player.x, player.y + 2, player.z, 24, '#fde047', '#ffffff');
         publish();
+      }
+    }
+    // proficiency: counted here as you fight (the server keeps the real total, and pays crystals for each rank)
+    function earnProficiency(points: number, x: number, z: number) {
+      if (!signedIn || points <= 0) return;
+      const before = masteryLevel(P.mastery[heroId] ?? 0);
+      P.mastery = { ...P.mastery, [heroId]: (P.mastery[heroId] ?? 0) + points };
+      number(x, Math.max(groundHeight(x, z), 0) + 5.4, z, `+${points} ✦`, '#c4b5fd');
+      const after = masteryLevel(P.mastery[heroId]);
+      if (after > before) {
+        say(`${PROFICIENCY_ICON[after]} ${hero.name} is now ${PROFICIENCY[after]}! (+${4 * after}% damage)`);
+        combat.ring(player.x, player.z, 9, '#c4b5fd', 1);
       }
     }
     const xpOf = (m: Monster) => {
@@ -631,6 +644,12 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       if (dmg <= 0) return;
       player.hp -= dmg;
       player.regen = 0;
+      shakeAmt = Math.max(shakeAmt, 0.35);
+      if (flashRef.current) {
+        flashRef.current.style.background = '#ef4444';
+        flashRef.current.style.opacity = '0.3';
+      }
+      combat.impact(player.x, player.z, '#ef4444', false);
       number(player.x, player.y + 4.4, player.z, `-${Math.round(dmg)}`, '#f87171');
       if (player.hp <= 0) die();
     }
@@ -662,7 +681,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       P.kills[f.m.id] = (P.kills[f.m.id] ?? 0) + 1;
       unsavedKills[f.m.id] = (unsavedKills[f.m.id] ?? 0) + 1;
       if (P.kills[f.m.id] === 1) say(`📖 New in your monster book: ${f.m.name}`);
-      gain(xpOf(f.m), f.x, f.z);
+      const xpGot = xpOf(f.m);
+      gain(xpGot, f.x, f.z);
+      earnProficiency(xpGot + Math.min(xpGot * 2, PROFICIENCY_FOR.kill(f.m.level) + (f.m.id === 'warden' ? PROFICIENCY_FOR.warden : 0) + (P.kills[f.m.id] === 1 ? PROFICIENCY_FOR.firstOfKind : 0)), f.x, f.z);
       publish();
     }
 
@@ -683,8 +704,10 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         f.z += (z - f.z) * 0.25 * k;
       },
     });
+    let shakeAmt = 0;
     const combat = new WorldCombat({
       scene,
+      shake: (n) => (shakeAmt = Math.max(shakeAmt, n)),
       targets: () => [...foes.values()].map(asTarget),
       player,
       ground: (x, z) => Math.max(groundHeight(x, z), SEA_LEVEL),
@@ -694,7 +717,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         player.z = m.z;
       },
     });
-    const dmgMult = () => bonus().damage * smithBonus(P.smith) * (effects.dmg > Date.now() ? effects.dmgMult : 1);
+    const dmgMult = () => bonus().damage * smithBonus(P.smith) * proficiencyBonus(P.mastery[heroId] ?? 0) * (effects.dmg > Date.now() ? effects.dmgMult : 1);
     const remotes = new Map<string, Remote>();
     function attack() {
       if (player.attack > 0 || player.dead > 0 || panelRef.current) return;
@@ -1584,6 +1607,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       tmp.set(player.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist, player.y + 2.5 + Math.sin(camPitch) * camDist, player.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist);
       tmp.y = Math.max(tmp.y, groundHeight(tmp.x, tmp.z) + 1.2, SEA_LEVEL + 1);
       camera.position.lerp(tmp, Math.min(1, dt * 10));
+      if (shakeAmt > 0.01) {
+        camera.position.x += (Math.random() - 0.5) * shakeAmt;
+        camera.position.y += (Math.random() - 0.5) * shakeAmt;
+        shakeAmt *= Math.max(0, 1 - dt * 9);
+      }
       camera.lookAt(player.x, player.y + 2.4, player.z);
       sun.position.set(player.x + 25, player.y + 45, player.z + 18);
       sun.target.position.set(player.x, player.y, player.z);
@@ -1700,7 +1728,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       <div className="world-hud">
         <div className="world-bars">
           <strong>
-            {meName} · Lv {hud.level} · 🪙{prog.coins.toLocaleString()} · 💠{prog.crystals}
+            {meName} · Lv {hud.level} · {PROFICIENCY_ICON[mLevel]} {PROFICIENCY[mLevel]} · 🪙{prog.coins.toLocaleString()} · 💠{prog.crystals}
           </strong>
           <div className="world-bar hp" title="Health">
             <i style={{ width: `${(hud.hp / Math.max(1, hud.maxHp)) * 100}%` }} />
@@ -1805,10 +1833,17 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               onSubmit={async (e) => {
                 e.preventDefault();
                 const text = draft.trim();
-                if (!text) return;
+                if (!text) {
+                  (document.activeElement as HTMLElement | null)?.blur();
+                  return;
+                }
                 setDraft('');
                 const problem = await ctl.current?.chat(text);
-                if (problem) setToast({ text: problem, id: Date.now() });
+                if (problem) {
+                  setDraft(text); // keep what you wrote
+                  setToast({ text: problem, id: Date.now() });
+                  return;
+                }
                 (document.activeElement as HTMLElement | null)?.blur();
               }}
             >
@@ -1912,12 +1947,15 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             <small className="gacha-fine">Adding points is free; taking any back costs 💠2.</small>
           </p>
           <h3>
-            Mastery with this hero: level {mLevel}/10{' '}
-            <small>
-              ({mastery.toLocaleString()} XP{mLevel < 10 ? `, next at ${MASTERY_LEVELS[mLevel + 1].toLocaleString()}` : ''})
-            </small>
+            ✦ Proficiency: {PROFICIENCY_ICON[mLevel]} {PROFICIENCY[mLevel]} <small>(rank {mLevel}/10 · +{4 * mLevel}% damage)</small>
           </h3>
-          <p className="gacha-fine">Fighting with a hero raises its mastery. Each mastery level gives you 💠 Mastery Crystals. Spend them on new ways to attack, or on changing your island hero (💠{SWITCH_COST}).</p>
+          <div className="world-bar prof" title="Proficiency">
+            <i style={{ width: `${mLevel >= 10 ? 100 : Math.min(100, ((mastery - MASTERY_LEVELS[mLevel]) / (MASTERY_LEVELS[mLevel + 1] - MASTERY_LEVELS[mLevel])) * 100)}%` }} />
+            <span>{mLevel >= 10 ? `${mastery.toLocaleString()} ✦ · top rank` : `${mastery.toLocaleString()} / ${MASTERY_LEVELS[mLevel + 1].toLocaleString()} ✦ to ${PROFICIENCY[mLevel + 1]}`}</span>
+          </div>
+          <p className="gacha-fine">
+            Each hero has its own proficiency, earned by beating things with that hero: every monster (+{PROFICIENCY_FOR.kill(10)} for a level 10 one, more for tougher ones), each new kind for your monster book (+{PROFICIENCY_FOR.firstOfKind}), the Warden (+{PROFICIENCY_FOR.warden.toLocaleString()}), bounties (twice their XP), relics (+{PROFICIENCY_FOR.relic}), the Secret Isle (+{PROFICIENCY_FOR.secret.toLocaleString()}) and hits on players in PvP (+{PROFICIENCY_FOR.pvpHit}). All your XP counts too. Every rank adds 4% damage and pays 💠 Mastery Crystals, for new attack styles or changing your island hero (💠{SWITCH_COST}).
+          </p>
           <div className="world-cards">
             {ARTS.map((a) => {
               const has = (prog.arts[heroId] ?? []).includes(a.id);
@@ -1927,7 +1965,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
                     <b>
                       {a.icon} {a.name}
                     </b>
-                    <small>mastery {a.needs}</small>
+                    <small>{PROFICIENCY[a.needs]}</small>
                   </header>
                   <p>{a.blurb}</p>
                   {has ? (

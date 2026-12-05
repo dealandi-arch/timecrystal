@@ -112,6 +112,34 @@ export function masteryLevel(points: number): number {
 }
 // crystals for reaching a mastery level (each level pays its own number)
 export const crystalsForMastery = (level: number) => level;
+
+// Proficiency is how the game shows a hero's mastery: a rank per hero, earned by beating things with that hero. Every
+// rank makes that hero hit 4% harder in the island world.
+export const PROFICIENCY = ['Untrained', 'Novice', 'Apprentice', 'Adept', 'Skilled', 'Expert', 'Veteran', 'Elite', 'Master', 'Grandmaster', 'Legend'];
+export const PROFICIENCY_ICON = ['▫️', '🥉', '🥈', '🥇', '🔷', '🔶', '💎', '👑', '🌟', '🌌', '🔥'];
+export const proficiencyBonus = (points: number) => 1 + 0.04 * masteryLevel(points);
+// What beating things is worth, on top of the XP itself
+export const PROFICIENCY_FOR = {
+  kill: (monsterLevel: number) => 2 + Math.round(monsterLevel * 1.5), // every monster
+  firstOfKind: 150, // a new page in your monster book
+  warden: 3000, // the Secret Isle's guardian
+  bounty: (xp: number) => xp * 2,
+  relic: 800,
+  secret: 5000,
+  pvpHit: 12, // a hit on another player with PvP on
+};
+// Proficiency from monsters can't be more than twice the XP you earned with them, so made-up kills earn nothing.
+export function proficiencyFromKills(kills: Record<string, number>, levelOf: (id: string) => number | undefined, before: Record<string, number>, xpGain: number): number {
+  let points = 0;
+  for (const [id, n] of Object.entries(kills)) {
+    const level = levelOf(id);
+    if (level === undefined || n <= 0) continue;
+    points += n * PROFICIENCY_FOR.kill(level);
+    if (id === 'warden') points += n * PROFICIENCY_FOR.warden;
+    if (!(before[id] > 0)) points += PROFICIENCY_FOR.firstOfKind;
+  }
+  return Math.min(points, Math.max(0, xpGain) * 2);
+}
 export type ArtId = 'twin' | 'wide' | 'overdrive' | 'afterimage' | 'ultimate';
 export const ARTS: { id: ArtId; name: string; icon: string; needs: number; cost: number; blurb: string }[] = [
   { id: 'twin', name: 'Twin Cast', icon: '♊', needs: 2, cost: 3, blurb: 'Your special goes off twice.' },

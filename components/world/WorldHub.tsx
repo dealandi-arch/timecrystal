@@ -8,7 +8,7 @@ import { useProfile } from '../profile/ProfileContext';
 import { useProgression } from '../profile/ProgressionContext';
 import { shownName } from '../profile/displayName';
 import { ISLANDS } from './atlas';
-import { SWITCH_COST } from './economy';
+import { PROFICIENCY, PROFICIENCY_ICON, SWITCH_COST, masteryLevel } from './economy';
 
 // Three.js only loads when the island opens.
 const WorldGame = dynamic(() => import('./WorldGame'), { ssr: false, loading: () => <p>Sailing to the islands…</p> });
@@ -19,7 +19,7 @@ export default function WorldHub() {
   const { levelOf } = useProgression();
   const [hero, setHero] = useState<string | null>(null);
   const [appearance, setAppearance] = useState<Appearance>('human');
-  const [saved, setSaved] = useState<{ hero: string | null; crystals: number } | null>(null);
+  const [saved, setSaved] = useState<{ hero: string | null; crystals: number; mastery: Record<string, number> } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export default function WorldHub() {
       const r = await fetch('/api/world', { cache: 'no-store' });
       if (r.ok) {
         const d = await r.json();
-        setSaved({ hero: d.hero ?? null, crystals: d.crystals ?? 0 });
+        setSaved({ hero: d.hero ?? null, crystals: d.crystals ?? 0, mastery: d.mastery ?? {} });
       }
     } catch {
       /* not known yet */
@@ -53,7 +53,7 @@ export default function WorldHub() {
       const r = await fetch('/api/world/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'hero', hero: id }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) return setProblem(d?.error ?? 'Couldn’t pick that hero.');
-      setSaved({ hero: id, crystals: d.crystals ?? saved?.crystals ?? 0 });
+      setSaved({ hero: id, crystals: d.crystals ?? saved?.crystals ?? 0, mastery: saved?.mastery ?? {} });
       setPending(null);
       setHero(id);
     } catch {
@@ -78,7 +78,7 @@ export default function WorldHub() {
         </p>
         {me && saved?.hero && (
           <p className="gacha-fine">
-            Your island hero is <b>{nameOf(saved.hero)}</b>. Changing to another hero costs 💠{SWITCH_COST} Mastery Crystals (you have 💠{saved.crystals}).{' '}
+            Your island hero is <b>{nameOf(saved.hero)}</b> ({PROFICIENCY_ICON[masteryLevel(saved.mastery[saved.hero] ?? 0)]} {PROFICIENCY[masteryLevel(saved.mastery[saved.hero] ?? 0)]}). Changing to another hero costs 💠{SWITCH_COST} Mastery Crystals (you have 💠{saved.crystals}).{' '}
             <button className="ability-btn" disabled={busy} onClick={() => void enter(saved.hero!)}>
               ▶ Play as {nameOf(saved.hero)}
             </button>

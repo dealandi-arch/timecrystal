@@ -1,7 +1,8 @@
 import { getSupabase } from './supabase';
 import { MAX_WORLD_LEVEL, levelFromXp, xpToReach } from '../components/world/rules';
 import { TOWNS, decodeSeen, encodeSeen, mergeSeen } from '../components/world/atlas';
-import { COINS_PER_XP, START_CRYSTALS, type Stats, crystalsForMastery, masteryLevel } from '../components/world/economy';
+import { COINS_PER_XP, START_CRYSTALS, type Stats, crystalsForMastery, masteryLevel, proficiencyFromKills } from '../components/world/economy';
+import { MONSTER_BY_ID } from '../components/world/monsters';
 import type { Look } from '../components/world/look';
 import { CHARACTERS } from '../components/rpg/pixelArt';
 
@@ -54,6 +55,20 @@ export const crystalsOf = (w: WorldSave) => w.crystals ?? START_CRYSTALS;
 // XP also earns coins, and mastery for the hero you're playing (with crystals each time its mastery level rises).
 // The fastest anyone can travel (a boat), with some room for lag. A saved position further than this from the last
 // one is ignored, so nobody can warp by sending a made-up position.
+// Add proficiency to a hero, paying 💠 Mastery Crystals for every new rank it reaches.
+export function addProficiency(w: WorldSave, hero: string | null | undefined, points: number): number {
+  if (!hero || !(points > 0)) return 0;
+  const mastery = { ...(w.mastery ?? {}) };
+  const before = masteryLevel(mastery[hero] ?? 0);
+  mastery[hero] = (mastery[hero] ?? 0) + Math.round(points);
+  const after = masteryLevel(mastery[hero]);
+  let crystals = crystalsOf(w);
+  for (let l = before + 1; l <= after; l++) crystals += crystalsForMastery(l);
+  w.mastery = mastery;
+  w.crystals = crystals;
+  return Math.round(points);
+}
+
 export const MAX_TRAVEL_SPEED = 45;
 const FIRST_SAVE_REACH = 700;
 export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown; hero?: unknown; pos?: unknown }, now: number): WorldSave {
@@ -65,7 +80,11 @@ export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown;
   if (hero && gain > 0) {
     const mastery = { ...(old.mastery ?? {}) };
     const before = masteryLevel(mastery[hero] ?? 0);
-    mastery[hero] = (mastery[hero] ?? 0) + gain;
+    // proficiency: the XP itself, plus what the monsters you beat are worth (capped by that XP)
+    const kills: Record<string, number> = {};
+    if (add.monsters && typeof add.monsters === 'object')
+      for (const [id, n] of Object.entries(add.monsters as Record<string, unknown>)) kills[id] = Math.min(300, Math.max(0, Math.floor(Number(n)) || 0));
+    mastery[hero] = (mastery[hero] ?? 0) + gain + proficiencyFromKills(kills, (id) => MONSTER_BY_ID.get(id)?.level, old.monsters ?? {}, gain);
     const after = masteryLevel(mastery[hero]);
     let crystals = crystalsOf(old);
     for (let l = before + 1; l <= after; l++) crystals += crystalsForMastery(l);

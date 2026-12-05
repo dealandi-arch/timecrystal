@@ -174,9 +174,30 @@ export interface Spot {
   d: number;
 }
 // Which island a point belongs to (the one it's most inside), if any.
+// A grid of which islands reach into each square of the sea, so finding the island under a point only checks one or
+// two islands (this runs for every bit of ground drawn, so it needs to be quick).
+const ISLAND_CELL = 200;
+let islandGrid: Map<number, Island[]> | null = null;
+const gridKey = (cx: number, cz: number) => cx * 100003 + cz;
+function islandsNear(x: number, z: number): Island[] {
+  if (!islandGrid) {
+    islandGrid = new Map();
+    for (const island of ALL_ISLANDS) {
+      const reach = island.r * 1.4;
+      for (let cx = Math.floor((island.x - reach) / ISLAND_CELL); cx <= Math.floor((island.x + reach) / ISLAND_CELL); cx++)
+        for (let cz = Math.floor((island.z - reach) / ISLAND_CELL); cz <= Math.floor((island.z + reach) / ISLAND_CELL); cz++) {
+          const k = gridKey(cx, cz);
+          const list = islandGrid.get(k);
+          if (list) list.push(island);
+          else islandGrid.set(k, [island]);
+        }
+    }
+  }
+  return islandGrid.get(gridKey(Math.floor(x / ISLAND_CELL), Math.floor(z / ISLAND_CELL))) ?? [];
+}
 export function islandAt(x: number, z: number): Spot | null {
   let best: Spot | null = null;
-  for (const island of ALL_ISLANDS) {
+  for (const island of islandsNear(x, z)) {
     const dx = x - island.x;
     const dz = z - island.z;
     const d = Math.hypot(dx, dz);
