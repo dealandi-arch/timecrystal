@@ -591,6 +591,37 @@ export class WorldCombat {
     if (opts.ultimate) this.ring(p.x, p.z, 26, '#fde047', 0.9);
   }
 
+  // Dash Strike: charge forward, hitting everything in the way once.
+  dash(damage: number, color: string, distance: number) {
+    const p = this.ctx.player;
+    const yaw = this.aim(distance + 4);
+    const dx = Math.sin(yaw);
+    const dz = Math.cos(yaw);
+    const sx = p.x;
+    const sz = p.z;
+    for (const t of this.alive()) {
+      const along = (t.x - sx) * dx + (t.z - sz) * dz;
+      const across = Math.abs((t.x - sx) * dz - (t.z - sz) * dx);
+      if (along > -1 && along < distance + 1 && across < 2.2 + t.size * 0.5) this.strike(t, damage, true, color);
+    }
+    this.ctx.movePlayer(sx + dx * distance, sz + dz * distance);
+    this.beamLine(sx, sz, p.x, p.z, color, 1.2, 0.4);
+    this.ring(p.x, p.z, 4, color, 0.3);
+    this.shake(0.3);
+  }
+  // Shockwave: a blast all round you that throws enemies back.
+  shockwave(damage: number, color: string, radius: number) {
+    const p = this.ctx.player;
+    this.dome(p.x, p.z, radius, color, 0.5);
+    this.ring(p.x, p.z, radius * 1.2, lighter(color), 0.6);
+    for (const t of this.alive())
+      if (Math.hypot(t.x - p.x, t.z - p.z) <= radius + t.size * 0.5) {
+        this.strike(t, damage, true, color);
+        t.pull?.(p.x, p.z, -3); // pushed away
+      }
+    this.shake(0.45);
+  }
+
   // Leap to the nearest enemy, then on to the next, hitting each.
   private blitz(damage: number, color: string, chain: number, reach: number) {
     const p = this.ctx.player;

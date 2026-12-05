@@ -5,12 +5,24 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '29';
+export const CURRENT_UPDATE = '30';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🪽',
+    title: 'Every hero flies their own way',
+    text: 'Flight now depends on your hero. Rarer heroes fly faster and longer, quick heroes are speedy but tire sooner, and sturdy ones fly for ages. Some have their own style: Avcooon’s Space Fold is the fastest of all, Parkster’s Parkour Glide is really quick, Nimbus rides a cloud with huge stamina, and Gamer has a jetpack. Going up or flying straight uses stamina at the same rate, and dropping (Shift, or ⤓ on a phone) fills it back up.',
+    href: '/world',
+  },
+  {
+    icon: '🎛',
+    title: 'An ability bar',
+    text: 'Five moves, each on its own key, each with its own cooldown shown on the bar: F attack, R special, G Dash Strike (charge through enemies), V Shockwave (a blast that throws them back) and C Ultimate (your special at full power, unlocked at Adept proficiency). On a phone or iPad, just tap them.',
+    href: '/world',
+  },
   {
     icon: '💥',
     title: 'Attacks you can really see',

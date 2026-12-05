@@ -40,12 +40,14 @@ import {
 } from './atlas';
 import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn } from './monsters';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
-import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, maxEnergy, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
+import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
 import { COLORS, type Look, SKINS } from './look';
 import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
 import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
 import { type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, openLive, sampleAt } from './realtime';
 import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
+import { DROP_SPEED, GROUND_REFILL, START_COST, flightOf, flightStep } from './flight';
+import { ABILITIES, ABILITY_BY_KEY, type AbilityId, DASH_DISTANCE, WAVE_RADIUS } from './abilities';
 import { levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
 
 // The open world: 51 islands far apart in one shared world, with a secret one hidden in the mist. No warping: swim,
@@ -95,6 +97,8 @@ interface Hud {
   online: number;
   live: boolean;
   cds: number[];
+  abilities: { id: AbilityId; left: number; total: number; locked: boolean }[];
+  flightName: string;
   boosts: { icon: string; left: number }[];
 }
 interface ChatLine {
@@ -108,6 +112,7 @@ interface Ctl {
   useSlot: (i: number) => void;
   useWare: (id: string) => void;
   interact: () => void;
+  ability: (id: AbilityId) => void;
   act: (body: Record<string, unknown>) => Promise<string>;
   saveLook: (look: Look) => Promise<string | null>;
   chat: (text: string) => Promise<string | null>;
@@ -195,11 +200,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const flashRef = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<Ctl | null>(null);
-  const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false, jumpTap: false });
+  const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false, jumpTap: false, descend: false });
   const panelRef = useRef<string | null>(null);
   const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | null>(null);
   const [npc, setNpc] = useState<Npc | null>(null);
-  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0], boosts: [] });
+  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0], boosts: [], abilities: [], flightName: '' });
   const [prog, setProg] = useState<Prog>(EMPTY_PROG);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [bar, setBar] = useState<string[]>(['', '', '']);
@@ -340,7 +345,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     }
 
     // ----- you: the same body the climbing rules move -----
-    const player = { x: START_TOWN.x, z: START_TOWN.z + 3, y: 0, vy: 0, coyote: 0, buffer: 0, yaw: Math.PI, hp: 100, max: 100, attack: 0, skill: 0, regen: 0, swing: 0, grounded: true, dead: 0, pvp: false, swim: false, energy: 100, flying: false, boat: false, vx: 0, vz: 0 };
+    const player = { x: START_TOWN.x, z: START_TOWN.z + 3, y: 0, vy: 0, coyote: 0, buffer: 0, yaw: Math.PI, hp: 100, max: 100, attack: 0, skill: 0, regen: 0, swing: 0, grounded: true, dead: 0, pvp: false, swim: false, energy: 100, flying: false, boat: false, vx: 0, vz: 0, outOfStamina: false, flyMode: 'straight' as 'up' | 'down' | 'straight' };
+    const style = flightOf(heroId);
+    const staminaMax = () => style.stamina + Math.min(100, (P.stats.agility ?? 0) * 2);
     player.y = Math.max(groundHeight(player.x, player.z), SEA_LEVEL - 0.4);
     let avatar = avatarOf(heroId, null, appearance);
     scene.add(avatar.group);
@@ -546,7 +553,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       }
       player.max = maxHpNow();
       player.hp = player.max;
-      player.energy = maxEnergy(P.stats.agility);
+      player.energy = staminaMax();
       reveal(seen, player.x, player.z, 80);
       publish();
     }
@@ -722,6 +729,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     function attack() {
       if (player.attack > 0 || player.dead > 0 || panelRef.current) return;
       player.attack = Math.max(0.18, weapon.cooldownMs / 1000) * (arts().includes('overdrive') ? 0.8 : 1);
+      attackTotal = player.attack;
       player.swing = 0.25;
       const damage = playerDamage(level(), power) * dmgMult();
       combat.basic(damage, effectColor, { afterimage: arts().includes('afterimage'), blitz: heroId === 'parkster' });
@@ -752,6 +760,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       if (player.skill > 0 || player.dead > 0 || panelRef.current) return;
       const a = arts();
       player.skill = specialCooldown(weapon) * bonus().skillCooldown * (a.includes('overdrive') ? 0.7 : 1);
+      skillTotal = player.skill;
       const damage = skillDamage(level(), power) * specialScale(weapon) * dmgMult() * bonus().skillDamage;
       const opts = { wide: a.includes('wide'), ultimate: a.includes('ultimate') };
       combat.special(weapon, damage, opts);
@@ -761,6 +770,31 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         combat.ring(player.x, player.z, 16, glowColor, 0.8);
       }
       say(`✦ ${weapon.name}`);
+    }
+
+    // ----- the ability bar: dash, shockwave and ultimate, each with its own cooldown -----
+    let attackTotal = 0.4;
+    let skillTotal = 1;
+    const abilityUntil: Record<string, number> = {};
+    const rank = () => masteryLevel(P.mastery[heroId] ?? 0);
+    function fireAbility(id: AbilityId) {
+      if (id === 'attack') return attack();
+      if (id === 'special') return skill();
+      if (player.dead > 0 || panelRef.current) return;
+      const a = ABILITIES.find((x) => x.id === id)!;
+      if (a.needsRank && rank() < a.needsRank) return say(`${a.icon} ${a.name} unlocks at ${PROFICIENCY[a.needsRank]} proficiency with this hero.`);
+      const now = Date.now();
+      if ((abilityUntil[id] ?? 0) > now) return;
+      abilityUntil[id] = now + (a.cooldown ?? 5) * 1000 * bonus().skillCooldown;
+      if (id === 'dash') combat.dash(playerDamage(level(), power) * 1.8 * dmgMult(), effectColor, DASH_DISTANCE);
+      if (id === 'wave') combat.shockwave(skillDamage(level(), power) * 0.8 * dmgMult() * bonus().skillDamage, effectColor, WAVE_RADIUS);
+      if (id === 'ult') {
+        const damage = skillDamage(level(), power) * specialScale(weapon) * dmgMult() * bonus().skillDamage * 1.5;
+        combat.special(weapon, damage, { wide: true, ultimate: true });
+        flash(0.6);
+        combat.ring(player.x, player.z, 30, glowColor, 1);
+        say(`🌟 ${weapon.name}: ULTIMATE`);
+      }
     }
 
     // ----- other players, all in one world -----
@@ -1151,6 +1185,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       useSlot: (i) => void useSlot(i),
       useWare: (id) => void useWare(id),
       interact: () => void interact(),
+      ability: (id) => fireAbility(id),
       act,
       saveLook: async (look) => {
         try {
@@ -1199,6 +1234,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       else if (k === 'escape') setPanel(null);
       else if (['1', '2', '3'].includes(k)) void useSlot(Number(k) - 1);
       else if (k === 'e' && !e.repeat) void interact();
+      else if (!e.repeat && ABILITY_BY_KEY.has(k) && !['f', 'r'].includes(k)) fireAbility(ABILITY_BY_KEY.get(k)!.id);
       else if (k === 'enter' || k === 't') {
         e.preventDefault();
         setChatOpen(true);
@@ -1288,7 +1324,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       if (keys.has('arrowleft') || keys.has('q')) camYaw += 2 * dt;
       if (keys.has('arrowright')) camYaw -= 2 * dt;
       const inTown = !!townAt(player.x, player.z);
-      const energyMax = maxEnergy(P.stats.agility);
+      const energyMax = staminaMax();
 
       if (player.dead > 0) {
         player.dead -= dt;
@@ -1311,14 +1347,16 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         jumpWas = jumpHeld;
         const ground = groundHeight(player.x, player.z);
         player.swim = !player.boat && !player.flying && ground < SEA_LEVEL - 0.2 && player.y <= SEA_LEVEL - 0.1;
-        // flying: jump again while in the air to take off; hold jump to climb, let go to glide
-        if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying && player.energy > 10) {
+        // flying: jump again while in the air to take off. Hold jump to go up, hold Shift (or ⤓) to drop, or just fly
+        // straight on. Up and straight use stamina at the same rate; dropping fills it back up.
+        if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying && player.energy > START_COST) {
           player.flying = true;
-          player.vy = FLIGHT.lift;
+          player.vy = style.climb;
         }
+        const descendHeld = !busy && (keys.has('shift') || input.current.descend);
         let speed = baseSpeed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         if (player.boat) speed = BOAT_SPEED;
-        else if (player.flying) speed *= FLIGHT.speed;
+        else if (player.flying) speed = style.speed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         else if (player.swim) speed *= 0.62;
         let dx = 0;
         let dz = 0;
@@ -1350,13 +1388,14 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           const m = slide(player.x, player.z, player.y, dx, dz);
           player.x = m.x;
           player.z = m.z;
-          if (jumpHeld) {
-            player.vy = FLIGHT.lift;
-            player.energy -= FLIGHT.drain * dt;
-          } else {
-            player.vy = Math.max(player.vy - 10 * dt, -3); // a slow glide down
-            player.energy -= FLIGHT.glideDrain * dt;
-          }
+          // out of stamina you drop (and get it back on the way down)
+          const mode = player.energy <= 0 || descendHeld ? 'down' : jumpHeld && player.energy > 0 ? 'up' : 'straight';
+          if (player.energy <= 0) player.outOfStamina = true;
+          if (player.outOfStamina && player.energy > START_COST * 2) player.outOfStamina = false;
+          const flyMode = player.outOfStamina ? 'down' : mode;
+          player.vy = flyMode === 'up' ? style.climb : flyMode === 'down' ? -DROP_SPEED : player.vy * Math.max(0, 1 - dt * 8);
+          player.energy = flightStep(player.energy, energyMax, flyMode, dt);
+          player.flyMode = flyMode;
           const floor = Math.max(floorAt(player.x, player.z, player.y), SEA_LEVEL - 0.4);
           const before = player.y;
           player.y = Math.min(player.y + player.vy * dt, groundHeight(player.x, player.z) + FLIGHT.ceiling);
@@ -1364,11 +1403,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             const roof = headroom(player.x, player.z, before);
             if (player.y + BODY > roof) player.y = roof - BODY;
           }
-          if (player.energy <= 0 || player.y <= floor) {
-            player.flying = false; // out of energy you drop; on touching down you land
-            player.grounded = player.y <= floor;
-            if (player.grounded) player.y = floor;
-            player.vy = Math.min(0, player.vy);
+          if (player.y <= floor) {
+            player.flying = false; // touching down, you land
+            player.grounded = true;
+            player.y = floor;
+            player.vy = 0;
           }
         } else {
           stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: SEA_LEVEL - 0.4 });
@@ -1388,13 +1427,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         player.z = Math.max(-2990, Math.min(2990, player.z));
         player.vx = (player.x - fromX) / Math.max(dt, 0.001);
         player.vz = (player.z - fromZ) / Math.max(dt, 0.001);
-        if (player.grounded && !player.flying) player.energy = Math.min(energyMax, player.energy + FLIGHT.refill * dt);
+        if (player.grounded && !player.flying) player.energy = Math.min(energyMax, player.energy + GROUND_REFILL * dt);
         player.energy = Math.max(0, player.energy);
         player.attack -= dt;
         player.skill -= dt;
         player.regen += dt;
         if (!busy && (keys.has('f') || input.current.attack) && player.attack <= 0) attack();
-        if (!busy && (keys.has('r') || keys.has('x') || input.current.skill) && player.skill <= 0) skill();
+        if (!busy && (keys.has('r') || input.current.skill) && player.skill <= 0) skill();
         input.current.skill = false;
         player.max = maxHpNow();
         if (player.hp < player.max && player.regen > 5) player.hp = Math.min(player.max, player.hp + player.max * 0.03 * dt);
@@ -1652,6 +1691,12 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           online,
           live: !!live,
           cds: barRef.current.map((id) => (id ? Math.max(0, Math.ceil(((cdUntil[id] ?? 0) - wall) / 1000)) : 0)),
+          flightName: `${style.icon} ${style.name}`,
+          abilities: ABILITIES.map((a) => {
+            const left = a.id === 'attack' ? Math.max(0, player.attack) : a.id === 'special' ? Math.max(0, player.skill) : Math.max(0, ((abilityUntil[a.id] ?? 0) - wall) / 1000);
+            const total = a.id === 'attack' ? attackTotal : a.id === 'special' ? skillTotal : (a.cooldown ?? 5) * bonus().skillCooldown;
+            return { id: a.id, left, total, locked: !!a.needsRank && rank() < a.needsRank };
+          }),
           boosts: [
             effects.speed > wall ? { icon: '👢', left: Math.ceil((effects.speed - wall) / 1000) } : null,
             effects.dmg > wall ? { icon: '🥊', left: Math.ceil((effects.dmg - wall) / 1000) } : null,
@@ -1744,7 +1789,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           </div>
           <div className="world-bar energy" title="Flying energy: jump, then jump again in the air">
             <i style={{ width: `${(hud.energy / Math.max(1, hud.maxEnergy)) * 100}%` }} />
-            <span>{hud.flying ? `🕊 Flying ${hud.energy}` : hud.boat ? '⛵ Sailing' : `🪽 ${hud.energy}`}</span>
+            <span>{hud.boat ? '⛵ Sailing' : `${hud.flightName} ${hud.energy}/${hud.maxEnergy}${hud.flying ? ' · flying' : ''}`}</span>
           </div>
           {hud.boosts.length > 0 && (
             <div className="world-boosts">
@@ -1854,6 +1899,30 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       </div>
 
       {stick === 'easy' ? <FloatingStick onMove={setMove} /> : <FixedStick onMove={setMove} />}
+      <div className="world-abilities" role="toolbar" aria-label="Abilities">
+        {hud.abilities.map((s) => {
+          const a = ABILITIES.find((x) => x.id === s.id)!;
+          const share = s.total > 0 ? Math.min(1, s.left / s.total) : 0;
+          return (
+            <button
+              key={a.id}
+              type="button"
+              className={`${s.left > 0.05 ? 'cooling' : 'ready'}${s.locked ? ' locked' : ''}`}
+              style={{ ['--cd' as string]: `${share * 360}deg` }}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                ctl.current?.ability(a.id);
+              }}
+              title={`${a.name} (${a.key}): ${a.blurb}${a.needsRank ? ` Unlocks at ${PROFICIENCY[a.needsRank]} proficiency.` : ''}`}
+              aria-label={`${a.name}, key ${a.key}`}
+            >
+              <span>{s.locked ? '🔒' : a.icon}</span>
+              <kbd>{a.key}</kbd>
+              {s.left > 0.05 && <b>{s.left < 10 ? s.left.toFixed(1) : Math.ceil(s.left)}</b>}
+            </button>
+          );
+        })}
+      </div>
       <div className="world-hotbar">
         {slots.map((item, i) => (
           <button key={i} type="button" disabled={!item} onClick={() => ctl.current?.useSlot(i)} style={item ? { borderColor: RARITY[item.rarity].color } : undefined} title={item ? `${item.name}: ${item.blurb}` : 'Empty: find item cards on the islands'}>
@@ -1888,6 +1957,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         >
           {hud.flying ? '🕊' : '⤒'}
         </HoldButton>
+        {hud.flying && (
+          <HoldButton label="Drop (gets stamina back)" onDown={() => (input.current.descend = true)} onUp={() => (input.current.descend = false)}>
+            ⤓
+          </HoldButton>
+        )}
         <HoldButton className="special" label="Special attack" onDown={() => (input.current.skill = true)}>
           ✦{hud.skill > 0 ? <small>{hud.skill}</small> : null}
         </HoldButton>
@@ -1895,7 +1969,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           ⚔
         </HoldButton>
       </div>
-      <p className="world-help">WASD move · Space jump (climb landmarks step by step; jump again in the air to fly) · Click/F attack · R special · 1-3 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
+      <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · 1-3 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
 
       {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" secret={prog.relics.length >= RELICS.length} onClose={() => setPanel(null)} />}
       {panel === 'monsters' && <MonsterBook kills={prog.kills} onClose={() => setPanel(null)} />}

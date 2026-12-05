@@ -69,7 +69,7 @@ export function addProficiency(w: WorldSave, hero: string | null | undefined, po
   return Math.round(points);
 }
 
-export const MAX_TRAVEL_SPEED = 45;
+export const MAX_TRAVEL_SPEED = 75; // the fastest flier with every speed boost, plus room
 const FIRST_SAVE_REACH = 700;
 export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown; hero?: unknown; pos?: unknown }, now: number): WorldSave {
   const next: WorldSave = { ...old, at: now };
