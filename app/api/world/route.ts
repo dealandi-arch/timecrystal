@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../lib/supabase';
 import { requireSession } from '../../../lib/collectionServer';
-import { loadWorld, mergeWorld, saveWorld } from '../../../lib/worldServer';
+import { crystalsOf, loadWorld, mergeWorld, saveWorld } from '../../../lib/worldServer';
 import { allowedGain, levelFromXp } from '../../../components/world/rules';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
   const { ready, world, name } = await loadWorld(auth.profileId);
-  return NextResponse.json({ xp: world.xp ?? 0, level: levelFromXp(world.xp ?? 0), seen: world.seen ?? '', monsters: world.monsters ?? {}, bar: world.bar ?? [], name, saved: ready, ...(await extras(auth.profileId).catch(() => ({ items: [], house: null }))) });
+  return NextResponse.json({ xp: world.xp ?? 0, level: levelFromXp(world.xp ?? 0), seen: world.seen ?? '', monsters: world.monsters ?? {}, bar: world.bar ?? [], name, saved: ready, coins: world.coins ?? 0, crystals: crystalsOf(world), inv: world.inv ?? {}, smith: world.smith ?? 0, stats: world.stats ?? {}, hero: world.hero ?? null, mastery: world.mastery ?? {}, arts: world.arts ?? {}, look: world.look ?? null, bounty: world.bounty ?? null, bountyDone: world.bountyDone ?? [], relics: world.relics ?? [], secretDone: !!world.secretDone, pos: world.pos ?? null, ...(await extras(auth.profileId).catch(() => ({ items: [], house: null }))) });
 }
 
 export async function POST(req: NextRequest) {
@@ -34,8 +34,8 @@ export async function POST(req: NextRequest) {
     const now = Date.now();
     // The first claim has nothing to compare with, so it only gets the small starting allowance.
     const gain = allowedGain(body?.gained, world.at ? (now - world.at) / 1000 : 0);
-    const next = mergeWorld(world, { gain, seen: body?.seen, monsters: body?.monsters, bar: body?.bar }, now);
-    if (await saveWorld(auth.profileId, next)) return NextResponse.json({ xp: next.xp, level: levelFromXp(next.xp ?? 0), saved: true, added: gain });
+    const next = mergeWorld(world, { gain, seen: body?.seen, monsters: body?.monsters, bar: body?.bar, hero: world.hero, pos: body?.pos }, now);
+    if (await saveWorld(auth.profileId, next)) return NextResponse.json({ xp: next.xp, level: levelFromXp(next.xp ?? 0), saved: true, added: gain, coins: next.coins ?? 0, crystals: crystalsOf(next), mastery: next.mastery ?? {} });
   }
   return NextResponse.json({ error: 'Could not save your progress. Try again.' }, { status: 409 });
 }

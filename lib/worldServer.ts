@@ -1,6 +1,9 @@
 import { getSupabase } from './supabase';
 import { MAX_WORLD_LEVEL, levelFromXp, xpToReach } from '../components/world/rules';
-import { decodeSeen, encodeSeen, mergeSeen } from '../components/world/atlas';
+import { TOWNS, decodeSeen, encodeSeen, mergeSeen } from '../components/world/atlas';
+import { COINS_PER_XP, START_CRYSTALS, type Stats, crystalsForMastery, masteryLevel } from '../components/world/economy';
+import type { Look } from '../components/world/look';
+import { CHARACTERS } from '../components/rpg/pixelArt';
 
 // What the open world keeps about you on your profile (profiles.world), and helpers the world's endpoints share.
 
@@ -10,6 +13,20 @@ export interface WorldSave {
   seen?: string; // the explored map
   monsters?: Record<string, number>; // how many of each monster you've defeated
   bar?: string[]; // the items on your hotbar
+  coins?: number;
+  crystals?: number;
+  inv?: Record<string, number>; // shop wares you're carrying
+  smith?: number; // blacksmith upgrades
+  stats?: Partial<Stats>;
+  hero?: string; // the hero you play in the world
+  mastery?: Record<string, number>; // mastery points per hero
+  arts?: Record<string, string[]>; // mastery arts unlocked per hero
+  look?: Look;
+  bounty?: { town: string; day: number; base: number } | null;
+  bountyDone?: string[]; // town:day
+  relics?: string[];
+  secretDone?: boolean;
+  pos?: { x: number; z: number; at: number }; // where you were last
 }
 export const MAX_XP = xpToReach(MAX_WORLD_LEVEL) + 1000;
 
@@ -32,9 +49,38 @@ export async function saveWorld(profileId: string, world: WorldSave): Promise<bo
 
 export const levelOfWorld = (w: WorldSave) => levelFromXp(w.xp ?? 0);
 
-export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown }, now: number): WorldSave {
+export const crystalsOf = (w: WorldSave) => w.crystals ?? START_CRYSTALS;
+
+// XP also earns coins, and mastery for the hero you're playing (with crystals each time its mastery level rises).
+// The fastest anyone can travel (a boat), with some room for lag. A saved position further than this from the last
+// one is ignored, so nobody can warp by sending a made-up position.
+export const MAX_TRAVEL_SPEED = 45;
+const FIRST_SAVE_REACH = 700;
+export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown; hero?: unknown; pos?: unknown }, now: number): WorldSave {
   const next: WorldSave = { ...old, at: now };
-  next.xp = Math.min(MAX_XP, (old.xp ?? 0) + (add.gain ?? 0));
+  const gain = add.gain ?? 0;
+  next.xp = Math.min(MAX_XP, (old.xp ?? 0) + gain);
+  next.coins = (old.coins ?? 0) + Math.floor(gain * COINS_PER_XP);
+  const hero = typeof add.hero === 'string' && CHARACTERS.some((c) => c.id === add.hero) ? add.hero : old.hero;
+  if (hero && gain > 0) {
+    const mastery = { ...(old.mastery ?? {}) };
+    const before = masteryLevel(mastery[hero] ?? 0);
+    mastery[hero] = (mastery[hero] ?? 0) + gain;
+    const after = masteryLevel(mastery[hero]);
+    let crystals = crystalsOf(old);
+    for (let l = before + 1; l <= after; l++) crystals += crystalsForMastery(l);
+    next.mastery = mastery;
+    next.crystals = crystals;
+  }
+  const p = add.pos as { x?: unknown; z?: unknown } | undefined;
+  const px = Number(p?.x);
+  const pz = Number(p?.z);
+  if (Number.isFinite(px) && Number.isFinite(pz) && Math.abs(px) <= 3000 && Math.abs(pz) <= 3000) {
+    const last = old.pos;
+    // with no saved position yet, you start in a town (or your house, which is in one)
+    const ok = last ? Math.hypot(px - last.x, pz - last.z) <= ((now - last.at) / 1000) * MAX_TRAVEL_SPEED + 120 : TOWNS.some((t) => Math.hypot(px - t.x, pz - t.z) <= FIRST_SAVE_REACH);
+    if (ok) next.pos = { x: Math.round(px * 10) / 10, z: Math.round(pz * 10) / 10, at: now };
+  }
   if (typeof add.seen === 'string') next.seen = encodeSeen(mergeSeen(decodeSeen(old.seen), decodeSeen(add.seen)));
   if (add.monsters && typeof add.monsters === 'object') {
     const kills = { ...(old.monsters ?? {}) };

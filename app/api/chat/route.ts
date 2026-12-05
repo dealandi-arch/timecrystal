@@ -7,8 +7,8 @@ import { selectWithFallback, shownNameOf } from '../../../lib/profileFields';
 export const dynamic = 'force-dynamic';
 
 // Online chat. 'world' is for everyone (anyone can read, signed-in players can post);
-// 'admin' is only for admins. Admins can delete any message.
-type Channel = 'world' | 'admin';
+// 'admin' is only for admins; 'island' is the chat inside the 3D island world. Admins can delete any message.
+type Channel = 'world' | 'admin' | 'island';
 const MAX_LENGTH = 200;
 const SLOW_MODE_MS = 2000; // one message every 2 seconds per player
 const PAGE = 60;
@@ -17,7 +17,7 @@ type Author = { id: string; nickname: string; display_name?: string | null; avat
 type Row = { id: number; body: string; created_at: string; profile_id: string; profiles: Author | Author[] | null };
 
 function channelOf(v: unknown): Channel | null {
-  return v === 'world' || v === 'admin' ? v : null;
+  return v === 'world' || v === 'admin' || v === 'island' ? v : null;
 }
 
 export async function GET(req: NextRequest) {

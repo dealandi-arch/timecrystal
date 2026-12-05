@@ -1,7 +1,7 @@
-// The world's map: 19 islands, their biomes, towns, houses and landmarks. Pure data and maths (no drawing), shared by the
+// The world's map: 51 islands, their biomes, towns, houses and landmarks. Pure data and maths (no drawing), shared by the
 // game, the map and the server, so everything agrees on where things are.
 
-export const WORLD_HALF = 1000; // the world runs from -1000 to 1000 in both directions
+export const WORLD_HALF = 3000; // the world runs from -3000 to 3000 in both directions
 export const SEA_LEVEL = -0.55;
 
 export type BiomeId = 'beach' | 'plains' | 'forest' | 'jungle' | 'desert' | 'savanna' | 'snow' | 'swamp' | 'volcano' | 'mountain' | 'cherry' | 'badlands' | 'meadow' | 'reef';
@@ -59,7 +59,9 @@ export interface Island {
   blurb: string;
 }
 
-export const ISLANDS: Island[] = [
+// The first 19 islands, pushed twice as far apart as they were drawn, so there's a long stretch of sea between any two.
+const SPREAD = 2;
+const FIRST_ISLANDS: Island[] = ([
   { id: 'bacika', name: 'Bacika Island', x: 0, z: 0, r: 82, size: 'medium', core: 'mountain', mid: 'forest', profile: 'peaks', amp: 14, seed: 1, landmark: 'lighthouse', town: { name: 'Bacika Village', dx: 0, dz: 44, minLevel: 1, houses: 5, safe: true }, blurb: 'Where every adventure starts: a safe village, a forest and a mountain with a lighthouse.' },
   { id: 'sunscorch', name: 'Sunscorch Dunes', x: -330, z: 100, r: 142, size: 'big', core: 'badlands', mid: 'desert', profile: 'dunes', amp: 5, seed: 2, landmark: 'pyramid', town: { name: 'Oasis Rest', dx: 52, dz: 62, minLevel: 10, houses: 6, safe: true }, blurb: 'A huge desert with a pyramid at its heart.' },
   { id: 'goldenplains', name: 'Golden Plains', x: 350, z: -130, r: 150, size: 'big', core: 'savanna', mid: 'savanna', profile: 'hills', amp: 3, seed: 3, landmark: 'baobab', town: { name: 'Baobab Camp', dx: -44, dz: 70, minLevel: 14, houses: 6, safe: true }, blurb: 'Open savanna under a giant baobab tree.' },
@@ -79,7 +81,82 @@ export const ISLANDS: Island[] = [
   { id: 'verdant', name: 'Verdant Reach', x: 600, z: 70, r: 82, size: 'medium', core: 'plains', mid: 'plains', profile: 'hills', amp: 2.2, seed: 17, town: { name: 'Greenhaven', dx: 0, dz: 32, minLevel: 4, houses: 5, safe: true }, blurb: 'Green farmland, a good first stop.' },
   { id: 'mirage', name: 'Mirage Cay', x: -480, z: 520, r: 62, size: 'small', core: 'desert', mid: 'desert', profile: 'dunes', amp: 3, seed: 18, blurb: 'A shimmering patch of sand dunes.' },
   { id: 'cinder', name: 'Cinder Isle', x: 650, z: 420, r: 46, size: 'small', core: 'volcano', mid: 'badlands', profile: 'volcano', amp: 12, seed: 19, blurb: 'A smaller, angrier volcano.' },
+] as Island[]).map((i) => ({ ...i, x: i.x * SPREAD, z: i.z * SPREAD }));
+// ----- 32 more islands, further out. Placed once by a fixed seed, so they're the same for everyone. -----
+const MORE_NAMES = ['Coral Spire', 'Thornback', 'Moonfall Isle', 'Saltmarsh', 'Ashen Reach', 'Glimmer Cay', 'Brightwater', 'Kestrel Rock', 'Duskwood', 'Sunstone', 'Frostfang', 'Willowmere', 'Emberfall', 'Tidewatch', 'Mossy Knoll', 'Starfall Atoll', 'Grimshore', 'Amber Dunes', 'Cloudpeak', 'Whisperwind', 'Ironcliff', 'Lotus Isle', 'Cobalt Cay', 'Hollowstone', 'Rainhaven', 'Palm Paradise', 'Obsidian Isle', 'Sapphire Reef', 'Windmill Downs', 'Lantern Isle', 'Echo Isle', 'Crown Rock'];
+const MORE_TOWNS = ['Port Coral', 'Thornholm', 'Moonhaven', 'Saltby', 'Glimmerport', 'Brightharbor', 'Duskvale', 'Sunstone Market', 'Willowby', 'Tidewatch Port', 'Knollton', 'Cloudreach', 'Rainhaven Port', 'Lotus Town'];
+const KINDS: { core: BiomeId; mid: BiomeId; profile: Profile; amp: number; blurb: string }[] = [
+  { core: 'reef', mid: 'reef', profile: 'atoll', amp: 1, blurb: 'A coral ring round a shallow lagoon.' },
+  { core: 'forest', mid: 'plains', profile: 'hills', amp: 3, blurb: 'Woods and open fields.' },
+  { core: 'mountain', mid: 'forest', profile: 'peaks', amp: 16, blurb: 'Steep peaks above a forest.' },
+  { core: 'swamp', mid: 'swamp', profile: 'flat', amp: 1, blurb: 'Bogs, mist and crooked trees.' },
+  { core: 'volcano', mid: 'badlands', profile: 'volcano', amp: 18, blurb: 'Ash and lava. Very dangerous.' },
+  { core: 'beach', mid: 'beach', profile: 'flat', amp: 0.5, blurb: 'Bright sand all round.' },
+  { core: 'meadow', mid: 'plains', profile: 'hills', amp: 2, blurb: 'Rolling green meadows.' },
+  { core: 'jungle', mid: 'forest', profile: 'hills', amp: 4, blurb: 'Dense green jungle.' },
+  { core: 'badlands', mid: 'desert', profile: 'dunes', amp: 5, blurb: 'Red rock and hot sand.' },
+  { core: 'snow', mid: 'snow', profile: 'peaks', amp: 10, blurb: 'Frozen and windswept.' },
+  { core: 'cherry', mid: 'meadow', profile: 'hills', amp: 2, blurb: 'Pink blossom everywhere.' },
+  { core: 'savanna', mid: 'savanna', profile: 'hills', amp: 2.5, blurb: 'Wide dry grassland.' },
+  { core: 'desert', mid: 'desert', profile: 'dunes', amp: 4, blurb: 'Endless dunes.' },
+  { core: 'mountain', mid: 'snow', profile: 'peaks', amp: 22, blurb: 'Huge snowy mountains.' },
 ];
+const LANDMARK_CYCLE: Landmark[] = ['lighthouse', 'arch', 'temple', 'shipwreck', 'spire', 'baobab', 'sakura', 'pyramid'];
+const moreIslands = (): Island[] => {
+  const out: Island[] = [];
+  let state = 424242;
+  const rng = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const placed = [...FIRST_ISLANDS];
+  let towns = 0;
+  for (let tries = 0; out.length < MORE_NAMES.length && tries < 40000; tries++) {
+    const roll = rng();
+    const size: Island['size'] = roll < 0.15 ? 'big' : roll < 0.5 ? 'medium' : roll < 0.85 ? 'small' : 'tiny';
+    const r = size === 'big' ? 120 + rng() * 40 : size === 'medium' ? 70 + rng() * 40 : size === 'small' ? 40 + rng() * 24 : 22 + rng() * 10;
+    const angle = rng() * Math.PI * 2;
+    const dist = 1300 + rng() * 1600;
+    const x = Math.round(Math.cos(angle) * dist);
+    const z = Math.round(Math.sin(angle) * dist);
+    if (Math.abs(x) + r * 1.4 > WORLD_HALF - 20 || Math.abs(z) + r * 1.4 > WORLD_HALF - 20) continue;
+    // long stretches of open sea between them
+    if (placed.some((o) => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 1.35 + 220)) continue;
+    const i = out.length;
+    const kind = KINDS[i % KINDS.length];
+    const id = MORE_NAMES[i].toLowerCase().replace(/[^a-z]+/g, '');
+    const canTown = (size === 'big' || size === 'medium') && kind.profile !== 'volcano' && kind.profile !== 'atoll' && towns < MORE_TOWNS.length;
+    const town: Town | undefined = canTown
+      ? { name: MORE_TOWNS[towns], dx: 0, dz: Math.round(r * (kind.profile === 'peaks' ? 0.5 : 0.3)), minLevel: Math.min(40, Math.round(5 + dist / 45)), houses: size === 'big' ? 6 : 4, safe: true }
+      : undefined;
+    if (town) towns++;
+    const island: Island = { id, name: MORE_NAMES[i], x, z, r: Math.round(r), size, core: kind.core, mid: kind.mid, profile: kind.profile, amp: kind.amp, seed: 20 + i, blurb: kind.blurb, town, landmark: i % 3 === 0 && kind.profile !== 'atoll' ? LANDMARK_CYCLE[(i / 3) % LANDMARK_CYCLE.length] : undefined };
+    out.push(island);
+    placed.push(island);
+  }
+  return out;
+};
+export const ISLANDS: Island[] = [...FIRST_ISLANDS, ...moreIslands()];
+// ----- the Secret Isle: not on the map, and wrapped in mist until you've found its three relics -----
+export const SECRET_ISLAND: Island = (() => {
+  const r = 72;
+  const spots = [
+    [2650, 2650], [-2650, 2650], [2650, -2650], [-2650, -2650], [0, 2800], [2800, 0], [0, -2800], [-2800, 0],
+  ];
+  const [x, z] = spots.find(([sx, sz]) => ISLANDS.every((o) => Math.hypot(o.x - sx, o.z - sz) > (o.r + r) * 1.35 + 150)) ?? [2650, 2650];
+  return { id: 'secret', name: 'The Secret Isle', x, z, r, size: 'medium', core: 'cherry', mid: 'reef', profile: 'peaks', amp: 12, seed: 99, landmark: 'spire', blurb: 'An island the maps forgot.' };
+})();
+export const SECRET_MIST = SECRET_ISLAND.r * 1.7; // the mist that keeps you out
+export const SECRET_SHRINE = { x: SECRET_ISLAND.x, z: SECRET_ISLAND.z + SECRET_ISLAND.r * 0.35 };
+export const ALL_ISLANDS: Island[] = [...ISLANDS, SECRET_ISLAND];
+// The three relics, hidden on three islands. They only glow when you're close.
+export const RELICS = [
+  { id: 'ember', name: 'Ember Relic', island: 'emberpeak' },
+  { id: 'frost', name: 'Frost Relic', island: 'frostmere' },
+  { id: 'mist', name: 'Mist Relic', island: 'mistwood' },
+].map((relic, i) => {
+  const isl = FIRST_ISLANDS.find((o) => o.id === relic.island)!;
+  const a = 1.1 + i * 2.1;
+  return { ...relic, x: Math.round(isl.x + Math.cos(a) * isl.r * 0.62), z: Math.round(isl.z + Math.sin(a) * isl.r * 0.62) };
+});
+export const RELIC_REACH = 6;
 export const ISLAND_BY_ID = new Map(ISLANDS.map((i) => [i.id, i]));
 export const START_ISLAND = ISLANDS[0];
 
@@ -99,7 +176,7 @@ export interface Spot {
 // Which island a point belongs to (the one it's most inside), if any.
 export function islandAt(x: number, z: number): Spot | null {
   let best: Spot | null = null;
-  for (const island of ISLANDS) {
+  for (const island of ALL_ISLANDS) {
     const dx = x - island.x;
     const dz = z - island.z;
     const d = Math.hypot(dx, dz);
@@ -154,10 +231,32 @@ export function townAt(x: number, z: number): TownPlace | null {
 }
 export const START_TOWN = TOWNS[0];
 
-// The ground. Land rises from a beach, with each island's own kind of terrain; towns are flattened.
+// The ground. Land rises from a beach, with each island's own kind of terrain; towns are flattened, and so is the
+// ground under each landmark (so you can climb it from any side).
+const PLATEAU: Partial<Record<Landmark, number>> = { pyramid: 19, temple: 13, baobab: 11, sakura: 11, lighthouse: 6, spire: 6, arch: 14, shipwreck: 9 };
+function landmarkSpot(i: Island) {
+  const shore = i.landmark === 'shipwreck';
+  return { x: i.x + (shore ? i.r * 0.55 : 0), z: i.z + (shore ? i.r * 0.2 : 0) };
+}
 export function groundHeight(x: number, z: number): number {
   const spot = islandAt(x, z);
   if (!spot) return -3;
+  let h = rawHeight(x, z, spot);
+  const { island } = spot;
+  if (island.landmark && spot.t < 1) {
+    const at = landmarkSpot(island);
+    const r = PLATEAU[island.landmark] ?? 8;
+    const d = Math.hypot(x - at.x, z - at.z);
+    if (d < r + 12) {
+      const base = islandAt(at.x, at.z);
+      const level = base ? rawHeight(at.x, at.z, base) : h;
+      const flat = 1 - smooth(r, r + 12, d);
+      h = h * (1 - flat) + level * flat;
+    }
+  }
+  return h;
+}
+function rawHeight(x: number, z: number, spot: { island: Island; t: number }): number {
   const { island, t } = spot;
   if (t >= 1.02) return -3;
   const coast = smooth(1.0, 0.84, t); // 0 at the shore, 1 inland
@@ -247,12 +346,11 @@ export interface LandmarkPlace {
 const LANDMARK_NAMES: Record<Landmark, string> = { lighthouse: 'The Old Lighthouse', pyramid: 'Great Pyramid', baobab: 'The Great Baobab', spire: 'Ice Spire', temple: 'Sunken Temple', shipwreck: 'The Wreck', sakura: 'Giant Sakura', arch: 'Stone Arch' };
 export const LANDMARKS: LandmarkPlace[] = ISLANDS.filter((i) => i.landmark).map((i) => {
   // the wreck sits near the coast, everything else in the middle
-  const shore = i.landmark === 'shipwreck';
-  return { id: `${i.id}-landmark`, kind: i.landmark!, island: i.id, name: LANDMARK_NAMES[i.landmark!], x: i.x + (shore ? i.r * 0.55 : 0), z: i.z + (shore ? i.r * 0.2 : 0) };
+  return { id: `${i.id}-landmark`, kind: i.landmark!, island: i.id, name: LANDMARK_NAMES[i.landmark!], ...landmarkSpot(i) };
 });
 
 // ----- exploring: the map fills in as you go -----
-export const CELL = 40;
+export const CELL = 60;
 export const GRID = (WORLD_HALF * 2) / CELL; // 50 x 50
 export const CELLS = GRID * GRID;
 export const cellOf = (x: number, z: number) => {
@@ -273,11 +371,22 @@ export function encodeSeen(seen: Uint8Array): string {
   for (const b of seen) s += String.fromCharCode(b);
   return btoa(s);
 }
+const OLD_GRID = 50; // before the world grew, the map was 50 x 50 cells of 40 over -1000..1000
+const OLD_CELL = 40;
 export function decodeSeen(text: unknown): Uint8Array {
   const out = emptySeen();
   if (typeof text !== 'string') return out;
   try {
     const s = atob(text);
+    if (s.length === Math.ceil((OLD_GRID * OLD_GRID) / 8)) {
+      for (let cell = 0; cell < OLD_GRID * OLD_GRID; cell++) {
+        if (!((s.charCodeAt(cell >> 3) >> (cell & 7)) & 1)) continue;
+        const x = ((cell % OLD_GRID) + 0.5) * OLD_CELL - 1000;
+        const z = (Math.floor(cell / OLD_GRID) + 0.5) * OLD_CELL - 1000;
+        markSeen(out, cellOf(x, z));
+      }
+      return out;
+    }
     for (let i = 0; i < Math.min(s.length, out.length); i++) out[i] = s.charCodeAt(i);
   } catch {
     /* a broken string is just an empty map */
@@ -296,3 +405,33 @@ export const islandDiscovered = (seen: Uint8Array, island: Island) => {
   for (let a = 0; a < 6; a++) if (isSeen(seen, cellOf(island.x + Math.cos(a) * island.r * 0.5, island.z + Math.sin(a) * island.r * 0.5))) return true;
   return isSeen(seen, cellOf(island.x, island.z));
 };
+
+// ----- the townspeople: every town has the same eight -----
+export type NpcKind = 'shop' | 'navigator' | 'healer' | 'tailor' | 'smith' | 'bounty' | 'guide' | 'cards';
+export const NPC_INFO: Record<NpcKind, { title: string; icon: string; names: string[]; color: string; line: string }> = {
+  shop: { title: 'Shopkeeper', icon: '🛒', names: ['Mara', 'Olli', 'Tess', 'Bo'], color: '#f59e0b', line: 'Potions and tonics, fresh today!' },
+  navigator: { title: 'Navigator', icon: '🧭', names: ['Finn', 'Sela', 'Cap', 'Ren'], color: '#38bdf8', line: 'No shortcuts out here: swim, fly, or buy one of my boats. They’re not cheap.' },
+  healer: { title: 'Healer', icon: '💚', names: ['Sol', 'Mira', 'Hale', 'June'], color: '#4ade80', line: 'Rest a moment. There you go, good as new.' },
+  tailor: { title: 'Tailor', icon: '🧵', names: ['Ivy', 'Pim', 'Lark', 'Noor'], color: '#f472b6', line: 'New look? Hair, clothes, colours: hundreds to choose from.' },
+  smith: { title: 'Blacksmith', icon: '⚒️', names: ['Bram', 'Greta', 'Ash', 'Tor'], color: '#94a3b8', line: 'Bring coins and I’ll sharpen your strikes.' },
+  bounty: { title: 'Bounty Master', icon: '📜', names: ['Rook', 'Vera', 'Dax', 'Quill'], color: '#ef4444', line: 'A bounty a day, for those brave enough.' },
+  guide: { title: 'Guide', icon: '🗺️', names: ['Pip', 'Wren', 'Kit', 'Lu'], color: '#a3e635', line: 'New around here? Let me show you the ropes.' },
+  cards: { title: 'Card Keeper', icon: '🎴', names: ['Luma', 'Odo', 'Fay', 'Sid'], color: '#c084fc', line: 'Every card in the world is written in my books.' },
+};
+export const NPC_KINDS = Object.keys(NPC_INFO) as NpcKind[];
+export interface Npc {
+  id: string;
+  kind: NpcKind;
+  name: string;
+  town: string;
+  x: number;
+  z: number;
+}
+export const NPCS: Npc[] = TOWNS.flatMap((town, t) =>
+  NPC_KINDS.map((kind, i) => {
+    const a = (i / NPC_KINDS.length) * Math.PI * 2 + 0.2;
+    return { id: `${town.id}:${kind}`, kind, name: `${NPC_INFO[kind].names[t % 4]} the ${NPC_INFO[kind].title}`, town: town.id, x: town.x + Math.cos(a) * 6, z: town.z + Math.sin(a) * 6 };
+  })
+);
+export const NPC_REACH = 5;
+export const npcNear = (x: number, z: number, kind?: NpcKind) => NPCS.find((n) => (!kind || n.kind === kind) && Math.hypot(n.x - x, n.z - z) <= NPC_REACH) ?? null;

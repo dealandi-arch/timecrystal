@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CHARACTERS, type Appearance, getCharacterLook } from '../rpg/pixelArt';
-import { BIOMES, type BiomeId, ISLANDS, type LandmarkPlace, SEA_LEVEL, TOWNS, TOWN_RADIUS, type TownPlace, biomeAt, groundHeight, islandAt, rngFrom } from './atlas';
+import { ALL_ISLANDS, BIOMES, type BiomeId, ISLANDS, type LandmarkPlace, SEA_LEVEL, TOWNS, TOWN_RADIUS, type TownPlace, biomeAt, groundHeight, islandAt, rngFrom } from './atlas';
 import type { Monster } from './monsters';
+import { CLIMB_BLOCKS } from './solids';
 
 // Everything the world draws: terrain chunks, trees, towns, landmarks, monsters, players and name tags.
 
@@ -52,7 +53,7 @@ export function buildTerrain(cx: number, cz: number): THREE.Mesh | null {
   const x0 = cx * CHUNK;
   const z0 = cz * CHUNK;
   const mid = { x: x0 + CHUNK / 2, z: z0 + CHUNK / 2 };
-  if (!ISLANDS.some((i) => Math.hypot(i.x - mid.x, i.z - mid.z) < i.r * 1.45 + CHUNK * 0.75)) return null;
+  if (!ALL_ISLANDS.some((i) => Math.hypot(i.x - mid.x, i.z - mid.z) < i.r * 1.45 + CHUNK * 0.75)) return null;
   const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, SEGS, SEGS);
   geo.rotateX(-Math.PI / 2);
   geo.translate(mid.x, 0, mid.z);
@@ -226,6 +227,8 @@ export function buildLandmark(l: LandmarkPlace): THREE.Group {
       add(box(5, 16, 7, '#b8643a', 8, -9), box(5, 16, 7, '#b8643a', 8, 9), box(23, 5, 7, '#b8643a', 17.5));
       break;
   }
+  // stepping-stones up the tall ones, to climb by jumping
+  for (const [w, h, d, y2, x, z] of CLIMB_BLOCKS[l.kind] ?? []) add(box(w, h, d, '#a8a29e', y2, x, z));
   return g;
 }
 
@@ -428,3 +431,206 @@ export function buildMonster(m: Monster): MonsterRig {
   return { group, body, legs, height };
 }
 export { islandAt };
+
+// ===== avatars from the avatar creator =====
+type B = [number, number, number, number, number, number]; // w, h, d, x, y, z (round the head's middle)
+const SHORT: B[] = [[1.02, 0.3, 1.02, 0, 0.5, -0.02], [1.02, 0.4, 0.2, 0, 0.25, -0.42]];
+const spikes = (len: number): B[] => [[-0.3, -0.2], [0.3, -0.2], [0, 0.1], [-0.3, 0.25], [0.3, 0.25]].map(([x, z]) => [0.2, len, 0.2, x, 0.55 + len / 2, z] as B);
+const HAIR_SHAPES: B[][] = [
+  [],
+  [[0.98, 0.12, 0.98, 0, 0.5, 0]],
+  SHORT,
+  [...SHORT, [0.5, 0.15, 1, -0.26, 0.68, 0]],
+  [...SHORT, ...spikes(0.4)],
+  [[0.22, 0.55, 1, 0, 0.72, 0]],
+  [[1.5, 1.1, 1.4, 0, 0.55, -0.05]],
+  [[1.1, 0.35, 1.1, 0, 0.5, 0], [0.18, 0.75, 1, -0.56, 0.05, 0], [0.18, 0.75, 1, 0.56, 0.05, 0], [1.1, 0.75, 0.2, 0, 0.05, -0.52]],
+  [[1.1, 0.3, 1.1, 0, 0.5, 0], [0.18, 1.5, 0.9, -0.56, -0.3, 0], [0.18, 1.5, 0.9, 0.56, -0.3, 0], [1.1, 1.6, 0.2, 0, -0.3, -0.52]],
+  [...SHORT, [0.3, 0.9, 0.3, 0, -0.1, -0.6]],
+  [...SHORT, [0.3, 0.7, 0.3, -0.6, -0.1, -0.2], [0.3, 0.7, 0.3, 0.6, -0.1, -0.2]],
+  [...SHORT, [0.5, 0.45, 0.5, 0, 0.85, -0.2]],
+  [...SHORT, [0.2, 1.2, 0.2, -0.4, -0.4, -0.45], [0.2, 1.2, 0.2, 0.4, -0.4, -0.45]],
+  [[1.25, 0.45, 1.25, 0, 0.55, 0], [0.3, 0.3, 0.3, -0.5, 0.75, 0.3], [0.3, 0.3, 0.3, 0.5, 0.75, -0.3], [0.3, 0.3, 0.3, 0, 0.8, 0]],
+  [...SHORT, [1, 0.8, 0.25, 0, -0.3, -0.55]],
+  [...SHORT, [1, 0.3, 0.15, 0, 0.3, 0.5]],
+  [[0.7, 0.35, 1, 0.12, 0.6, 0]],
+  [[0.98, 0.12, 0.98, 0, 0.5, 0], [0.3, 0.4, 0.3, 0, 0.85, 0]],
+  [[1.1, 0.35, 1.1, 0, 0.5, 0], [1.1, 0.9, 0.25, 0, -0.05, -0.5], [0.15, 0.6, 0.9, -0.56, 0.15, 0], [0.15, 0.6, 0.9, 0.56, 0.15, 0]],
+  [...SHORT, ...[-0.45, -0.15, 0.15, 0.45].map((x) => [0.15, 1, 0.15, x, -0.2, -0.5] as B), [0.15, 1, 0.15, -0.55, -0.2, 0], [0.15, 1, 0.15, 0.55, -0.2, 0]],
+  [[1, 0.35, 1.2, 0, 0.58, -0.12]],
+  [[1, 0.55, 1, 0, 0.7, 0]],
+  [...SHORT, ...spikes(0.75)],
+  [...SHORT, [1.1, 0.6, 0.25, 0, 0.05, -0.52], [0.2, 0.5, 0.6, -0.56, 0.1, -0.1], [0.2, 0.5, 0.6, 0.56, 0.1, -0.1], [1, 0.25, 0.15, 0, 0.32, 0.5]],
+];
+const darker = (hex: string, k = 0.7) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+
+export function buildAvatarFromLook(look: { hair: number; hairColor: number; skin: number; shirt: number; shirtColor: number; pants: number; hat: number; hatColor: number }, palettes: { colors: string[]; skins: string[] }) {
+  const C = palettes.colors;
+  const skin = palettes.skins[look.skin] ?? '#f1c27d';
+  const shirt = C[look.shirtColor] ?? '#6366f1';
+  const pants = C[look.pants] ?? '#334155';
+  const hair = C[look.hairColor] ?? '#1c1917';
+  const hatC = C[look.hatColor] ?? '#ef4444';
+  const group = new THREE.Group();
+  const longSleeves = [2, 3, 5, 6, 9, 13, 14, 15].includes(look.shirt);
+  const noSleeves = [1, 8].includes(look.shirt);
+  const coat = look.shirt === 15 ? '#f8fafc' : shirt;
+  const torso = box(1.1, 1.4, 0.6, coat, 1.9);
+  const head = box(0.95, 0.95, 0.95, skin, 3.05);
+  const armColor = longSleeves ? coat : skin;
+  const armL = box(0.45, 1.3, 0.45, armColor, 1.95, -0.8);
+  const armR = box(0.45, 1.3, 0.45, armColor, 1.95, 0.8);
+  const legL = box(0.5, 1.2, 0.5, pants, 0.6, -0.28);
+  const legR = box(0.5, 1.2, 0.5, pants, 0.6, 0.28);
+  group.add(torso, head, armL, armR, legL, legR);
+  if (!longSleeves && !noSleeves) group.add(box(0.47, 0.5, 0.47, coat, 2.4, -0.8), box(0.47, 0.5, 0.47, coat, 2.4, 0.8));
+  for (const side of [-1, 1]) {
+    // hands stay skin, eyes look forward
+    if (longSleeves) group.add(box(0.4, 0.25, 0.4, skin, 1.2, side * 0.8));
+    group.add(glow(box(0.14, 0.14, 0.05, '#0f172a', 3.1, side * 0.22, 0.5), '#0f172a'));
+  }
+  const dark = darker(shirt);
+  switch (look.shirt) {
+    case 2: group.add(box(1, 0.7, 0.35, coat, 3, 0, -0.55)); break;
+    case 3: group.add(box(0.35, 1.38, 0.05, '#f8fafc', 1.9, 0, 0.31)); break;
+    case 4: for (const y of [1.45, 1.9, 2.35]) group.add(box(1.12, 0.15, 0.62, dark, y)); break;
+    case 5: group.add(box(0.6, 0.3, 0.7, '#94a3b8', 2.6, -0.75), box(0.6, 0.3, 0.7, '#94a3b8', 2.6, 0.75), box(0.9, 0.9, 0.08, '#cbd5e1', 2.05, 0, 0.32)); break;
+    case 6: group.add(box(1.2, 1.1, 0.7, coat, 0.75)); break;
+    case 7: group.add(box(1.4, 0.8, 0.9, coat, 1)); break;
+    case 8: group.add(box(0.35, 1.3, 0.05, dark, 1.9, -0.3, 0.31), box(0.35, 1.3, 0.05, dark, 1.9, 0.3, 0.31)); break;
+    case 9: group.add(box(0.18, 0.9, 0.05, '#991b1b', 2.1, 0, 0.32), box(0.5, 0.2, 0.06, '#f8fafc', 2.55, 0, 0.31)); break;
+    case 10: group.add(box(0.4, 0.4, 0.05, '#f8fafc', 2, 0, 0.31)); break;
+    case 11: group.add(box(1.2, 1.9, 0.1, dark, 1.7, 0, -0.38)); break;
+    case 12: group.add(box(1.12, 0.7, 0.62, pants, 1.5), box(0.15, 0.7, 0.64, pants, 2.2, -0.3), box(0.15, 0.7, 0.64, pants, 2.2, 0.3)); break;
+    case 13: group.add(box(1.12, 0.2, 0.62, darker(shirt, 1.3), 2.55)); break;
+    case 14: group.add(box(1.14, 0.2, 0.64, '#1f2937', 1.6)); break;
+    case 15: group.add(box(1.15, 0.8, 0.65, '#f8fafc', 0.9), box(0.4, 1.3, 0.05, shirt, 1.9, 0, 0.31)); break;
+  }
+  const hairGroup = new THREE.Group();
+  hairGroup.position.y = 3.05;
+  for (const [w, h, d, x, y, z] of HAIR_SHAPES[look.hair] ?? []) hairGroup.add(box(w, h, d, hair, y, x, z));
+  group.add(hairGroup);
+  const hat = new THREE.Group();
+  hat.position.y = 3.05;
+  const cone = (r: number, h: number, color: string, y: number, x = 0, z = 0) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), mat(color));
+    m.position.set(x, y, z);
+    return m;
+  };
+  switch (look.hat) {
+    case 1: hat.add(box(1.04, 0.35, 1.04, hatC, 0.62), box(1, 0.08, 0.5, hatC, 0.48, 0, 0.7)); break;
+    case 2: hat.add(box(1.08, 0.5, 1.08, hatC, 0.62), box(1.12, 0.15, 1.12, darker(hatC), 0.4)); break;
+    case 3: hat.add(box(0.8, 0.9, 0.8, hatC, 0.98), box(1.4, 0.08, 1.4, hatC, 0.52)); break;
+    case 4: hat.add(box(0.9, 0.45, 0.9, hatC, 0.75), box(1.9, 0.08, 1.9, hatC, 0.52)); break;
+    case 5: hat.add(box(1, 0.25, 1, hatC, 0.62, 0, 0, { emissive: hatC, emissiveIntensity: 0.3 })); for (const [x, z] of [[-0.4, 0.4], [0.4, 0.4], [0, 0.45], [-0.4, -0.4], [0.4, -0.4]]) hat.add(cone(0.1, 0.3, hatC, 0.88, x, z)); break;
+    case 6: { const h = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 24), new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#fde047' })); h.rotation.x = Math.PI / 2; h.position.y = 0.95; hat.add(h); break; }
+    case 7: hat.add(cone(0.6, 1.5, hatC, 1.25), box(1.4, 0.08, 1.4, hatC, 0.5)); break;
+    case 8: hat.add(cone(0.12, 0.5, '#f8fafc', 0.75, -0.35), cone(0.12, 0.5, '#f8fafc', 0.75, 0.35)); break;
+    case 9: hat.add(box(1.02, 0.15, 1.02, hatC, 0.3)); break;
+    case 10: for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; hat.add(box(0.16, 0.16, 0.16, hatC, 0.4 + Math.sin(a) * 0.12, 0.52, Math.cos(a) * 0.12 + 0.2)); } hat.add(box(0.12, 0.12, 0.12, '#fde047', 0.4, 0.55, 0.2)); break;
+    case 11: hat.add(box(1.1, 0.6, 1.1, hatC, 0.4), box(1, 0.25, 0.08, '#1e293b', 0.05, 0, 0.55)); break;
+    case 12: hat.add(box(1.5, 0.3, 0.9, '#111827', 0.65), box(0.9, 0.4, 0.8, '#111827', 0.85)); break;
+    case 13: hat.add(box(0.2, 0.9, 0.12, hatC, 0.95, -0.25), box(0.2, 0.9, 0.12, hatC, 0.95, 0.25)); break;
+    case 14: hat.add(cone(0.18, 0.35, hatC, 0.65, -0.3), cone(0.18, 0.35, hatC, 0.65, 0.3)); break;
+    case 15: hat.add(box(1.04, 0.35, 1.04, hatC, 0.62), box(0.08, 0.3, 0.08, '#94a3b8', 0.95), box(1.2, 0.04, 0.16, '#ef4444', 1.1)); break;
+  }
+  group.add(hat);
+  return { group, armL, armR, legL, legR };
+}
+
+// ===== townspeople =====
+export function buildNpc(color: string, icon: string, name: string) {
+  const g = new THREE.Group();
+  g.add(box(1.1, 1.4, 0.6, color, 1.9), box(0.95, 0.95, 0.95, '#f1c27d', 3.05), box(1.02, 0.3, 1.02, darker(color, 0.5), 3.6), box(0.45, 1.3, 0.45, color, 1.95, -0.8), box(0.45, 1.3, 0.45, color, 1.95, 0.8), box(0.5, 1.2, 0.5, '#334155', 0.6, -0.28), box(0.5, 1.2, 0.5, '#334155', 0.6, 0.28));
+  for (const side of [-0.22, 0.22]) g.add(glow(box(0.14, 0.14, 0.05, '#0f172a', 3.1, side, 0.5), '#0f172a'));
+  const tag = makeTag(name, `${icon} press E`, 1, '#fde68a');
+  tag.sprite.position.y = 5;
+  g.add(tag.sprite);
+  return g;
+}
+
+// ===== chat bubbles =====
+export function makeBubble(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const g = canvas.getContext('2d');
+  if (g) {
+    g.font = 'bold 30px sans-serif';
+    const words = text.slice(0, 80);
+    const w = Math.min(500, g.measureText(words).width + 40);
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.strokeStyle = '#0f172a';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect?.(256 - w / 2, 14, w, 70, 18);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#0f172a';
+    g.textAlign = 'center';
+    g.fillText(words.length > 30 ? words.slice(0, 30) + '…' : words, 256, 60);
+  }
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
+  sprite.scale.set(7, 1.75, 1);
+  sprite.renderOrder = 14;
+  return sprite;
+}
+
+// ===== items as the real thing (no chest, no beam) =====
+export function buildItemModel(id: string, color: string): THREE.Group {
+  const g = new THREE.Group();
+  const shiny = { emissive: color, emissiveIntensity: 0.35 };
+  const sphere = (r: number, c: string, y: number, x = 0, z = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), new THREE.MeshStandardMaterial({ color: c, ...extra }));
+    m.position.set(x, y, z);
+    return m;
+  };
+  switch (id) {
+    case 'windboots': g.add(box(0.5, 0.8, 0.5, '#0ea5e9', 0.4, -0.35), box(0.5, 0.3, 0.9, '#0ea5e9', 0.15, -0.35, 0.2), box(0.5, 0.8, 0.5, '#0ea5e9', 0.4, 0.35), box(0.5, 0.3, 0.9, '#0ea5e9', 0.15, 0.35, 0.2), box(0.1, 0.4, 0.4, '#f8fafc', 0.6, -0.62), box(0.1, 0.4, 0.4, '#f8fafc', 0.6, 0.62)); break;
+    case 'tidecharm': { const m = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 10), new THREE.MeshStandardMaterial({ color: '#fbcfe8', ...shiny })); m.rotation.z = Math.PI / 2; m.position.y = 0.5; g.add(m); break; }
+    case 'skysandals': g.add(box(0.45, 0.12, 0.9, '#a16207', 0.1, -0.3), box(0.45, 0.12, 0.9, '#a16207', 0.1, 0.3), box(0.4, 0.06, 0.06, '#fde047', 0.25, -0.3, 0.1), box(0.4, 0.06, 0.06, '#fde047', 0.25, 0.3, 0.1), box(0.6, 0.05, 0.35, '#f8fafc', 0.3, -0.7), box(0.6, 0.05, 0.35, '#f8fafc', 0.3, 0.7)); break;
+    case 'titangauntlet': g.add(box(0.8, 0.9, 0.8, '#b45309', 0.6, 0, 0, shiny), box(0.85, 0.3, 0.85, '#78350f', 0.15)); break;
+    case 'bubblecharm': g.add(sphere(0.6, '#a5f3fc', 0.7, 0, 0, { transparent: true, opacity: 0.6, emissive: '#67e8f9', emissiveIntensity: 0.3 })); break;
+    case 'magnetring': { const m = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.12, 8, 24), new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.2 })); m.position.y = 0.6; g.add(m, sphere(0.15, '#ef4444', 1.05, 0, 0, shiny)); break; }
+    case 'duelistsash': { const m = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 6, 24, Math.PI * 1.5), new THREE.MeshStandardMaterial({ color: '#dc2626', ...shiny })); m.position.y = 0.6; g.add(m); break; }
+    case 'aegis': { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.15, 6), new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7 })); m.rotation.x = Math.PI / 2; m.position.y = 0.8; g.add(m, box(0.25, 0.6, 0.05, '#38bdf8', 0.8, 0, 0.1)); break; }
+    case 'luckyclover': for (const [x, z] of [[-0.25, 0], [0.25, 0], [0, -0.25], [0, 0.25]]) g.add(sphere(0.28, '#22c55e', 0.7, x, z, shiny)); g.add(box(0.07, 0.6, 0.07, '#15803d', 0.3)); break;
+    case 'ghostcloak': g.add(new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.4, 8), new THREE.MeshStandardMaterial({ color: '#334155', transparent: true, opacity: 0.85 }))); g.children[0].position.y = 0.7; break;
+    case 'thunderorb': g.add(sphere(0.5, '#a78bfa', 0.8, 0, 0, { emissive: '#7c3aed', emissiveIntensity: 0.7 })); break;
+    case 'compass': { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 20), new THREE.MeshStandardMaterial({ color: '#b45309', metalness: 0.6 })); m.position.y = 0.4; g.add(m, box(0.08, 0.05, 0.8, '#ef4444', 0.5)); break; }
+    case 'titanheart': g.add(sphere(0.32, '#e11d48', 0.85, -0.2, 0, shiny), sphere(0.32, '#e11d48', 0.85, 0.2, 0, shiny)); { const c = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.6, 12), new THREE.MeshStandardMaterial({ color: '#e11d48', ...shiny })); c.rotation.x = Math.PI; c.position.y = 0.45; g.add(c); } break;
+    case 'dragonscale': { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.12, 6), new THREE.MeshStandardMaterial({ color: '#b91c1c', ...shiny })); m.rotation.x = Math.PI / 2; m.position.y = 0.75; g.add(m); break; }
+    case 'timeshard': { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: '#67e8f9', emissive: '#22d3ee', emissiveIntensity: 0.6, transparent: true, opacity: 0.9 })); m.scale.y = 1.6; m.position.y = 0.9; g.add(m); break; }
+    case 'starfruit': for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 6), new THREE.MeshStandardMaterial({ color: '#fde047', ...shiny })); const a = (i / 5) * Math.PI * 2; c.position.set(Math.cos(a) * 0.3, 0.8 + Math.sin(a) * 0.3, 0); c.rotation.z = a - Math.PI / 2; g.add(c); } break;
+    case 'wardencrown': g.add(box(0.9, 0.3, 0.9, '#fbbf24', 0.5, 0, 0, shiny)); for (const [x, z] of [[-0.35, 0.35], [0.35, 0.35], [-0.35, -0.35], [0.35, -0.35]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 6), new THREE.MeshStandardMaterial({ color: '#fbbf24' })); c.position.set(x, 0.8, z); g.add(c); } break;
+    default: g.add(sphere(0.4, color, 0.6, 0, 0, shiny));
+  }
+  return g;
+}
+
+// ===== a one-voyage boat =====
+export function buildBoat(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(2.4, 0.8, 5, '#7c4a21', 0.2), box(2.6, 0.3, 5.2, '#a16207', 0.65), box(0.2, 4, 0.2, '#5b3a1a', 2.4, 0, 0.4), box(0.1, 2.6, 2.2, '#f8fafc', 2.6, 0.1, 0.4));
+  return g;
+}
+
+// ===== habitats: the home of each group of monsters =====
+export function buildHabitat(kind: string, color: string): THREE.Group {
+  const g = new THREE.Group();
+  const add = (...m: THREE.Object3D[]) => m.forEach((o) => g.add(o));
+  switch (kind) {
+    case 'burrow': for (const [x, z] of [[0, 0], [3, 2], [-3, 1.5]]) add(box(2.4, 0.6, 2.4, '#a16207', 0.2, x, z), box(1, 0.1, 1, '#1c1917', 0.52, x, z)); break;
+    case 'nest': for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; const twig = box(1.6, 0.25, 0.25, '#92400e', 0.4, Math.cos(a) * 1.4, Math.sin(a) * 1.4); twig.rotation.y = a + 1.2; add(twig); } add(box(0.45, 0.55, 0.45, '#f8fafc', 0.45, -0.3), box(0.45, 0.55, 0.45, '#f8fafc', 0.45, 0.35, 0.2)); break;
+    case 'den': add(box(2, 3.4, 2, '#57534e', 1.7, -2.4), box(2, 3.4, 2, '#57534e', 1.7, 2.4), box(6.8, 1.4, 2.6, '#57534e', 3.8), box(2.8, 2.9, 0.2, '#0c0a09', 1.45, 0, -0.9)); break;
+    case 'web': for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) add(box(0.3, 4.5, 0.3, '#3f3f46', 2.25, x, z)); { const w = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshBasicMaterial({ color: '#f1f5f9', transparent: true, opacity: 0.35, side: THREE.DoubleSide, wireframe: true })); w.position.set(0, 2.4, -3); add(w); } break;
+    case 'pond': { const m = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshStandardMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.85 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.08; add(m); for (let i = 0; i < 6; i++) { const a = i; add(box(0.9, 0.35, 0.9, '#65a30d', 0.15, Math.cos(a) * 4.8, Math.sin(a) * 4.8)); } break; }
+    case 'hive': for (let i = 0; i < 4; i++) add(box(2.2 - i * 0.4, 0.7, 2.2 - i * 0.4, i % 2 ? '#ca8a04' : '#facc15', 0.35 + i * 0.7)); add(box(0.6, 0.4, 0.15, '#1c1917', 0.5, 0, 1.12)); break;
+    case 'ruin': for (const [x, z, h] of [[-3, -2, 4], [3, -2, 2.5], [-2.5, 2.5, 3], [2, 3, 1.5]]) add(box(1.2, h, 1.2, '#a8a29e', h / 2, x, z)); add(box(6, 0.5, 1.4, '#78716c', 4.2, 0, -2)); break;
+    case 'ice': for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.5 + (i % 3), 6), new THREE.MeshStandardMaterial({ color: '#bae6fd', transparent: true, opacity: 0.85, emissive: '#7dd3fc', emissiveIntensity: 0.2 })); c.position.set(Math.cos(i) * 3, 1.2, Math.sin(i) * 3); add(c); } break;
+    case 'lava': { const m = new THREE.Mesh(new THREE.CircleGeometry(3, 20), new THREE.MeshStandardMaterial({ color: '#f97316', emissive: '#ea580c', emissiveIntensity: 0.9 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.1; add(m); for (let i = 0; i < 6; i++) add(box(1.2, 1.4, 1.2, '#1c1917', 0.6, Math.cos(i) * 3.6, Math.sin(i) * 3.6)); break; }
+    case 'grove': for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(box(1, 6, 1, '#3f2a14', 3, Math.cos(a) * 4, Math.sin(a) * 4), box(4, 3, 4, '#166534', 7, Math.cos(a) * 4, Math.sin(a) * 4)); } break;
+  }
+  void color;
+  return g;
+}

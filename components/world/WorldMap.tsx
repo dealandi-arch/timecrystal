@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { BIOMES, CELL, GRID, ISLANDS, type Island, SEA_LEVEL, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered, spawnOf } from './atlas';
+import { BIOMES, CELL, GRID, ISLANDS, type Island, SEA_LEVEL, SECRET_ISLAND, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered, spawnOf } from './atlas';
 
 // The map: the whole world, drawn from the same heights and biomes as the game, shaded like hills. It starts dark and
 // fills in as you explore. Also the island choice screen, where you pick where to go.
 
-const SIZE = 320; // pixels across the world
+const SIZE = 400; // pixels across the world
 const STEP = (WORLD_HALF * 2) / SIZE;
 let baseCache: HTMLCanvasElement | null = null;
 
@@ -19,7 +19,13 @@ function base(): HTMLCanvasElement {
   if (!g) return canvas;
   const image = g.createImageData(SIZE, SIZE);
   const heights = new Float32Array(SIZE * SIZE);
-  for (let py = 0; py < SIZE; py++) for (let px = 0; px < SIZE; px++) heights[py * SIZE + px] = groundHeight(-WORLD_HALF + px * STEP, -WORLD_HALF + py * STEP);
+  for (let py = 0; py < SIZE; py++) {
+    for (let px = 0; px < SIZE; px++) {
+      const x = -WORLD_HALF + px * STEP;
+      const z = -WORLD_HALF + py * STEP;
+      heights[py * SIZE + px] = Math.hypot(x - SECRET_ISLAND.x, z - SECRET_ISLAND.z) < SECRET_ISLAND.r * 1.5 ? -3 : groundHeight(x, z);
+    }
+  }
   for (let py = 0; py < SIZE; py++) {
     for (let px = 0; px < SIZE; px++) {
       const x = -WORLD_HALF + px * STEP;
@@ -70,14 +76,16 @@ export default function WorldMap({
   mode,
   onTravel,
   onClose,
+  secret = false,
 }: {
   seen: Uint8Array;
   me: { x: number; z: number } | null;
   others?: MapMarker[];
   house?: { x: number; z: number } | null;
   mode: 'map' | 'pick';
-  onTravel: (island: Island) => void;
+  onTravel?: (island: Island) => void;
   onClose?: () => void;
+  secret?: boolean; // the Secret Isle has been unlocked
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const px = (v: number) => ((v + WORLD_HALF) / (WORLD_HALF * 2)) * SIZE * 2; // map pixels at 2x
@@ -97,7 +105,7 @@ export default function WorldMap({
       }
     }
     g.textAlign = 'center';
-    g.font = 'bold 15px sans-serif';
+    g.font = 'bold 12px sans-serif';
     g.lineWidth = 4;
     g.strokeStyle = '#020617';
     for (const island of ISLANDS) {
@@ -125,6 +133,12 @@ export default function WorldMap({
       g.arc(px(o.x), px(o.z), 5, 0, Math.PI * 2);
       g.fill();
     }
+    if (secret) {
+      g.font = 'bold 13px sans-serif';
+      g.fillStyle = '#f0abfc';
+      g.strokeText('✨ Secret Isle', px(SECRET_ISLAND.x), px(SECRET_ISLAND.z));
+      g.fillText('✨ Secret Isle', px(SECRET_ISLAND.x), px(SECRET_ISLAND.z));
+    }
     if (me) {
       g.fillStyle = '#ef4444';
       g.strokeStyle = '#fff';
@@ -141,7 +155,7 @@ export default function WorldMap({
     const x = ((e.clientX - rect.left) / rect.width) * WORLD_HALF * 2 - WORLD_HALF;
     const z = ((e.clientY - rect.top) / rect.height) * WORLD_HALF * 2 - WORLD_HALF;
     const hit = ISLANDS.filter((i) => Math.hypot(i.x - x, i.z - z) < i.r * 1.15).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
-    if (hit && (hit.id === ISLANDS[0].id || islandDiscovered(seen, hit))) onTravel(hit);
+    if (onTravel && hit && (hit.id === ISLANDS[0].id || islandDiscovered(seen, hit))) onTravel(hit);
   }
 
   const known = ISLANDS.filter((i) => islandDiscovered(seen, i));
@@ -166,7 +180,7 @@ export default function WorldMap({
             const dock = spawnOf(island);
             return (
               <li key={island.id} className={found ? '' : 'unknown'}>
-                <button disabled={!found} onClick={() => onTravel(island)} title={found ? island.blurb : 'Not found yet'}>
+                <button disabled={!found || !onTravel} onClick={() => onTravel?.(island)} title={found ? island.blurb : 'Not found yet'}>
                   <b>{found ? island.name : '???'}</b>
                   <small>
                     {found ? `${island.size} · ${BIOMES[island.core].name}${island.town ? ' · town' : ''}` : 'Explore to find it'}
@@ -178,7 +192,7 @@ export default function WorldMap({
           })}
         </ul>
       </div>
-      <p className="gacha-fine">{mode === 'pick' ? 'Pick an island you’ve found to start there.' : 'Tap an island you’ve found to travel there. 🔴 you · 🟡 towns · 🏠 your house.'}</p>
+      <p className="gacha-fine">{mode === 'pick' ? 'Pick an island you’ve found to start there.' : 'No warping: swim, fly or buy a boat from a Navigator. 🔴 you · 🟡 towns · 🏠 your house.'}</p>
     </div>
   );
 }

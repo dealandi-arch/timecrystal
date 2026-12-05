@@ -2127,8 +2127,9 @@ ol.pvp-list li::before { counter-increment: pvp; content: counter(pvp) "."; min-
 .world-message { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: clamp(1.4rem, 5vw, 2.6rem); font-weight: 900; color: #fff; text-shadow: 0 0 14px #a855f7, 0 3px 0 #000; pointer-events: none; }
 .world-help { position: absolute; left: 0.6rem; bottom: 0.3rem; margin: 0; font-size: 0.7rem; opacity: 0.8; text-shadow: 0 1px 2px #000; pointer-events: none; }
 .world .fixed-stick { bottom: 14%; left: 10%; }
-.world-buttons { display: none; position: absolute; right: 1rem; bottom: 12%; align-items: flex-end; gap: 0.6rem; }
-.world-buttons button { width: 3.6rem; height: 3.6rem; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.6); background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 1.4rem; touch-action: none; position: relative; }
+.world-buttons { display: flex; position: absolute; right: 1rem; bottom: 12%; align-items: flex-end; gap: 0.6rem; z-index: 3; }
+.world-buttons button { width: 3.6rem; height: 3.6rem; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.6); background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 1.4rem; touch-action: none; position: relative; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.world-buttons button:active { transform: scale(0.94); filter: brightness(1.25); }
 .world-buttons button.big { width: 5rem; height: 5rem; font-size: 2rem; background: rgba(250, 204, 21, 0.55); }
 .world-buttons button.special { background: rgba(168, 85, 247, 0.6); }
 .world-buttons small { position: absolute; right: 0.3rem; bottom: 0.1rem; font-size: 0.8rem; }
@@ -2170,7 +2171,37 @@ body { background-attachment: fixed; }
 .world-hotbar small { position: absolute; left: 0.25rem; top: 0.05rem; font-size: 0.7rem; opacity: 0.8; }
 .world-hotbar b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.7); border-radius: 8px; font-size: 1rem; }
 .world-buttons button.interact { width: auto; height: auto; min-width: 5rem; border-radius: 12px; padding: 0.5rem 0.8rem; font-size: 1rem; background: rgba(245, 158, 11, 0.7); }
-@media (min-width: 900px) { .world-buttons { display: flex; } .world-buttons button:not(.interact) { display: none; } }
+/* Update 28: the island world's new parts */
+.world-bar.energy { height: 0.8rem; }
+.world-bar.energy i { background: linear-gradient(90deg, #67e8f9, #e0f2fe); }
+.world-bar.energy span { font-size: 0.65rem; line-height: 0.8rem; }
+.world-hotbar em { position: absolute; right: 0.2rem; bottom: 0.05rem; font-size: 0.7rem; font-style: normal; font-weight: 800; text-shadow: 0 1px 2px #000; }
+.world-hotbar button.ware { border-color: rgba(253, 224, 71, 0.6); width: 2.8rem; height: 2.8rem; font-size: 1.25rem; }
+.world-chat { position: absolute; left: 0.6rem; top: 6.6rem; width: min(19rem, 46%); z-index: 3; display: flex; flex-direction: column; gap: 0.25rem; }
+.world-chat ul { list-style: none; margin: 0; padding: 0.35rem 0.5rem; background: rgba(2, 6, 23, 0.55); border-radius: 10px; font-size: 0.8rem; max-height: 8.5rem; overflow-y: auto; text-shadow: 0 1px 2px #000; }
+.world-chat li { overflow-wrap: anywhere; }
+.world-chat li.mine b { color: #fde047; }
+.world-chat input { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(15, 23, 42, 0.8); color: #fff; padding: 0.35rem 0.5rem; font: inherit; font-size: 0.85rem; }
+.world-chat-toggle { align-self: flex-start; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(15, 23, 42, 0.7); color: #fff; border-radius: 8px; padding: 0.15rem 0.5rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+@media (max-width: 640px) { .world-chat { top: 7.4rem; width: 58%; } .world-chat ul { max-height: 5rem; font-size: 0.72rem; } }
+.world-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.5rem; }
+.world-stats > div { display: flex; flex-direction: column; gap: 0.2rem; border: 1px solid #334155; border-radius: 10px; padding: 0.5rem 0.6rem; background: rgba(15, 23, 42, 0.8); }
+.world-stats small { opacity: 0.8; font-size: 0.78rem; }
+.world-stats span { display: flex; gap: 0.4rem; }
+.world-stats button { width: 2.2rem; height: 2rem; border-radius: 8px; border: 1px solid #64748b; background: #1e293b; color: #fff; font-size: 1.1rem; cursor: pointer; }
+.world-stats button:disabled { opacity: 0.35; cursor: default; }
+.world-confirm { border: 1px solid #a78bfa; background: rgba(76, 29, 149, 0.25); border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; }
+.avatar-body { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.6rem; }
+.avatar-preview { flex: 0 0 15rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.avatar-preview canvas { width: 15rem; height: 18rem; border-radius: 12px; background: radial-gradient(circle at 50% 35%, #334155, #0f172a); display: block; }
+.avatar-controls { flex: 1 1 18rem; min-width: 0; }
+.avatar-names { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+.avatar-names button { border: 1px solid #475569; background: #1e293b; color: #fff; border-radius: 8px; padding: 0.3rem 0.6rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.avatar-names button.on { border-color: #fde047; background: #713f12; }
+.avatar-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(1.6rem, 1fr)); gap: 0.25rem; margin-top: 0.5rem; max-height: 17rem; overflow-y: auto; padding: 0.2rem; }
+.avatar-swatches button { aspect-ratio: 1; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.15); cursor: pointer; padding: 0; }
+.avatar-swatches button.on { border-color: #fff; outline: 2px solid #fde047; }
+@media (max-width: 640px) { .avatar-preview { flex-basis: 100%; align-items: center; } .avatar-preview canvas { width: 11rem; height: 13rem; } }
 .floating-stick { position: absolute; left: 0; bottom: 0; width: 48%; height: 62%; touch-action: none; z-index: 2; display: none; }
 @media (pointer: coarse) { .floating-stick { display: block; } }
 .floating-stick-base { position: absolute; width: 8rem; height: 8rem; margin: -4rem 0 0 -4rem; border-radius: 50%; background: rgba(15, 23, 42, 0.45); border: 2px solid rgba(226, 232, 240, 0.5); pointer-events: none; }

@@ -5,12 +5,42 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '27';
+export const CURRENT_UPDATE = '28';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🌊',
+    title: '51 islands, far apart, and no warping',
+    text: 'The island world now has 51 islands with long stretches of sea between them. There’s no warping: swim, fly (jump, then jump again in the air; hold to climb, let go to glide) or buy a Navigator’s boat. The boat costs an absurd 🪙50,000 and lasts one voyage. You carry on where you left off, and a hidden 52nd island waits in the mist for anyone who finds its three relics.',
+    href: '/world',
+  },
+  {
+    icon: '🧗',
+    title: 'Jump-climbing really works',
+    text: 'Houses and landmarks are solid now, and you can climb them by jumping from step to step: the pyramid, the temple, the giant baobab and sakura, and the lighthouse have stepping stones up to the top. Quick taps on the jump button always count, and a jump pressed just before landing still happens.',
+    href: '/world',
+  },
+  {
+    icon: '⚔',
+    title: 'Attacks like the real game, on every device',
+    text: 'The attack, special and jump buttons now work on phones, iPads and computers. Every hero attacks like their weapon in the normal game: Gamer’s spray of wide bullets, Genesis’s domain, beams, novas, meteors and more. Mastery with a hero earns 💠 Mastery Crystals, which unlock new attack styles (twin casts, wider attacks, overdrive, afterimages, an ultimate) and pay for changing your island hero (💠3).',
+    href: '/world',
+  },
+  {
+    icon: '🧵',
+    title: 'Avatar creator, chat and smoother players',
+    text: 'Make your own avatar with hairstyles, shirts, hats and hundreds of colours for hair, skin and clothes. Chat with everyone on the islands, with speech bubbles over your heads. Other players now move smoothly between updates instead of jumping about.',
+    href: '/world',
+  },
+  {
+    icon: '🏘',
+    title: 'Townspeople, habitats, stats and moving items',
+    text: 'Every town has a Shopkeeper, Navigator, Healer, Tailor, Blacksmith, Bounty Master, Guide and Card Keeper. 45 monsters now live in habitats (burrows, nests, webs, lava vents and more). Each level gives you stat points to spend. Items lie on the ground looking like the real thing and move about. Each card has a few uses, then goes back out into the world, and finding one you already have just sends it somewhere else.',
+    href: '/world',
+  },
   {
     icon: '🏝',
     title: 'The Island is now a whole world',

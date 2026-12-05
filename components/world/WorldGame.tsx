@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import FixedStick from '../FixedStick';
 import FloatingStick from '../FloatingStick';
+import HoldButton from '../HoldButton';
 import WorldMap, { type MapMarker } from './WorldMap';
+import AvatarCreator from './AvatarCreator';
 import { ItemBook, MonsterBook } from './Catalogs';
 import { CHARACTERS, type Appearance } from '../rpg/pixelArt';
 import { rarityOf } from '../rpg/gacha';
@@ -14,32 +16,67 @@ import { GRAPHIC_HEROES } from '../rpg/spectacle';
 import {
   BIOMES,
   HOUSE_BY_ID,
-  ISLANDS,
-  type Island,
   LANDMARKS,
+  NPCS,
+  NPC_INFO,
+  NPC_REACH,
+  type Npc,
+  RELICS,
+  RELIC_REACH,
+  SECRET_ISLAND,
+  SECRET_MIST,
+  SECRET_SHRINE,
+  SEA_LEVEL,
   START_TOWN,
   TOWNS,
+  biomeAt,
   decodeSeen,
   emptySeen,
   encodeSeen,
   groundHeight,
   islandAt,
-  mergeSeen,
-  biomeAt,
   reveal,
-  spawnOf,
   townAt,
-  SEA_LEVEL,
 } from './atlas';
-import { MONSTER_BY_ID, MONSTERS, type Monster, SPAWNS, type Spawn } from './monsters';
-import { type Chest, ITEM_BY_ID, ITEMS, RARITY, activeChests } from './items';
-import { CHUNK, buildAvatar, buildChest, buildLandmark, buildMonster, buildScenery, buildTerrain, buildTown, disposeShared, makeTag, type Tag } from './builders';
-import { ATTACK_COOLDOWN_S, ATTACK_REACH, SKILL_COOLDOWN_S, SKILL_RADIUS, levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
+import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn } from './monsters';
+import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
+import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, maxEnergy, pointsFor, smithBonus, smithCost, spent, statBonus } from './economy';
+import { COLORS, type Look, SKINS } from './look';
+import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
+import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
+import { type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, openLive, sampleAt } from './realtime';
+import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
+import { levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
 
-// The open world: 19 islands in one shared world. Third person, with towns you can move into, 22 monsters, item cards
-// to find, PvP you can switch on, and a map that fills in as you explore. Graphic characters bring giant effects, and
-// everything they defeat breaks apart and vanishes.
+// The open world: 51 islands far apart in one shared world, with a secret one hidden in the mist. No warping: swim,
+// fly or sail. Towns have eight kinds of townspeople, every monster lives in its own habitat, items lie about and
+// move, landmarks can be climbed by jumping, and every hero attacks like their weapon in the normal game.
 
+interface Props {
+  heroId: string;
+  appearance: Appearance;
+  heroLevel: number;
+  me: { id: string; name: string } | null;
+  onChangeHero: () => void;
+}
+interface Prog {
+  xp: number;
+  coins: number;
+  crystals: number;
+  inv: Record<string, number>;
+  smith: number;
+  stats: Partial<Stats>;
+  mastery: Record<string, number>;
+  arts: Record<string, string[]>;
+  look: Look | null;
+  bounty: { town: string; day: number; base: number } | null;
+  bountyDone: string[];
+  relics: string[];
+  secretDone: boolean;
+  owned: { id: string; uses: number }[];
+  kills: Record<string, number>;
+  house: string | null;
+}
 interface Hud {
   hp: number;
   maxHp: number;
@@ -48,26 +85,32 @@ interface Hud {
   from: number;
   to: number;
   skill: number;
+  energy: number;
+  maxEnergy: number;
+  flying: boolean;
+  boat: boolean;
   place: string;
   action: string | null;
   pvp: boolean;
   online: number;
+  live: boolean;
   cds: number[];
   boosts: { icon: string; left: number }[];
 }
-interface Props {
-  heroId: string;
-  appearance: Appearance;
-  heroLevel: number;
-  me: { id: string; name: string } | null;
-  startIsland: string;
-  onChangeHero: () => void;
+interface ChatLine {
+  id: number;
+  name: string;
+  body: string;
+  mine: boolean;
 }
 interface Ctl {
-  travel: (island: Island) => void;
   setPvp: (on: boolean) => void;
   useSlot: (i: number) => void;
+  useWare: (id: string) => void;
   interact: () => void;
+  act: (body: Record<string, unknown>) => Promise<string>;
+  saveLook: (look: Look) => Promise<string | null>;
+  chat: (text: string) => Promise<string | null>;
   state: () => { x: number; z: number; seen: Uint8Array; others: MapMarker[]; house: { x: number; z: number } | null };
 }
 interface Foe {
@@ -88,18 +131,19 @@ interface Foe {
 interface Remote {
   id: string;
   name: string;
+  hero: string;
+  lookKey: string;
   avatar: ReturnType<typeof buildAvatar>;
   tag: Tag;
-  tx: number;
-  tz: number;
+  samples: Sample[];
   x: number;
   z: number;
-  yaw: number;
   hp: number;
   maxHp: number;
   level: number;
   pvp: boolean;
-  hero: string;
+  bubble: THREE.Sprite | null;
+  bubbleUntil: number;
 }
 interface Bit {
   mesh: THREE.Mesh;
@@ -109,16 +153,13 @@ interface Bit {
   life: number;
   max: number;
 }
-interface Fx {
-  obj: THREE.Object3D;
-  life: number;
-  max: number;
-  update: (k: number) => void;
-}
 
 const LOCAL_SAVE = 'timeCrystalWorldGuest';
 const STICK_KEY = 'timeCrystalWorldStick';
+const CHAT = 'island';
+const MAX_LIVE_FOES = 60;
 const bar3 = (a: string[]) => [a[0] ?? '', a[1] ?? '', a[2] ?? ''];
+const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null };
 
 function floating(text: string, color: string) {
   const canvas = document.createElement('canvas');
@@ -139,27 +180,41 @@ function floating(text: string, color: string) {
   sprite.renderOrder = 12;
   return sprite;
 }
+const avatarOf = (hero: string, look: Look | null, appearance: Appearance) => (look ? buildAvatarFromLook(look, { colors: COLORS, skins: SKINS }) : buildAvatar(hero, appearance));
+const typing = () => {
+  const el = document.activeElement as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+};
 
-export default function WorldGame({ heroId, appearance, heroLevel, me, startIsland, onChangeHero }: Props) {
+export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeHero }: Props) {
+  // only the id and name matter: a new `me` object each render must not restart the world
+  const meId = me?.id ?? null;
+  const meName = me?.name ?? 'Guest';
   const holderRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const flashRef = useRef<HTMLDivElement | null>(null);
   const ctl = useRef<Ctl | null>(null);
-  const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false });
+  const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false, jumpTap: false });
   const panelRef = useRef<string | null>(null);
-  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | null>(null);
-  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, place: '', action: null, pvp: false, online: 1, cds: [0, 0, 0], boosts: [] });
+  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | null>(null);
+  const [npc, setNpc] = useState<Npc | null>(null);
+  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0], boosts: [] });
+  const [prog, setProg] = useState<Prog>(EMPTY_PROG);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
-  const [kills, setKills] = useState<Record<string, number>>({});
-  const [owned, setOwned] = useState<string[]>([]);
   const [bar, setBar] = useState<string[]>(['', '', '']);
   const [catalog, setCatalog] = useState<{ id: string; owners: number; cap: number }[]>([]);
+  const [chat, setChat] = useState<ChatLine[]>([]);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [draft, setDraft] = useState('');
   const [stick, setStick] = useState<'easy' | 'fixed'>('easy');
   const [full, setFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mapTick, setMapTick] = useState(0);
+  const [statDraft, setStatDraft] = useState<Stats>(emptyStats());
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const barRef = useRef<string[]>(['', '', '']);
-  const ownedRef = useRef<string[]>([]);
+  const progRef = useRef(prog);
+  progRef.current = prog;
 
   useEffect(() => {
     try {
@@ -171,21 +226,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
   }, []);
   useEffect(() => {
     panelRef.current = panel;
+    setNote(null);
+    if (panel === 'hero') setStatDraft({ ...emptyStats(), ...progRef.current.stats });
   }, [panel]);
-
-  const refreshCatalog = useCallback(async () => {
-    if (!me) return;
-    try {
-      const r = await fetch('/api/world/items', { cache: 'no-store' });
-      if (!r.ok) return;
-      const d = await r.json();
-      setCatalog(d.catalog ?? []);
-      setOwned(d.mine ?? []);
-      ownedRef.current = d.mine ?? [];
-    } catch {
-      /* offline */
-    }
-  }, [me]);
 
   function toggleFull() {
     const el = holderRef.current;
@@ -199,12 +242,21 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
-  // a live map while it's open
   useEffect(() => {
     if (panel !== 'map') return;
     const t = window.setInterval(() => setMapTick((n) => n + 1), 700);
     return () => window.clearInterval(t);
   }, [panel]);
+
+  const refreshCatalog = useCallback(async () => {
+    if (!meId) return;
+    try {
+      const r = await fetch('/api/world/items', { cache: 'no-store' });
+      if (r.ok) setCatalog((await r.json()).catalog ?? []);
+    } catch {
+      /* offline */
+    }
+  }, [meId]);
 
   useEffect(() => {
     const holder = holderRef.current;
@@ -217,8 +269,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       setError('Your device couldn’t start 3D graphics.');
       return;
     }
-    const signedIn = !!me;
-    const myName = me?.name ?? 'Guest';
+    const signedIn = !!meId;
     const hero = CHARACTERS.find((c) => c.id === heroId) ?? CHARACTERS[0];
     const weapon = getSignatureWeapon(heroId);
     const graphic = GRAPHIC_HEROES[heroId];
@@ -226,23 +277,29 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     const baseSpeed = Math.min(11, Math.max(6.5, 7.5 * (140 / hero.stats.moveMs)));
     const effectColor = graphic?.color ?? weapon.color;
     const glowColor = graphic?.glow ?? weapon.color;
+    const P: Prog = JSON.parse(JSON.stringify(EMPTY_PROG));
+    const publish = () => setProg(JSON.parse(JSON.stringify(P)));
 
     renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#7dd3fc');
-    scene.fog = new THREE.Fog('#bae6fd', 80, 230);
-    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 520);
+    scene.fog = new THREE.Fog('#bae6fd', 90, 260);
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 600);
     scene.add(new THREE.HemisphereLight('#e0f2fe', '#3f6212', 0.95));
     const sun = new THREE.DirectionalLight('#fff7ed', 1.35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 140 });
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
     scene.add(sun, sun.target);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), new THREE.MeshStandardMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.84, roughness: 0.25, metalness: 0.2 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.84, roughness: 0.25, metalness: 0.2 }));
     sea.rotation.x = -Math.PI / 2;
     scene.add(sea);
+    // the mist round the Secret Isle
+    const mist = new THREE.Mesh(new THREE.CylinderGeometry(SECRET_MIST, SECRET_MIST, 80, 48, 1, true), new THREE.MeshBasicMaterial({ color: '#e9d5ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+    mist.position.set(SECRET_ISLAND.x, 20, SECRET_ISLAND.z);
+    scene.add(mist);
 
     // ----- the ground arrives in chunks around you -----
     const chunks = new Map<string, { terrain: THREE.Mesh | null; scenery: THREE.Group }>();
@@ -281,40 +338,122 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       }
     }
 
-    // ----- towns, houses and landmarks -----
-    const houseTags = new Map<string, Tag>();
-    for (const town of TOWNS) {
-      scene.add(buildTown(town));
-      for (const h of town.houses) {
-        const tag = makeTag('Free house', `needs level ${town.minLevel}`, 1, '#e2e8f0');
-        tag.sprite.position.set(h.x, groundHeight(h.x, h.z) + 7, h.z);
-        scene.add(tag.sprite);
-        houseTags.set(h.id, tag);
-      }
-      const label = makeTag(town.name, 'Safe town', 1, '#fde047');
-      label.sprite.position.set(town.x, groundHeight(town.x, town.z) + 9, town.z);
-      label.sprite.scale.set(8, 2.5, 1);
-      scene.add(label.sprite);
-    }
-    for (const l of LANDMARKS) scene.add(buildLandmark(l));
-
-    // ----- you -----
-    const startAt = ISLANDS.find((i) => i.id === startIsland) ?? ISLANDS[0];
-    const spawnPoint = spawnOf(startAt);
-    const player = { x: spawnPoint.x, z: spawnPoint.z, y: 0, vy: 0, yaw: Math.PI, hp: 100, max: 100, attack: 0, skill: 0, regen: 0, swing: 0, grounded: true, dead: 0, pvp: false, swim: false };
-    player.y = groundHeight(player.x, player.z);
-    const avatar = buildAvatar(heroId, appearance);
+    // ----- you: the same body the climbing rules move -----
+    const player = { x: START_TOWN.x, z: START_TOWN.z + 3, y: 0, vy: 0, coyote: 0, buffer: 0, yaw: Math.PI, hp: 100, max: 100, attack: 0, skill: 0, regen: 0, swing: 0, grounded: true, dead: 0, pvp: false, swim: false, energy: 100, flying: false, boat: false, vx: 0, vz: 0 };
+    player.y = Math.max(groundHeight(player.x, player.z), SEA_LEVEL - 0.4);
+    let avatar = avatarOf(heroId, null, appearance);
     scene.add(avatar.group);
-    const myTag = makeTag(myName, 'Lv 1', 1, '#fde68a');
+    const myTag = makeTag(meName, 'Lv 1', 1, '#fde68a');
     myTag.sprite.position.y = 4.9;
     avatar.group.add(myTag.sprite);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) queue.push([Math.floor(player.x / CHUNK) + dx, Math.floor(player.z / CHUNK) + dz]);
+    const boatMesh = buildBoat();
+    boatMesh.visible = false;
+    scene.add(boatMesh);
+    const myBubble: { sprite: THREE.Sprite | null; until: number } = { sprite: null, until: 0 };
+    function setMyLook(look: Look | null) {
+      scene.remove(avatar.group);
+      avatar.group.remove(myTag.sprite);
+      if (myBubble.sprite) avatar.group.remove(myBubble.sprite);
+      avatar = avatarOf(heroId, look, appearance);
+      avatar.group.add(myTag.sprite);
+      if (myBubble.sprite) avatar.group.add(myBubble.sprite);
+      scene.add(avatar.group);
+    }
+    function moveTo(x: number, z: number) {
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) queue.push([Math.floor(x / CHUNK) + dx, Math.floor(z / CHUNK) + dz]);
+      player.x = x;
+      player.z = z;
+      player.y = Math.max(groundHeight(x, z), SEA_LEVEL - 0.4);
+      player.vy = 0;
+      player.grounded = true;
+      player.flying = false;
+      wantChunks(x, z);
+    }
+    moveTo(player.x, player.z);
     for (let i = 0; i < 9; i++) buildOne();
-    wantChunks(player.x, player.z);
+
+    // ----- things that appear as you come near: towns, landmarks, townspeople, habitats, relics -----
+    const near = new Map<string, THREE.Object3D>();
+    const houseTags = new Map<string, Tag>();
+    const townById = new Map(TOWNS.map((t) => [t.id, t]));
+    function syncNearby() {
+      const showWithin = (id: string, x: number, z: number, radius: number, make: () => THREE.Object3D) => {
+        const d = Math.hypot(x - player.x, z - player.z);
+        const have = near.get(id);
+        if (!have && d < radius) {
+          const obj = make();
+          scene.add(obj);
+          near.set(id, obj);
+        } else if (have && d > radius + 60) {
+          scene.remove(have);
+          near.delete(id);
+        }
+      };
+      const drop = (id: string) => {
+        const had = near.get(id);
+        if (had) {
+          scene.remove(had);
+          near.delete(id);
+        }
+      };
+      for (const town of TOWNS) {
+        showWithin(town.id, town.x, town.z, 320, () => {
+          const g = buildTown(town);
+          for (const h of town.houses) {
+            const tag = makeTag('Free house', `needs level ${town.minLevel}`, 1, '#e2e8f0');
+            tag.sprite.position.set(h.x, groundHeight(h.x, h.z) + 7, h.z);
+            g.add(tag.sprite);
+            houseTags.set(h.id, tag);
+          }
+          const label = makeTag(town.name, 'Safe town', 1, '#fde047');
+          label.sprite.position.set(town.x, groundHeight(town.x, town.z) + 10, town.z);
+          label.sprite.scale.set(8, 2.5, 1);
+          g.add(label.sprite);
+          return g;
+        });
+      }
+      for (const l of LANDMARKS) showWithin(l.id, l.x, l.z, 380, () => buildLandmark(l));
+      for (const n of NPCS) {
+        showWithin(n.id, n.x, n.z, 120, () => {
+          const info = NPC_INFO[n.kind];
+          const g = buildNpc(info.color, info.icon, n.name);
+          const town = townById.get(n.town);
+          g.position.set(n.x, groundHeight(n.x, n.z), n.z);
+          if (town) g.rotation.y = Math.atan2(town.x - n.x, town.z - n.z);
+          return g;
+        });
+      }
+      for (const h of HABITATS) {
+        showWithin(h.id, h.x, h.z, 200, () => {
+          const g = buildHabitat(h.habitat, MONSTER_BY_ID.get(h.kind)?.color ?? '#ffffff');
+          g.position.set(h.x, groundHeight(h.x, h.z), h.z);
+          return g;
+        });
+      }
+      // relics only glow when you're close
+      for (const r of RELICS) {
+        if (P.relics.includes(r.id)) drop(`relic:${r.id}`);
+        else
+          showWithin(`relic:${r.id}`, r.x, r.z, 25, () => {
+            const g = buildItemModel('timeshard', '#f0abfc');
+            g.position.set(r.x, groundHeight(r.x, r.z) + 0.5, r.z);
+            g.scale.setScalar(1.6);
+            return g;
+          });
+      }
+      if (P.relics.length >= RELICS.length && !P.secretDone)
+        showWithin('shrine', SECRET_SHRINE.x, SECRET_SHRINE.z, 200, () => {
+          const g = buildItemModel('wardencrown', '#fde047');
+          g.position.set(SECRET_SHRINE.x, groundHeight(SECRET_SHRINE.x, SECRET_SHRINE.z) + 0.5, SECRET_SHRINE.z);
+          g.scale.setScalar(2.2);
+          return g;
+        });
+      else drop('shrine');
+    }
 
     // ----- effects -----
     const bits: Bit[] = [];
-    const fx: Fx[] = [];
+    const fxList: { obj: THREE.Object3D; life: number; max: number; update: (k: number) => void }[] = [];
     const bitGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
     function shatter(x: number, y: number, z: number, count: number, color: string, glow: string) {
       for (let i = 0; i < count; i++) {
@@ -326,33 +465,18 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         bits.push({ mesh, vx: Math.cos(a) * v, vy: 4 + Math.random() * 6, vz: Math.sin(a) * v, life: 0.9, max: 0.9 });
       }
     }
-    function addFx(obj: THREE.Object3D, seconds: number, update: (k: number) => void) {
-      scene.add(obj);
-      fx.push({ obj, life: seconds, max: seconds, update });
-    }
-    function ring(x: number, z: number, radius: number, color: string, seconds: number) {
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(x, Math.max(groundHeight(x, z), SEA_LEVEL) + 0.35, z);
-      addFx(mesh, seconds, (k) => {
-        mesh.scale.setScalar(Math.max(0.1, radius * k));
-        (mesh.material as THREE.MeshBasicMaterial).opacity = 1 - k;
-      });
-    }
-    function pillar(x: number, z: number, color: string, seconds: number, tall: number) {
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, tall, 12, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      mesh.position.set(x, Math.max(groundHeight(x, z), SEA_LEVEL) + tall / 2, z);
-      addFx(mesh, seconds, (k) => {
-        mesh.scale.set(1 - k * 0.6, 1, 1 - k * 0.6);
-        (mesh.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - k);
-      });
-    }
     function number(x: number, y: number, z: number, text: string, color: string) {
       const sprite = floating(text, color);
       sprite.position.set(x, y, z);
-      addFx(sprite, 0.9, (k) => {
-        sprite.position.y = y + k * 2.4;
-        (sprite.material as THREE.SpriteMaterial).opacity = 1 - k * k;
+      scene.add(sprite);
+      fxList.push({
+        obj: sprite,
+        life: 0.9,
+        max: 0.9,
+        update: (k) => {
+          sprite.position.y = y + k * 2.4;
+          (sprite.material as THREE.SpriteMaterial).opacity = 1 - k * k;
+        },
       });
     }
     const flash = (strength: number) => {
@@ -364,19 +488,22 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     let toastId = 0;
     const say = (text: string) => setToast({ text, id: ++toastId });
 
-    // ----- your progress: XP, the map, the monster book, your items -----
-    let xp = 0;
+    // ----- progress -----
     let unsavedXp = 0;
     let seen = emptySeen();
-    let seenDirty = false;
-    const killBook: Record<string, number> = {};
     const unsavedKills: Record<string, number> = {};
     let houses: Record<string, string> = {};
-    let myHouse: string | null = null;
-    const level = () => levelFromXp(xp);
+    const level = () => levelFromXp(P.xp);
+    const bonus = () => statBonus(P.stats);
+    const arts = () => P.arts[heroId] ?? [];
     const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0 };
     const cdUntil: Record<string, number> = {};
-    const maxHpNow = () => Math.round(playerMaxHp(level()) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
+    const maxHpNow = () => Math.round((playerMaxHp(level()) + bonus().hp) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
+    const merge = (d: Record<string, unknown>) => {
+      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
+      if ('look' in d && d.look === null) P.look = null;
+      if ('bounty' in d && d.bounty === null) P.bounty = null;
+    };
 
     async function loadProgress() {
       try {
@@ -384,91 +511,113 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
           const r = await fetch('/api/world', { cache: 'no-store' });
           if (r.ok) {
             const d = await r.json();
-            xp = d.xp ?? 0;
+            merge(d);
+            P.kills = d.monsters ?? {};
+            P.house = d.house ?? null;
             seen = decodeSeen(d.seen);
-            Object.assign(killBook, d.monsters ?? {});
             barRef.current = bar3(d.bar ?? []);
             setBar(barRef.current);
-            ownedRef.current = d.items ?? [];
-            setOwned(d.items ?? []);
-            myHouse = d.house ?? null;
+            if (P.look) setMyLook(P.look);
+            // carry on where you were (or wake up at home)
+            if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.z)) moveTo(d.pos.x, d.pos.z);
+            else {
+              const p = respawnPoint();
+              moveTo(p.x, p.z);
+            }
+          }
+          const items = await fetch('/api/world/items', { cache: 'no-store' })
+            .then((x) => (x.ok ? x.json() : null))
+            .catch(() => null);
+          if (items) {
+            P.owned = items.mine ?? [];
+            setCatalog(items.catalog ?? []);
+            syncItems(items.spawns ?? []);
           }
         } else {
           const local = JSON.parse(window.localStorage.getItem(LOCAL_SAVE) ?? '{}');
-          xp = Math.max(0, Number(local.xp) || 0);
+          P.xp = Math.max(0, Number(local.xp) || 0);
           seen = decodeSeen(local.seen);
-          Object.assign(killBook, local.monsters ?? {});
+          P.kills = local.monsters ?? {};
+          if (local.pos && Number.isFinite(local.pos.x)) moveTo(local.pos.x, local.pos.z);
         }
       } catch {
         /* start fresh */
       }
-      setKills({ ...killBook });
       player.max = maxHpNow();
       player.hp = player.max;
+      player.energy = maxEnergy(P.stats.agility);
       reveal(seen, player.x, player.z, 80);
-      seenDirty = true;
+      publish();
     }
     async function saveProgress(keepalive = false) {
       const gained = unsavedXp;
       const bookDelta = { ...unsavedKills };
-      if (!gained && !seenDirty && !Object.keys(bookDelta).length) return;
       unsavedXp = 0;
       for (const k of Object.keys(unsavedKills)) delete unsavedKills[k];
-      seenDirty = false;
+      const pos = { x: player.x, z: player.z };
       try {
         if (signedIn) {
-          const r = await fetch('/api/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gained, seen: encodeSeen(seen), monsters: bookDelta, bar: barRef.current.filter(Boolean) }), keepalive });
+          const r = await fetch('/api/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gained, seen: encodeSeen(seen), monsters: bookDelta, bar: barRef.current.filter(Boolean), pos }), keepalive });
           if (!r.ok) throw new Error('not saved');
-        } else window.localStorage.setItem(LOCAL_SAVE, JSON.stringify({ xp, seen: encodeSeen(seen), monsters: killBook }));
+          const d = await r.json();
+          const before = P.crystals;
+          merge({ coins: d.coins, crystals: d.crystals, mastery: d.mastery });
+          if (P.crystals > before) say(`💠 Mastery up! +${P.crystals - before} Mastery Crystals`);
+          publish();
+        } else window.localStorage.setItem(LOCAL_SAVE, JSON.stringify({ xp: P.xp, seen: encodeSeen(seen), monsters: P.kills, pos }));
       } catch {
         unsavedXp += gained;
         for (const [k, n] of Object.entries(bookDelta)) unsavedKills[k] = (unsavedKills[k] ?? 0) + n;
-        seenDirty = true;
       }
     }
     function gain(amount: number, x: number, z: number) {
       const before = level();
       const got = Math.max(1, Math.round(amount * (effects.xp > Date.now() ? effects.xpMult : 1)));
-      xp += got;
+      P.xp += got;
       unsavedXp += got;
       number(x, Math.max(groundHeight(x, z), 0) + 4, z, `+${got} XP`, '#fde047');
       if (level() > before) {
         player.max = maxHpNow();
         player.hp = player.max;
-        say(`⭐ Level ${level()}!`);
-        ring(player.x, player.z, 7, '#fde047', 0.9);
+        say(`⭐ Level ${level()}! +${POINTS_PER_LEVEL * (level() - before)} stat points to spend (📈)`);
+        combat.ring(player.x, player.z, 7, '#fde047', 0.9);
         shatter(player.x, player.y + 2, player.z, 24, '#fde047', '#ffffff');
+        publish();
       }
     }
     const xpOf = (m: Monster) => {
       const gap = level() - m.level;
       return Math.round(m.xp * (gap <= 2 ? 1 : Math.max(0.1, 1 - (gap - 2) * 0.12)));
     };
-    loadProgress();
 
-    // ----- monsters -----
+    // ----- monsters, living in their habitats -----
     const foes = new Map<string, Foe>();
     const deadUntil = new Map<string, number>();
-    const shots: { mesh: THREE.Mesh; vx: number; vz: number; vy: number; life: number; damage: number }[] = [];
+    const shots: { mesh: THREE.Mesh; vx: number; vz: number; life: number; damage: number }[] = [];
+    function removeFoe(f: Foe) {
+      foes.delete(f.spawn.id);
+      scene.remove(f.rig.group);
+      (f.rig.body.material as THREE.Material).dispose();
+    }
     function syncFoes() {
       const now = Date.now();
-      for (const s of SPAWNS) {
-        const d = Math.hypot(s.x - player.x, s.z - player.z);
-        const have = foes.get(s.id);
-        if (have && d > 240) {
-          scene.remove(have.rig.group);
-          (have.rig.body.material as THREE.Material).dispose();
-          foes.delete(s.id);
-        } else if (!have && d < 170 && (deadUntil.get(s.id) ?? 0) < now) {
-          const m = MONSTER_BY_ID.get(s.kind)!;
-          const rig = buildMonster(m);
-          const tag = makeTag(m.name, `Lv ${m.level}`, 1, '#ffffff');
-          tag.sprite.position.y = rig.height + 1.6;
-          rig.group.add(tag.sprite);
-          rig.group.position.set(s.x, groundHeight(s.x, s.z), s.z);
-          scene.add(rig.group);
-          foes.set(s.id, { spawn: s, m, rig, tag, x: s.x, z: s.z, hp: m.hp, max: m.hp, hitCd: 0, shotCd: 2, wander: { x: s.x, z: s.z, t: 0 }, hurt: 0, phase: Math.random() * 6 });
-        }
+      for (const f of [...foes.values()]) if (Math.hypot(f.x - player.x, f.z - player.z) > 240) removeFoe(f);
+      if (foes.size >= MAX_LIVE_FOES) return;
+      const wanted = SPAWNS.filter((s) => !foes.has(s.id) && Math.abs(s.x - player.x) < 170 && Math.abs(s.z - player.z) < 170 && (deadUntil.get(s.id) ?? 0) < now)
+        .map((s) => ({ s, d: Math.hypot(s.x - player.x, s.z - player.z) }))
+        .filter((o) => o.d < 170 && (o.s.kind !== 'warden' || P.relics.length >= RELICS.length))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, MAX_LIVE_FOES - foes.size);
+      for (const { s } of wanted) {
+        const m = MONSTER_BY_ID.get(s.kind);
+        if (!m) continue;
+        const rig = buildMonster(m);
+        const tag = makeTag(m.name, `Lv ${m.level}`, 1, '#ffffff');
+        tag.sprite.position.y = rig.height + 1.6;
+        rig.group.add(tag.sprite);
+        rig.group.position.set(s.x, groundHeight(s.x, s.z), s.z);
+        scene.add(rig.group);
+        foes.set(s.id, { spawn: s, m, rig, tag, x: s.x, z: s.z, hp: m.hp, max: m.hp, hitCd: 0, shotCd: 2, wander: { x: s.x, z: s.z, t: 0 }, hurt: 0, phase: Math.random() * 6 });
       }
     }
     function hurtMe(amount: number) {
@@ -486,64 +635,152 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       if (player.hp <= 0) die();
     }
     function respawnPoint() {
-      const mine = myHouse ? HOUSE_BY_ID.get(myHouse) : null;
-      if (mine) return { x: mine.house.x, z: mine.house.z + 4 };
+      const mine = P.house ? HOUSE_BY_ID.get(P.house) : null;
+      if (mine) return { x: mine.house.x + Math.sin(mine.house.yaw) * 4.5, z: mine.house.z + Math.cos(mine.house.yaw) * 4.5 };
       const town = [...TOWNS].sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0] ?? START_TOWN;
       return { x: town.x, z: town.z + 3 };
     }
     function die() {
       player.dead = 3.2;
+      player.boat = false;
+      player.flying = false;
       avatar.group.visible = false;
       shatter(player.x, player.y + 2, player.z, 18, '#f87171', '#ffffff');
-      say('You were defeated. Waking up at home…');
+      say('You were defeated. Waking up in the nearest town (or your house)…');
     }
     function hurtFoe(f: Foe, amount: number, big = false) {
-      if (f.hp <= 0) return;
+      if (f.hp <= 0 || !foes.has(f.spawn.id)) return;
+      amount = Math.max(1, Math.round(amount));
       f.hp -= amount;
       f.hurt = 0.2;
       f.tag.set(f.m.name, `Lv ${f.m.level}`, Math.max(0, f.hp / f.max), '#ffffff');
       number(f.x, groundHeight(f.x, f.z) + f.rig.height + 0.6, f.z, String(amount), big ? effectColor : '#ffffff');
       if (f.hp > 0) return;
-      // it comes apart and vanishes
-      f.rig.group.visible = false;
-      deadUntil.set(f.spawn.id, Date.now() + 22000);
-      foes.delete(f.spawn.id);
-      scene.remove(f.rig.group);
-      (f.rig.body.material as THREE.Material).dispose();
+      removeFoe(f);
+      deadUntil.set(f.spawn.id, Date.now() + (f.m.id === 'warden' ? 300000 : 25000));
       shatter(f.x, groundHeight(f.x, f.z) + f.rig.height / 2, f.z, graphic ? 28 : 12, graphic ? effectColor : f.m.color, glowColor);
-      killBook[f.m.id] = (killBook[f.m.id] ?? 0) + 1;
+      P.kills[f.m.id] = (P.kills[f.m.id] ?? 0) + 1;
       unsavedKills[f.m.id] = (unsavedKills[f.m.id] ?? 0) + 1;
-      if (killBook[f.m.id] === 1) say(`📖 New in your monster book: ${f.m.name}`);
-      setKills({ ...killBook });
+      if (P.kills[f.m.id] === 1) say(`📖 New in your monster book: ${f.m.name}`);
       gain(xpOf(f.m), f.x, f.z);
+      publish();
+    }
+
+    // ----- attacks: like the hero's weapon in the normal game -----
+    const asTarget = (f: Foe): Target => ({
+      id: f.spawn.id,
+      get x() {
+        return f.x;
+      },
+      get z() {
+        return f.z;
+      },
+      size: f.m.size * 1.4,
+      alive: () => f.hp > 0 && foes.has(f.spawn.id),
+      hurt: (amount, big) => hurtFoe(f, amount, big),
+      pull: (x, z, k) => {
+        f.x += (x - f.x) * 0.25 * k;
+        f.z += (z - f.z) * 0.25 * k;
+      },
+    });
+    const combat = new WorldCombat({
+      scene,
+      targets: () => [...foes.values()].map(asTarget),
+      player,
+      ground: (x, z) => Math.max(groundHeight(x, z), SEA_LEVEL),
+      movePlayer: (x, z) => {
+        const m = slide(player.x, player.z, player.y, x - player.x, z - player.z);
+        player.x = m.x;
+        player.z = m.z;
+      },
+    });
+    const dmgMult = () => bonus().damage * smithBonus(P.smith) * (effects.dmg > Date.now() ? effects.dmgMult : 1);
+    const remotes = new Map<string, Remote>();
+    function attack() {
+      if (player.attack > 0 || player.dead > 0 || panelRef.current) return;
+      player.attack = Math.max(0.18, weapon.cooldownMs / 1000) * (arts().includes('overdrive') ? 0.8 : 1);
+      player.swing = 0.25;
+      const damage = playerDamage(level(), power) * dmgMult();
+      combat.basic(damage, effectColor, { afterimage: arts().includes('afterimage'), blitz: heroId === 'parkster' });
+      // other players, if you both have PvP on (and you're not in a town)
+      if (player.pvp && signedIn && !townAt(player.x, player.z)) {
+        const dx = Math.sin(player.yaw);
+        const dz = Math.cos(player.yaw);
+        for (const r of remotes.values()) {
+          if (!r.pvp) continue;
+          const rx = r.x - player.x;
+          const rz = r.z - player.z;
+          const d = Math.hypot(rx, rz);
+          if (d < 30 && (d < 2 || (rx * dx + rz * dz) / d > 0.85)) {
+            void fetch('/api/world/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: r.id }) })
+              .then((res) => res.json())
+              .then((d2) => {
+                if (d2?.damage > 0) {
+                  r.hp = Math.max(0, r.hp - d2.damage);
+                  number(r.x, groundHeight(r.x, r.z) + 4.5, r.z, String(d2.damage), '#f87171');
+                }
+              })
+              .catch(() => undefined);
+          }
+        }
+      }
+    }
+    function skill() {
+      if (player.skill > 0 || player.dead > 0 || panelRef.current) return;
+      const a = arts();
+      player.skill = specialCooldown(weapon) * bonus().skillCooldown * (a.includes('overdrive') ? 0.7 : 1);
+      const damage = skillDamage(level(), power) * specialScale(weapon) * dmgMult() * bonus().skillDamage;
+      const opts = { wide: a.includes('wide'), ultimate: a.includes('ultimate') };
+      combat.special(weapon, damage, opts);
+      if (a.includes('twin')) window.setTimeout(() => combat.special(weapon, damage * 0.6, opts), 300);
+      if (graphic || opts.ultimate) {
+        flash(0.35);
+        combat.ring(player.x, player.z, 16, glowColor, 0.8);
+      }
+      say(`✦ ${weapon.name}`);
     }
 
     // ----- other players, all in one world -----
-    const remotes = new Map<string, Remote>();
     let online = 1;
+    let live = openLive((m: Move) => {
+      const r = remotes.get(m.id);
+      if (!r) return; // only people the server says are here
+      r.samples.push({ at: performance.now(), x: m.x, y: m.y, z: m.z, vx: m.vx, vz: m.vz, yaw: m.yaw });
+      if (r.samples.length > 12) r.samples.shift();
+    });
     async function presence() {
       if (!signedIn || document.hidden) return;
       try {
-        const r = await fetch('/api/world/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ x: player.x, z: player.z, yaw: player.yaw, hp: Math.max(0, Math.round(player.hp)), maxHp: player.max, hero: heroId, pvp: player.pvp }) });
+        const r = await fetch('/api/world/presence', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ x: player.x, z: player.z, yaw: player.yaw, hp: Math.max(0, Math.round(player.hp)), maxHp: player.max, hero: heroId, pvp: player.pvp, vx: player.vx, vz: player.vz }),
+        });
         if (!r.ok) return;
         const d = await r.json();
         if (d.hurt > 0) hurtMe(d.hurt);
         const ids = new Set<string>();
-        for (const o of d.others as { id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; maxHp: number; level: number; pvp: boolean }[]) {
+        for (const o of (d.others ?? []) as { id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; maxHp: number; level: number; pvp: boolean; vx?: number; vz?: number; look?: Look | null }[]) {
           ids.add(o.id);
+          const lookKey = o.look ? JSON.stringify(o.look) : '';
           let rem = remotes.get(o.id);
-          if (!rem || rem.hero !== o.hero) {
+          if (!rem || rem.hero !== o.hero || rem.lookKey !== lookKey) {
             if (rem) scene.remove(rem.avatar.group);
-            const av = buildAvatar(o.hero, 'human');
+            const av = avatarOf(o.hero, o.look ?? null, 'human');
             const tag = makeTag(o.name, '', 1, '#ffffff');
             tag.sprite.position.y = 4.9;
             av.group.add(tag.sprite);
             scene.add(av.group);
-            rem = { id: o.id, name: o.name, avatar: av, tag, tx: o.x, tz: o.z, x: o.x, z: o.z, yaw: o.yaw, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, hero: o.hero };
+            rem = { id: o.id, name: o.name, hero: o.hero, lookKey, avatar: av, tag, samples: rem?.samples ?? [], x: o.x, z: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, bubble: null, bubbleUntil: 0 };
             remotes.set(o.id, rem);
           }
-          Object.assign(rem, { tx: o.x, tz: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, name: o.name });
-          rem.yaw = o.yaw;
+          Object.assign(rem, { hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, name: o.name });
+          // without a live connection (or if it went quiet), the server's positions are the updates
+          const lastAt = rem.samples.length ? rem.samples[rem.samples.length - 1].at : 0;
+          if (!live || performance.now() - lastAt > 1500) {
+            rem.samples.push({ at: performance.now(), x: o.x, y: Math.max(groundHeight(o.x, o.z), SEA_LEVEL - 0.4), z: o.z, vx: o.vx ?? 0, vz: o.vz ?? 0, yaw: o.yaw });
+            if (rem.samples.length > 12) rem.samples.shift();
+          }
         }
         for (const [id, rem] of remotes) {
           if (!ids.has(id)) {
@@ -563,88 +800,161 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         if (!r.ok) return;
         const d = await r.json();
         houses = d.houses ?? {};
-        myHouse = d.mine ?? null;
+        P.house = d.mine ?? null;
         for (const [id, tag] of houseTags) {
-          const found = HOUSE_BY_ID.get(id)!;
+          const found = HOUSE_BY_ID.get(id);
+          if (!found) continue;
           const who = houses[id];
-          tag.set(who ? who : 'Free house', who ? (id === myHouse ? 'Your house' : 'lives here') : `needs level ${found.town.minLevel}`, 1, who ? (id === myHouse ? '#fde047' : '#ffffff') : '#e2e8f0');
+          tag.set(who ? who : 'Free house', who ? (id === P.house ? 'Your house' : 'lives here') : `needs level ${found.town.minLevel}`, 1, who ? (id === P.house ? '#fde047' : '#ffffff') : '#e2e8f0');
         }
       } catch {
         /* offline */
       }
     }
 
-    // ----- chests: items turn up at random -----
-    const chestObjs = new Map<string, { chest: Chest; mesh: THREE.Group }>();
-    const claimed = new Set<string>();
-    const claiming = new Set<string>();
-    function syncChests() {
-      const now = Date.now();
-      const wanted = activeChests(now).filter((c) => !claimed.has(c.key) && Math.hypot(c.x - player.x, c.z - player.z) < 230);
-      const wantedKeys = new Set(wanted.map((c) => c.key));
-      for (const [k, o] of chestObjs) {
-        if (!wantedKeys.has(k)) {
-          scene.remove(o.mesh);
-          chestObjs.delete(k);
-        }
+    // ----- chat, with speech bubbles over people's heads -----
+    let lastChat = 0;
+    function bubbleOn(id: string | null, text: string) {
+      const sprite = makeBubble(text);
+      sprite.position.y = 6.4;
+      if (id === null || id === meId) {
+        if (myBubble.sprite) avatar.group.remove(myBubble.sprite);
+        avatar.group.add(sprite);
+        myBubble.sprite = sprite;
+        myBubble.until = Date.now() + 6000;
+        return;
       }
-      for (const c of wanted) {
-        if (chestObjs.has(c.key)) continue;
-        const item = ITEM_BY_ID.get(c.item)!;
-        const mesh = buildChest(RARITY[item.rarity].color);
-        mesh.position.set(c.x, groundHeight(c.x, c.z), c.z);
-        scene.add(mesh);
-        chestObjs.set(c.key, { chest: c, mesh });
+      const r = remotes.get(id);
+      if (!r) return;
+      if (r.bubble) r.avatar.group.remove(r.bubble);
+      r.avatar.group.add(sprite);
+      r.bubble = sprite;
+      r.bubbleUntil = Date.now() + 6000;
+    }
+    async function pollChat() {
+      if (document.hidden) return;
+      try {
+        const r = await fetch(`/api/chat?channel=${CHAT}${lastChat ? `&after=${lastChat}` : ''}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        const lines = (d.messages ?? []) as { id: number; body: string; name: string; profileId: string }[];
+        if (!lines.length) return;
+        const first = lastChat === 0;
+        lastChat = Math.max(lastChat, ...lines.map((l) => l.id));
+        setChat((c) => {
+          const have = new Set(c.map((l) => l.id));
+          return [...c, ...lines.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, body: l.body, mine: l.profileId === meId }))].slice(-30);
+        });
+        if (!first) for (const l of lines) if (l.profileId !== meId) bubbleOn(l.profileId, l.body);
+      } catch {
+        /* offline */
       }
     }
-    async function claim(c: Chest) {
-      if (!signedIn) return say('Sign in to collect item cards.');
-      claiming.add(c.key);
+
+    // ----- items lying out in the world: the real thing, spinning slowly -----
+    const itemObjs = new Map<number, { s: Spawned; mesh: THREE.Group }>();
+    const picking = new Set<number>();
+    function syncItems(list: Spawned[]) {
+      const keep = new Set(list.filter((s) => Math.hypot(s.x - player.x, s.z - player.z) < 260).map((s) => s.id));
+      for (const [id, o] of itemObjs) {
+        if (!keep.has(id)) {
+          scene.remove(o.mesh);
+          itemObjs.delete(id);
+        }
+      }
+      for (const s of list) {
+        if (!keep.has(s.id) || itemObjs.has(s.id) || picking.has(s.id)) continue;
+        const item = ITEM_BY_ID.get(s.item);
+        if (!item) continue;
+        const mesh = buildItemModel(item.id, RARITY[item.rarity].color);
+        mesh.scale.setScalar(1.4);
+        mesh.position.set(s.x, groundHeight(s.x, s.z), s.z);
+        scene.add(mesh);
+        itemObjs.set(s.id, { s: { ...s }, mesh });
+      }
+    }
+    async function loadItems() {
+      if (!signedIn || document.hidden) return;
       try {
-        const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'claim', key: c.key, x: player.x, z: player.z }) });
+        const r = await fetch('/api/world/items', { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        P.owned = d.mine ?? [];
+        syncItems(d.spawns ?? []);
+        publish();
+      } catch {
+        /* offline */
+      }
+    }
+    async function pick(o: { s: Spawned; mesh: THREE.Group }) {
+      if (!signedIn) {
+        say('Sign in to collect item cards.');
+        return;
+      }
+      picking.add(o.s.id);
+      scene.remove(o.mesh);
+      itemObjs.delete(o.s.id);
+      try {
+        const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pick', id: o.s.id, x: player.x, z: player.z }) });
         const d = await r.json().catch(() => ({}));
-        claimed.add(c.key);
-        if (!r.ok) return say(d?.error ?? 'The chest was empty.');
+        if (!r.ok) {
+          say(d?.error ?? 'It was gone.');
+          return;
+        }
         const item = ITEM_BY_ID.get(d.item);
         if (d.new && item) {
-          ownedRef.current = [...ownedRef.current, item.id];
-          setOwned(ownedRef.current);
-          if (barRef.current.filter(Boolean).length < 3 && !barRef.current.includes(item.id)) {
+          P.owned = [...P.owned.filter((x) => x.id !== item.id), { id: item.id, uses: d.uses }];
+          if (!barRef.current.includes(item.id) && barRef.current.includes('')) {
             const next = [...barRef.current];
             next[next.indexOf('')] = item.id;
             barRef.current = next;
             setBar(next);
-            seenDirty = true;
           }
-          say(`🎴 New card: ${item.icon} ${item.name} (${RARITY[item.rarity].name})`);
+          say(`🎴 New card: ${item.icon} ${item.name} (${d.uses} uses)`);
           shatter(player.x, player.y + 2, player.z, 22, RARITY[item.rarity].color, '#ffffff');
-        } else {
-          if (d.xp) gain(d.xp, player.x, player.z), (unsavedXp -= d.xp); // already added by the server
-          say(d.message ?? 'Collected.');
-        }
+          publish();
+        } else say(d.message ?? 'You already have this one, so it flew off somewhere else.');
         void refreshCatalog();
       } catch {
-        say('The chest couldn’t be opened. Try again.');
+        say('No connection.');
       } finally {
-        claiming.delete(c.key);
+        window.setTimeout(() => picking.delete(o.s.id), 15000);
       }
     }
 
-    // ----- items you can use -----
+    // ----- using cards and shop wares -----
     function applyItem(id: string) {
       const item = ITEM_BY_ID.get(id);
       if (!item) return;
       const until = Date.now() + item.seconds * 1000;
       switch (item.effect) {
-        case 'speed': Object.assign(effects, { speed: until, speedMult: item.power }); break;
-        case 'damage': Object.assign(effects, { dmg: until, dmgMult: item.power }); break;
-        case 'jump': Object.assign(effects, { jump: until, jumpMult: item.power }); break;
-        case 'xp': Object.assign(effects, { xp: until, xpMult: item.power }); break;
-        case 'magnet': Object.assign(effects, { magnet: until, magnetR: item.power }); break;
-        case 'ghost': effects.ghost = until; break;
-        case 'fireGuard': Object.assign(effects, { guard: until, guardMult: item.power }); break;
-        case 'shield': Object.assign(effects, { shield: item.power, shieldUntil: until }); break;
-        case 'heal': player.hp = Math.min(player.max, player.hp + player.max * item.power); shatter(player.x, player.y + 2, player.z, 12, '#4ade80', '#ffffff'); break;
+        case 'speed':
+          Object.assign(effects, { speed: until, speedMult: item.power });
+          break;
+        case 'damage':
+          Object.assign(effects, { dmg: until, dmgMult: item.power });
+          break;
+        case 'jump':
+          Object.assign(effects, { jump: until, jumpMult: item.power });
+          break;
+        case 'xp':
+          Object.assign(effects, { xp: until, xpMult: item.power });
+          break;
+        case 'magnet':
+          Object.assign(effects, { magnet: until, magnetR: item.power });
+          break;
+        case 'ghost':
+          effects.ghost = until;
+          break;
+        case 'fireGuard':
+          Object.assign(effects, { guard: until, guardMult: item.power });
+          break;
+        case 'shield':
+          Object.assign(effects, { shield: item.power, shieldUntil: until });
+          break;
+        case 'heal':
+          player.hp = Math.min(player.max, player.hp + player.max * item.power);
+          break;
         case 'maxHp': {
           const before = player.max;
           Object.assign(effects, { maxHp: until, maxMult: item.power });
@@ -653,118 +963,104 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
           break;
         }
         case 'thunder':
-          for (const f of [...foes.values()]) if (Math.hypot(f.x - player.x, f.z - player.z) < 34) {
-            pillar(f.x, f.z, '#e0f2fe', 0.7, 24);
-            hurtFoe(f, Math.round(skillDamage(level(), power) * item.power), true);
-          }
+          for (const f of [...foes.values()]) if (Math.hypot(f.x - player.x, f.z - player.z) < 34) hurtFoe(f, skillDamage(level(), power) * item.power, true);
           flash(0.4);
           break;
         case 'compass':
           reveal(seen, player.x, player.z, item.power);
-          seenDirty = true;
-          say('🧭 The map opens up around you.');
           break;
         case 'reset':
           player.skill = 0;
           for (const k of Object.keys(cdUntil)) delete cdUntil[k];
           break;
-        case 'xpBurst': gain(item.power, player.x, player.z); break;
-        default: break; // PvP boosts are kept by the server
+        case 'xpBurst':
+          gain(item.power, player.x, player.z);
+          break;
+        default:
+          break; // PvP boosts are kept by the server
       }
-      ring(player.x, player.z, 6, RARITY[item.rarity].color, 0.7);
-      say(`${item.icon} ${item.name}`);
+      combat.ring(player.x, player.z, 6, RARITY[item.rarity].color, 0.7);
     }
     async function useSlot(i: number) {
       const id = barRef.current[i];
       if (!id || player.dead > 0) return;
       const item = ITEM_BY_ID.get(id);
       if (!item) return;
-      if ((cdUntil[id] ?? 0) > Date.now()) return say(`${item.name} needs ${Math.ceil(((cdUntil[id] ?? 0) - Date.now()) / 1000)}s`);
-      if (signedIn) {
-        try {
-          const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use', item: id }) });
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok) return say(d?.error ?? 'It didn’t work.');
-        } catch {
-          return say('No connection.');
+      if ((cdUntil[id] ?? 0) > Date.now()) {
+        say(`${item.name} needs ${Math.ceil(((cdUntil[id] ?? 0) - Date.now()) / 1000)}s`);
+        return;
+      }
+      if (!signedIn) return;
+      try {
+        const r = await fetch('/api/world/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use', item: id }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          say(d?.error ?? 'It didn’t work.');
+          return;
+        }
+        cdUntil[id] = Date.now() + item.cooldown * 1000;
+        applyItem(id);
+        if (d.gone) {
+          P.owned = P.owned.filter((o) => o.id !== id);
+          barRef.current = barRef.current.map((b) => (b === id ? '' : b));
+          setBar(barRef.current);
+          say(d.message ?? `${item.name} is used up and went back out into the world.`);
+        } else {
+          P.owned = P.owned.map((o) => (o.id === id ? { ...o, uses: d.uses } : o));
+          say(`${item.icon} ${item.name}: ${d.uses} uses left`);
+        }
+        publish();
+      } catch {
+        say('No connection.');
+      }
+    }
+    async function act(body: Record<string, unknown>): Promise<string> {
+      if (!signedIn) throw new Error('Sign in to do that.');
+      let r: Response;
+      try {
+        r = await fetch('/api/world/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      } catch {
+        throw new Error('No connection.');
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error ?? 'That didn’t work.');
+      merge(d);
+      publish();
+      return d.message ?? 'Done.';
+    }
+    async function useWare(id: string) {
+      const ware = WARE_BY_ID.get(id as never);
+      if (!ware || (P.inv[id] ?? 0) < 1 || player.dead > 0) return;
+      if (id === 'boat') {
+        if (player.boat) return;
+        if (!player.swim) {
+          say('Launch your boat from the water: wade or swim out first.');
+          return;
         }
       }
-      cdUntil[id] = Date.now() + item.cooldown * 1000;
-      if (item.effect === 'reset') for (const k of Object.keys(cdUntil)) delete cdUntil[k];
-      applyItem(id);
+      try {
+        await act({ action: 'use', ware: id });
+      } catch (e) {
+        say(e instanceof Error ? e.message : 'It didn’t work.');
+        return;
+      }
+      if (id === 'potion') player.hp = Math.min(player.max, player.hp + player.max * 0.5);
+      if (id === 'tonic') Object.assign(effects, { speed: Date.now() + 15000, speedMult: 1.5 });
+      if (id === 'elixir') Object.assign(effects, { xp: Date.now() + 60000, xpMult: 1.5 });
+      if (id === 'bomb') {
+        for (const f of [...foes.values()]) if (Math.hypot(f.x - player.x, f.z - player.z) < 10) hurtFoe(f, skillDamage(level(), power) * 1.5, true);
+        combat.ring(player.x, player.z, 10, '#f97316', 0.6);
+      }
+      if (id === 'boat') {
+        player.boat = true;
+        player.flying = false;
+        say('⛵ Full sail! The boat is gone once you reach land.');
+        return;
+      }
+      say(`${ware.icon} ${ware.name}`);
     }
 
-    // ----- fighting -----
-    function attack() {
-      if (player.attack > 0 || player.dead > 0 || panelRef.current) return;
-      player.attack = ATTACK_COOLDOWN_S;
-      player.swing = 0.25;
-      let near: Foe | null = null;
-      let nearD = 7;
-      for (const f of foes.values()) {
-        const d = Math.hypot(f.x - player.x, f.z - player.z);
-        if (d < nearD) {
-          nearD = d;
-          near = f;
-        }
-      }
-      if (near) player.yaw = Math.atan2(near.x - player.x, near.z - player.z);
-      const dx = Math.sin(player.yaw);
-      const dz = Math.cos(player.yaw);
-      const arc = new THREE.Mesh(new THREE.RingGeometry(1.2, ATTACK_REACH + 0.4, 24, 1, -Math.PI / 3, (Math.PI * 2) / 3), new THREE.MeshBasicMaterial({ color: effectColor, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      arc.rotation.x = -Math.PI / 2;
-      arc.rotation.z = player.yaw - Math.PI / 2;
-      arc.position.set(player.x, player.y + 0.5, player.z);
-      addFx(arc, 0.22, (k) => ((arc.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k)));
-      const damage = Math.round(playerDamage(level(), power) * (effects.dmg > Date.now() ? effects.dmgMult : 1));
-      for (const f of [...foes.values()]) {
-        const rx = f.x - player.x;
-        const rz = f.z - player.z;
-        const d = Math.hypot(rx, rz);
-        if (d < ATTACK_REACH + f.m.size && (d < 1.4 || (rx * dx + rz * dz) / d > 0.35)) hurtFoe(f, damage);
-      }
-      // other players, if you both have PvP on (and you're not in a town)
-      if (player.pvp && signedIn && !townAt(player.x, player.z)) {
-        for (const r of remotes.values()) {
-          if (!r.pvp) continue;
-          const rx = r.x - player.x;
-          const rz = r.z - player.z;
-          const d = Math.hypot(rx, rz);
-          if (d < ATTACK_REACH + 1.4 && (d < 1.4 || (rx * dx + rz * dz) / d > 0.3)) {
-            void fetch('/api/world/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: r.id }) })
-              .then((res) => res.json())
-              .then((d2) => {
-                if (d2?.damage > 0) {
-                  r.hp = Math.max(0, r.hp - d2.damage);
-                  number(r.x, 4.5, r.z, String(d2.damage), '#f87171');
-                }
-              })
-              .catch(() => undefined);
-          }
-        }
-      }
-    }
-    function skill() {
-      if (player.skill > 0 || player.dead > 0 || panelRef.current) return;
-      player.skill = SKILL_COOLDOWN_S;
-      const reachR = SKILL_RADIUS * (graphic ? 1.5 : 1);
-      const targets = [...foes.values()].filter((f) => Math.hypot(f.x - player.x, f.z - player.z) <= reachR);
-      const crowd = Math.min(1, targets.length / 8);
-      const reach = (graphic ? 11 : 7) + crowd * (graphic ? 8 : 3);
-      ring(player.x, player.z, reach, effectColor, 0.8);
-      ring(player.x, player.z, reach * 0.6, glowColor, 0.6);
-      if (graphic) ring(player.x, player.z, reach * 1.25, effectColor, 1);
-      shatter(player.x, player.y + 1, player.z, 16 + Math.round(crowd * 30), effectColor, glowColor);
-      flash(graphic ? 0.25 + crowd * 0.4 : 0.12);
-      say(graphic && targets.length >= 3 ? `${GRAPHIC_HEROES[heroId].word} ×${targets.length}` : weapon.name);
-      const damage = Math.round(skillDamage(level(), power) * (effects.dmg > Date.now() ? effects.dmgMult : 1));
-      for (const f of targets) {
-        pillar(f.x, f.z, effectColor, graphic ? 0.9 : 0.5, graphic ? 26 : 12);
-        hurtFoe(f, damage, true);
-      }
-    }
-
-    // ----- houses -----
+    // ----- talking: townspeople, houses, the shrine -----
     function nearestHouse() {
       let best: { id: string; d: number } | null = null;
       for (const town of TOWNS) {
@@ -776,66 +1072,129 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       }
       return best?.id ?? null;
     }
+    const nearestNpc = () => {
+      let best: { n: Npc; d: number } | null = null;
+      for (const n of NPCS) {
+        if (Math.abs(n.x - player.x) > NPC_REACH || Math.abs(n.z - player.z) > NPC_REACH) continue;
+        const d = Math.hypot(n.x - player.x, n.z - player.z);
+        if (d <= NPC_REACH && (!best || d < best.d)) best = { n, d };
+      }
+      return best?.n ?? null;
+    };
+    const atShrine = () => P.relics.length >= RELICS.length && !P.secretDone && Math.hypot(player.x - SECRET_SHRINE.x, player.z - SECRET_SHRINE.z) < 10;
     async function interact() {
+      const n = nearestNpc();
+      if (n) {
+        if (n.kind === 'healer') {
+          player.hp = player.max;
+          say(`${NPC_INFO.healer.icon} ${n.name}: “${NPC_INFO.healer.line}”`);
+          shatter(player.x, player.y + 2, player.z, 14, '#4ade80', '#ffffff');
+          return;
+        }
+        setNpc(n);
+        setPanel(n.kind === 'tailor' ? 'avatar' : 'npc');
+        return;
+      }
+      if (atShrine()) {
+        try {
+          say(await act({ action: 'secret' }));
+          shatter(player.x, player.y + 2, player.z, 40, '#f0abfc', '#fde047');
+        } catch (e) {
+          say(e instanceof Error ? e.message : 'Not yet.');
+        }
+        return;
+      }
       const id = nearestHouse();
       if (!id || !signedIn) return;
-      const owner = houses[id];
       try {
-        const r = await fetch('/api/world/houses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(id === myHouse ? { action: 'leave' } : { action: 'occupy', house: id }) });
+        const r = await fetch('/api/world/houses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(id === P.house ? { action: 'leave' } : { action: 'occupy', house: id }) });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) return say(d?.error ?? 'You can’t do that.');
+        if (!r.ok) {
+          say(d?.error ?? 'You can’t do that.');
+          return;
+        }
         say(d.message ?? 'Done.');
         await loadHouses();
       } catch {
         say('No connection.');
       }
-      void owner;
     }
 
     ctl.current = {
-      travel: (island) => {
-        const p = spawnOf(island);
-        player.x = p.x;
-        player.z = p.z;
-        player.y = groundHeight(p.x, p.z);
-        player.vy = 0;
-        wantChunks(p.x, p.z);
-        say(`🏝 ${island.name}`);
-        setPanel(null);
-      },
       setPvp: (on) => {
         player.pvp = on;
         say(on ? '⚔ PvP is on: other players with PvP on can fight you outside towns.' : 'PvP is off.');
       },
       useSlot: (i) => void useSlot(i),
+      useWare: (id) => void useWare(id),
       interact: () => void interact(),
-      state: () => ({
-        x: player.x,
-        z: player.z,
-        seen,
-        others: [...remotes.values()].map((r) => ({ x: r.x, z: r.z, color: r.pvp ? '#f87171' : '#4ade80' })),
-        house: myHouse && HOUSE_BY_ID.get(myHouse) ? { x: HOUSE_BY_ID.get(myHouse)!.house.x, z: HOUSE_BY_ID.get(myHouse)!.house.z } : null,
-      }),
+      act,
+      saveLook: async (look) => {
+        try {
+          await act({ action: 'look', look });
+          setMyLook(look);
+          return null;
+        } catch (e) {
+          return e instanceof Error ? e.message : 'Not saved.';
+        }
+      },
+      chat: async (text) => {
+        if (!signedIn) return 'Sign in to chat.';
+        const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: CHAT, body: text }) }).catch(() => null);
+        if (!r) return 'No connection.';
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return d?.error ?? 'Not sent.';
+        bubbleOn(null, text);
+        void pollChat();
+        return null;
+      },
+      state: () => {
+        const home = P.house ? HOUSE_BY_ID.get(P.house) : null;
+        return {
+          x: player.x,
+          z: player.z,
+          seen,
+          others: [...remotes.values()].map((r) => ({ x: r.x, z: r.z, color: r.pvp ? '#f87171' : '#4ade80' })),
+          house: home ? { x: home.house.x, z: home.house.z } : null,
+        };
+      },
     };
 
     // ----- input -----
     const keys = new Set<string>();
     let camYaw = Math.PI;
     let camPitch = 0.45;
+    let jumpWas = false;
     const kd = (e: KeyboardEvent) => {
+      if (typing()) return;
       const k = e.key.toLowerCase();
-      if (['m', 'b', 'i'].includes(k) && !e.repeat) setPanel((p) => (p === (k === 'm' ? 'map' : k === 'b' ? 'monsters' : 'items') ? null : k === 'm' ? 'map' : k === 'b' ? 'monsters' : 'items'));
+      const toggle = (p: 'map' | 'monsters' | 'items' | 'hero') => setPanel((cur) => (cur === p ? null : p));
+      if (k === 'm' && !e.repeat) toggle('map');
+      else if (k === 'b' && !e.repeat) toggle('monsters');
+      else if (k === 'i' && !e.repeat) toggle('items');
+      else if (k === 'l' && !e.repeat) toggle('hero');
       else if (k === 'escape') setPanel(null);
       else if (['1', '2', '3'].includes(k)) void useSlot(Number(k) - 1);
       else if (k === 'e' && !e.repeat) void interact();
-      else keys.add(k);
-      if (e.key === ' ') e.preventDefault();
+      else if (k === 'enter' || k === 't') {
+        e.preventDefault();
+        setChatOpen(true);
+        window.setTimeout(() => (document.querySelector('.world-chat input') as HTMLInputElement | null)?.focus(), 0);
+      } else {
+        if (k === ' ' && !e.repeat) input.current.jumpTap = true;
+        keys.add(k);
+      }
+      if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
     };
     const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const blur = () => keys.clear();
     let dragging: number | null = null;
     let last = { x: 0, y: 0 };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && e.button === 0) return void attack();
+      if (e.pointerType === 'mouse' && e.button === 0) {
+        attack();
+        return;
+      }
       if (e.pointerType === 'mouse' ? e.button === 2 : e.clientX > canvas.getBoundingClientRect().left + canvas.clientWidth * 0.45) {
         dragging = e.pointerId;
         last = { x: e.clientX, y: e.clientY };
@@ -845,7 +1204,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     const move = (e: PointerEvent) => {
       if (e.pointerId !== dragging) return;
       camYaw -= (e.clientX - last.x) * 0.006;
-      camPitch = Math.min(1.2, Math.max(0.1, camPitch + (e.clientY - last.y) * 0.004));
+      camPitch = Math.min(1.2, Math.max(0.05, camPitch + (e.clientY - last.y) * 0.004));
       last = { x: e.clientX, y: e.clientY };
     };
     const up = (e: PointerEvent) => {
@@ -854,18 +1213,29 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     const noMenu = (e: Event) => e.preventDefault();
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
+    window.addEventListener('blur', blur);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', noMenu);
 
-    // ----- timers -----
-    const timers = [window.setInterval(() => void saveProgress(), 12000), window.setInterval(() => void presence(), 1000), window.setInterval(() => void loadHouses(), 25000), window.setInterval(() => syncFoes(), 500), window.setInterval(() => syncChests(), 1000), window.setInterval(() => wantChunks(player.x, player.z), 300)];
+    const timers = [
+      window.setInterval(() => void saveProgress(), 12000),
+      window.setInterval(() => void presence(), 1000),
+      window.setInterval(() => void loadHouses(), 25000),
+      window.setInterval(() => void loadItems(), 10000),
+      window.setInterval(() => void pollChat(), 2500),
+      window.setInterval(() => syncFoes(), 500),
+      window.setInterval(() => syncNearby(), 700),
+      window.setInterval(() => wantChunks(player.x, player.z), 300),
+    ];
+    void loadProgress();
     void loadHouses();
-    void refreshCatalog();
+    void pollChat();
+    void presence();
     syncFoes();
-    syncChests();
+    syncNearby();
     const onHide = () => void saveProgress(true);
     window.addEventListener('pagehide', onHide);
 
@@ -874,7 +1244,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
     let prev = performance.now();
     let hudAt = 0;
     let exploreAt = 0;
+    let sentAt = 0;
     let where = '';
+    let mistWarned = 0;
     const tmp = new THREE.Vector3();
     function frame(now: number) {
       raf = requestAnimationFrame(frame);
@@ -893,80 +1265,173 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       if (keys.has('arrowleft') || keys.has('q')) camYaw += 2 * dt;
       if (keys.has('arrowright')) camYaw -= 2 * dt;
       const inTown = !!townAt(player.x, player.z);
+      const energyMax = maxEnergy(P.stats.agility);
 
       if (player.dead > 0) {
         player.dead -= dt;
         if (player.dead <= 0) {
           const p = respawnPoint();
-          player.x = p.x;
-          player.z = p.z;
+          moveTo(p.x, p.z);
           player.max = maxHpNow();
           player.hp = player.max;
           avatar.group.visible = true;
-          wantChunks(p.x, p.z);
         }
-      } else if (!panelRef.current) {
-        const forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0) + input.current.moveY;
-        const right = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + input.current.moveX;
+      } else {
+        const busy = !!panelRef.current || typing();
+        const forward = busy ? 0 : (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0) + input.current.moveY;
+        const right = busy ? 0 : (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + input.current.moveX;
         const len = Math.hypot(forward, right);
-        const floor = groundHeight(player.x, player.z);
-        player.swim = floor < SEA_LEVEL - 0.2;
-        const speed = baseSpeed * (effects.speed > wall ? effects.speedMult : 1) * (player.swim ? 0.62 : 1);
+        const jumpHeld = !busy && (keys.has(' ') || input.current.jump);
+        // a tap is remembered until the next frame, so a quick tap on a phone always jumps
+        const jumpPressed = !busy && ((jumpHeld && !jumpWas) || input.current.jumpTap);
+        input.current.jumpTap = false;
+        jumpWas = jumpHeld;
+        const ground = groundHeight(player.x, player.z);
+        player.swim = !player.boat && !player.flying && ground < SEA_LEVEL - 0.2 && player.y <= SEA_LEVEL - 0.1;
+        // flying: jump again while in the air to take off; hold jump to climb, let go to glide
+        if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying && player.energy > 10) {
+          player.flying = true;
+          player.vy = FLIGHT.lift;
+        }
+        let speed = baseSpeed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
+        if (player.boat) speed = BOAT_SPEED;
+        else if (player.flying) speed *= FLIGHT.speed;
+        else if (player.swim) speed *= 0.62;
+        let dx = 0;
+        let dz = 0;
         if (len > 0.05) {
           const k = Math.min(1, len) / len;
-          const fx_ = -Math.sin(camYaw);
-          const fz_ = -Math.cos(camYaw);
-          const mx = (fx_ * forward + -fz_ * right) * k;
-          const mz = (fz_ * forward + fx_ * right) * k;
-          player.x = Math.max(-999, Math.min(999, player.x + mx * speed * dt));
-          player.z = Math.max(-999, Math.min(999, player.z + mz * speed * dt));
+          const fx = -Math.sin(camYaw);
+          const fz = -Math.cos(camYaw);
+          const mx = (fx * forward - fz * right) * k;
+          const mz = (fz * forward + fx * right) * k;
+          dx = mx * speed * dt;
+          dz = mz * speed * dt;
           player.yaw = Math.atan2(mx, mz);
         }
-        const ground = Math.max(groundHeight(player.x, player.z), player.swim ? SEA_LEVEL - 0.4 : -9);
-        if ((keys.has(' ') || input.current.jump) && player.grounded) {
-          player.vy = 9 * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1);
-          player.grounded = false;
-        }
-        player.vy -= 26 * dt;
-        player.y += player.vy * dt;
-        if (player.y <= ground) {
-          player.y = ground;
+        const fromX = player.x;
+        const fromZ = player.z;
+        if (player.boat) {
+          player.x += dx;
+          player.z += dz;
+          player.y = SEA_LEVEL;
           player.vy = 0;
-          player.grounded = true;
+          // the voyage ends at land, and the boat is gone
+          if (groundHeight(player.x, player.z) > SEA_LEVEL - 0.3) {
+            player.boat = false;
+            player.grounded = true;
+            player.y = Math.max(groundHeight(player.x, player.z), SEA_LEVEL - 0.4);
+            say('⛵ You reached land. The boat drifts away: it was good for one voyage.');
+          }
+        } else if (player.flying) {
+          const m = slide(player.x, player.z, player.y, dx, dz);
+          player.x = m.x;
+          player.z = m.z;
+          if (jumpHeld) {
+            player.vy = FLIGHT.lift;
+            player.energy -= FLIGHT.drain * dt;
+          } else {
+            player.vy = Math.max(player.vy - 10 * dt, -3); // a slow glide down
+            player.energy -= FLIGHT.glideDrain * dt;
+          }
+          const floor = Math.max(floorAt(player.x, player.z, player.y), SEA_LEVEL - 0.4);
+          const before = player.y;
+          player.y = Math.min(player.y + player.vy * dt, groundHeight(player.x, player.z) + FLIGHT.ceiling);
+          if (player.vy > 0) {
+            const roof = headroom(player.x, player.z, before);
+            if (player.y + BODY > roof) player.y = roof - BODY;
+          }
+          if (player.energy <= 0 || player.y <= floor) {
+            player.flying = false; // out of energy you drop; on touching down you land
+            player.grounded = player.y <= floor;
+            if (player.grounded) player.y = floor;
+            player.vy = Math.min(0, player.vy);
+          }
+        } else {
+          stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: SEA_LEVEL - 0.4 });
         }
+        // the mist keeps you out of the Secret Isle until you have its three relics
+        const toSecret = Math.hypot(player.x - SECRET_ISLAND.x, player.z - SECRET_ISLAND.z);
+        if (P.relics.length < RELICS.length && toSecret < SECRET_MIST) {
+          const k = SECRET_MIST / Math.max(1, toSecret);
+          player.x = SECRET_ISLAND.x + (player.x - SECRET_ISLAND.x) * k;
+          player.z = SECRET_ISLAND.z + (player.z - SECRET_ISLAND.z) * k;
+          if (wall - mistWarned > 4000) {
+            mistWarned = wall;
+            say(`🌫 A thick mist pushes you back. Find the three relics first (${P.relics.length}/${RELICS.length}).`);
+          }
+        }
+        player.x = Math.max(-2990, Math.min(2990, player.x));
+        player.z = Math.max(-2990, Math.min(2990, player.z));
+        player.vx = (player.x - fromX) / Math.max(dt, 0.001);
+        player.vz = (player.z - fromZ) / Math.max(dt, 0.001);
+        if (player.grounded && !player.flying) player.energy = Math.min(energyMax, player.energy + FLIGHT.refill * dt);
+        player.energy = Math.max(0, player.energy);
         player.attack -= dt;
         player.skill -= dt;
         player.regen += dt;
-        if ((keys.has('f') || input.current.attack) && player.attack <= 0) attack();
-        if ((keys.has('r') || keys.has('x') || input.current.skill) && player.skill <= 0) skill();
+        if (!busy && (keys.has('f') || input.current.attack) && player.attack <= 0) attack();
+        if (!busy && (keys.has('r') || keys.has('x') || input.current.skill) && player.skill <= 0) skill();
         input.current.skill = false;
         player.max = maxHpNow();
         if (player.hp < player.max && player.regen > 5) player.hp = Math.min(player.max, player.hp + player.max * 0.03 * dt);
         if (inTown) player.hp = Math.min(player.max, player.hp + player.max * 0.12 * dt);
       }
-      avatar.group.position.set(player.x, player.swim ? player.y - 0.9 + Math.sin(t * 3) * 0.1 : player.y, player.z);
+      avatar.group.position.set(player.x, player.boat ? SEA_LEVEL + 0.7 : player.swim ? player.y - 0.9 + Math.sin(t * 3) * 0.1 : player.y, player.z);
       avatar.group.rotation.y = player.yaw;
-      const walking = Math.hypot(input.current.moveX, input.current.moveY) > 0.05 || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown'].some((k) => keys.has(k));
-      const stride = walking && player.grounded ? Math.sin(t * (player.swim ? 6 : 11)) * 0.8 : 0;
-      avatar.legL.rotation.x = stride;
-      avatar.legR.rotation.x = -stride;
-      avatar.armL.rotation.x = -stride;
-      avatar.armR.rotation.x = player.swing > 0 ? -2 + player.swing * 4 : stride;
+      avatar.group.rotation.x = player.flying && Math.hypot(player.vx, player.vz) > 1 ? 0.5 : 0;
+      boatMesh.visible = player.boat;
+      if (player.boat) {
+        boatMesh.position.set(player.x, SEA_LEVEL - 0.1 + Math.sin(t * 2) * 0.1, player.z);
+        boatMesh.rotation.y = player.yaw;
+      }
+      const walking = Math.hypot(player.vx, player.vz) > 0.5;
+      const stride = walking && (player.grounded || player.swim) ? Math.sin(t * (player.swim ? 6 : 11)) * 0.8 : 0;
+      avatar.legL.rotation.x = player.grounded ? stride : 0.5;
+      avatar.legR.rotation.x = player.grounded ? -stride : -0.3;
+      avatar.armL.rotation.x = player.flying ? -2.6 : -stride;
+      avatar.armR.rotation.x = player.flying ? -2.6 : player.swing > 0 ? -2 + player.swing * 4 : stride;
       player.swing -= dt;
+      if (myBubble.sprite && wall > myBubble.until) {
+        avatar.group.remove(myBubble.sprite);
+        myBubble.sprite = null;
+      }
 
-      // exploring fills in the map
+      // tell everyone where you are, many times a second while you move
+      if (live && meId && now - sentAt > (walking || !player.grounded ? SEND_EVERY_MS : IDLE_EVERY_MS)) {
+        sentAt = now;
+        live.send({ id: meId, x: player.x, y: player.y, z: player.z, yaw: player.yaw, vx: player.vx, vz: player.vz, t: wall });
+      }
+
+      // exploring fills in the map; relics are picked up by walking onto them
       if (now - exploreAt > 400) {
         exploreAt = now;
-        if (reveal(seen, player.x, player.z, 80) > 0) seenDirty = true;
+        reveal(seen, player.x, player.z, 80);
         const spot = islandAt(player.x, player.z);
         const biome = biomeAt(player.x, player.z);
-        const label = townAt(player.x, player.z)?.name ?? (spot && spot.t < 1 ? `${spot.island.name} · ${biome ? BIOMES[biome].name : ''}` : 'Open sea');
+        const onLand = spot && spot.t < 1;
+        const label = townAt(player.x, player.z)?.name ?? (onLand ? `${spot.island.id === 'secret' ? '✨ ' : ''}${spot.island.name}${biome ? ` · ${BIOMES[biome].name}` : ''}` : player.boat ? '⛵ At sea' : player.flying ? '🕊 Flying over the sea' : '🌊 Open sea');
         if (label !== where) {
-          const islandChanged = (where.split(' · ')[0] ?? '') !== label.split(' · ')[0];
+          const islandBefore = where.split(' · ')[0];
           where = label;
-          if (islandChanged && spot && spot.t < 1) say(`🏝 ${spot.island.name}`);
+          if (onLand && islandBefore !== label.split(' · ')[0] && !townAt(player.x, player.z)) say(`🏝 ${spot.island.name}`);
+        }
+        for (const r of RELICS) {
+          if (P.relics.includes(r.id) || !signedIn || Math.hypot(r.x - player.x, r.z - player.z) > RELIC_REACH) continue;
+          P.relics = [...P.relics, r.id]; // shown at once; the server checks and confirms
+          act({ action: 'relic', relic: r.id })
+            .then((m) => {
+              say(m);
+              shatter(player.x, player.y + 2, player.z, 30, '#f0abfc', '#ffffff');
+            })
+            .catch((e) => {
+              P.relics = P.relics.filter((x) => x !== r.id);
+              say(e instanceof Error ? e.message : 'Try again.');
+            });
         }
       }
+      mist.visible = P.relics.length < RELICS.length;
+      (mist.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(t) * 0.08;
 
       // monsters
       const ghost = effects.ghost > wall;
@@ -977,7 +1442,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         let tx = f.wander.x;
         let tz = f.wander.z;
         let sp = f.m.speed * 0.35;
-        const chasing = player.dead <= 0 && !inTown && !ghost && d < (f.m.ranged ? 20 : 15) && Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38;
+        const chasing = player.dead <= 0 && !inTown && !ghost && !player.boat && d < (f.m.ranged ? 22 : 15) && player.y - groundHeight(player.x, player.z) < 12 && Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38;
         if (chasing) {
           const keepAway = f.m.ranged ? f.m.ranged * 0.7 : 1.4 + f.m.size;
           if (d > keepAway) {
@@ -997,7 +1462,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
           f.z += (vz / vd) * sp * dt;
           f.rig.group.rotation.y = Math.atan2(chasing ? dx : vx, chasing ? dz : vz);
         } else if (chasing) f.rig.group.rotation.y = Math.atan2(dx, dz);
-        // don't pile up: monsters push each other apart
+        // monsters don't stand inside each other
         for (const o of foes.values()) {
           if (o === f) continue;
           const ox = f.x - o.x;
@@ -1016,7 +1481,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         const gy = groundHeight(f.x, f.z);
         const bob = f.m.shape === 'floater' || f.m.shape === 'bird' ? 1.4 + Math.sin(t * 2 + f.phase) * 0.4 : f.m.shape === 'blob' ? Math.abs(Math.sin(t * 4 + f.phase)) * 0.5 : 0;
         f.rig.group.position.set(f.x, Math.max(gy, SEA_LEVEL - 0.2) + bob, f.z);
-        f.rig.legs.forEach((leg, i) => (leg.rotation.x = chasing ? Math.sin(t * 12 + i) * 0.4 : 0));
+        f.rig.legs.forEach((leg, i) => (leg.rotation.x = chasing && sp > 0 ? Math.sin(t * 12 + i) * 0.4 : 0));
         f.hitCd -= dt;
         f.shotCd -= dt;
         if (chasing && f.m.ranged && d < f.m.ranged && f.shotCd <= 0) {
@@ -1024,8 +1489,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
           const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8), new THREE.MeshBasicMaterial({ color: f.m.accent }));
           ball.position.set(f.x, gy + f.rig.height * 0.6, f.z);
           scene.add(ball);
-          shots.push({ mesh: ball, vx: (dx / d) * 14, vz: (dz / d) * 14, vy: 0, life: 2, damage: f.m.damage });
-        } else if (chasing && !f.m.ranged && d < 1.8 + f.m.size && f.hitCd <= 0) {
+          shots.push({ mesh: ball, vx: (dx / d) * 14, vz: (dz / d) * 14, life: 2, damage: f.m.damage });
+        } else if (chasing && !f.m.ranged && d < 1.8 + f.m.size && Math.abs(player.y - gy) < 3 && f.hitCd <= 0) {
           f.hitCd = 1.1;
           hurtMe(f.m.damage);
         }
@@ -1037,45 +1502,50 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         s.life -= dt;
         s.mesh.position.x += s.vx * dt;
         s.mesh.position.z += s.vz * dt;
-        const closeBy = Math.hypot(s.mesh.position.x - player.x, s.mesh.position.z - player.z) < 1.3;
-        if (closeBy && player.dead <= 0) hurtMe(s.damage);
-        if (s.life <= 0 || closeBy) {
+        const hit = Math.hypot(s.mesh.position.x - player.x, s.mesh.position.z - player.z) < 1.3 && Math.abs(s.mesh.position.y - player.y - 1) < 2.5;
+        if (hit && player.dead <= 0) hurtMe(s.damage);
+        if (s.life <= 0 || hit) {
           scene.remove(s.mesh);
           s.mesh.geometry.dispose();
           (s.mesh.material as THREE.Material).dispose();
           shots.splice(i, 1);
         }
       }
+      combat.update(dt);
 
-      // chests: you pick one up by walking to it (a Magnet Ring pulls them in)
-      const magnetR = effects.magnet > wall ? effects.magnetR : 3;
-      for (const [k, o] of chestObjs) {
-        o.mesh.rotation.y = t * 1.5;
-        o.mesh.position.y = groundHeight(o.chest.x, o.chest.z) + 0.3 + Math.sin(t * 2 + o.chest.x) * 0.2;
-        const dist = Math.hypot(o.chest.x - player.x, o.chest.z - player.z);
-        if (effects.magnet > wall && dist < magnetR && dist > 2) {
-          o.chest.x += ((player.x - o.chest.x) / dist) * 14 * dt;
-          o.chest.z += ((player.z - o.chest.z) / dist) * 14 * dt;
-          o.mesh.position.x = o.chest.x;
-          o.mesh.position.z = o.chest.z;
+      // items lying out: walk into one to pick it up (a Magnet Ring pulls them in)
+      const magnetR = effects.magnet > wall ? effects.magnetR : 0;
+      for (const o of [...itemObjs.values()]) {
+        o.mesh.rotation.y = t * 1.2;
+        o.mesh.position.y = groundHeight(o.s.x, o.s.z) + 0.3 + Math.sin(t * 2 + o.s.x) * 0.15;
+        const dist = Math.hypot(o.s.x - player.x, o.s.z - player.z);
+        if (magnetR && dist < magnetR && dist > 2) {
+          o.s.x += ((player.x - o.s.x) / dist) * 14 * dt;
+          o.s.z += ((player.z - o.s.z) / dist) * 14 * dt;
+          o.mesh.position.x = o.s.x;
+          o.mesh.position.z = o.s.z;
         }
-        if (dist < 3 && !claiming.has(k) && !claimed.has(k) && player.dead <= 0) {
-          void claim(o.chest);
-          scene.remove(o.mesh);
-          chestObjs.delete(k);
-        }
+        if (dist < PICKUP_REACH && Math.abs(player.y - groundHeight(o.s.x, o.s.z)) < 3 && !picking.has(o.s.id) && player.dead <= 0) void pick(o);
       }
 
-      // other players glide to where they are
+      // other players: drawn smoothly between their updates
       for (const r of remotes.values()) {
-        r.x += (r.tx - r.x) * Math.min(1, dt * 5);
-        r.z += (r.tz - r.z) * Math.min(1, dt * 5);
-        r.avatar.group.position.set(r.x, Math.max(groundHeight(r.x, r.z), SEA_LEVEL - 0.6), r.z);
-        r.avatar.group.rotation.y = r.yaw;
-        const moving = Math.hypot(r.tx - r.x, r.tz - r.z) > 0.4;
+        const p = sampleAt(r.samples, now);
+        if (p) {
+          r.x = p.x;
+          r.z = p.z;
+          r.avatar.group.position.set(p.x, Math.max(p.y, SEA_LEVEL - 0.6), p.z);
+          r.avatar.group.rotation.y = p.yaw;
+        }
+        const lastS = r.samples[r.samples.length - 1];
+        const moving = !!lastS && Math.hypot(lastS.vx, lastS.vz) > 0.3;
         r.avatar.legL.rotation.x = moving ? Math.sin(t * 11) * 0.8 : 0;
         r.avatar.legR.rotation.x = moving ? -Math.sin(t * 11) * 0.8 : 0;
         r.tag.set(r.name, `Lv ${r.level}${r.pvp ? ' · PvP' : ''}`, r.hp / Math.max(1, r.maxHp), r.pvp ? '#fca5a5' : '#ffffff');
+        if (r.bubble && wall > r.bubbleUntil) {
+          r.avatar.group.remove(r.bubble);
+          r.bubble = null;
+        }
       }
 
       for (let i = bits.length - 1; i >= 0; i--) {
@@ -1086,34 +1556,32 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         b.mesh.position.y += b.vy * dt;
         b.mesh.position.z += b.vz * dt;
         (b.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, b.life / b.max);
-        b.mesh.rotation.x += dt * 6;
         if (b.life <= 0) {
           scene.remove(b.mesh);
           (b.mesh.material as THREE.Material).dispose();
           bits.splice(i, 1);
         }
       }
-      for (let i = fx.length - 1; i >= 0; i--) {
-        const e = fx[i];
+      for (let i = fxList.length - 1; i >= 0; i--) {
+        const e = fxList[i];
         e.life -= dt;
         e.update(Math.min(1, 1 - e.life / e.max));
         if (e.life <= 0) {
           scene.remove(e.obj);
-          e.obj.traverse((o) => {
-            const m = o as THREE.Mesh;
-            m.geometry?.dispose?.();
-            const mat = m.material as (THREE.Material & { map?: THREE.Texture | null }) | undefined;
-            mat?.map?.dispose?.();
-            mat?.dispose?.();
-          });
-          fx.splice(i, 1);
+          const m = (e.obj as THREE.Sprite).material as THREE.SpriteMaterial;
+          m.map?.dispose();
+          m.dispose();
+          fxList.splice(i, 1);
         }
+      }
+      for (const o of near.values()) {
+        const fire = o.getObjectByName('fire');
+        if (fire) fire.scale.y = 0.9 + Math.sin(t * 9) * 0.2;
       }
       if (flashRef.current && Number(flashRef.current.style.opacity) > 0) flashRef.current.style.opacity = String(Math.max(0, Number(flashRef.current.style.opacity) - dt * 1.4));
 
-      // the camera follows from behind and above
-      const dist = 11;
-      tmp.set(player.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, player.y + 2.5 + Math.sin(camPitch) * dist, player.z + Math.cos(camYaw) * Math.cos(camPitch) * dist);
+      const camDist = player.flying ? 14 : player.boat ? 15 : 11;
+      tmp.set(player.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist, player.y + 2.5 + Math.sin(camPitch) * camDist, player.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist);
       tmp.y = Math.max(tmp.y, groundHeight(tmp.x, tmp.z) + 1.2, SEA_LEVEL + 1);
       camera.position.lerp(tmp, Math.min(1, dt * 10));
       camera.lookAt(player.x, player.y + 2.4, player.z);
@@ -1125,26 +1593,36 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       if (now - hudAt > 100) {
         hudAt = now;
         const lv = level();
-        myTag.set(myName, `Lv ${lv}${player.pvp ? ' · PvP' : ''}`, player.hp / Math.max(1, player.max), player.pvp ? '#fca5a5' : '#fde68a');
-        const near = nearestHouse();
+        myTag.set(meName, `Lv ${lv}${player.pvp ? ' · PvP' : ''}`, player.hp / Math.max(1, player.max), player.pvp ? '#fca5a5' : '#fde68a');
         let action: string | null = null;
-        if (near) {
-          const found = HOUSE_BY_ID.get(near)!;
-          const who = houses[near];
-          action = !signedIn ? null : near === myHouse ? 'Move out (E)' : who ? `${who} lives here` : lv >= found.town.minLevel ? 'Move in (E)' : `Needs level ${found.town.minLevel}`;
+        const n = nearestNpc();
+        if (n) action = `${NPC_INFO[n.kind].icon} Talk to ${n.name}`;
+        else if (atShrine()) action = '✨ Claim the Secret Isle';
+        else {
+          const nh = nearestHouse();
+          const found = nh ? HOUSE_BY_ID.get(nh) : null;
+          if (nh && found && signedIn) {
+            const who = houses[nh];
+            action = nh === P.house ? 'Move out' : who ? `${who} lives here` : lv >= found.town.minLevel ? 'Move in' : `Needs level ${found.town.minLevel}`;
+          }
         }
         setHud({
           hp: Math.max(0, Math.round(player.hp)),
           maxHp: player.max,
           level: lv,
-          xp,
+          xp: P.xp,
           from: xpToReach(lv),
           to: xpToReach(lv + 1),
           skill: Math.max(0, Math.ceil(player.skill)),
+          energy: Math.round(player.energy),
+          maxEnergy: energyMax,
+          flying: player.flying,
+          boat: player.boat,
           place: where,
           action,
           pvp: player.pvp,
           online,
+          live: !!live,
           cds: barRef.current.map((id) => (id ? Math.max(0, Math.ceil(((cdUntil[id] ?? 0) - wall) / 1000)) : 0)),
           boosts: [
             effects.speed > wall ? { icon: '👢', left: Math.ceil((effects.speed - wall) / 1000) } : null,
@@ -1167,6 +1645,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', blur);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
@@ -1174,24 +1653,45 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       canvas.removeEventListener('contextmenu', noMenu);
       void saveProgress(true);
       if (signedIn) void fetch('/api/world/presence', { method: 'DELETE', keepalive: true }).catch(() => undefined);
+      live?.close();
+      live = null;
+      combat.dispose();
       ctl.current = null;
       for (const c of chunks.values()) c.scenery.children.forEach((o) => (o as THREE.InstancedMesh).dispose?.());
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
-        const mat = m.material as (THREE.Material & { map?: THREE.Texture | null }) | THREE.Material[] | undefined;
-        for (const one of Array.isArray(mat) ? mat : [mat]) (one as (THREE.Material & { map?: THREE.Texture | null }) | undefined)?.map?.dispose?.();
       });
       disposeShared();
       renderer.dispose();
     };
-  }, [heroId, appearance, heroLevel, me, startIsland, refreshCatalog]);
+    // set up once per hero and person: nothing else restarts the world
+  }, [heroId, appearance, heroLevel, meId, meName, refreshCatalog]);
 
   if (error) return <p className="event-error">{error}</p>;
-  const share = hud.to > hud.from ? Math.min(1, (hud.xp - hud.from) / (hud.to - hud.from)) : 1;
-  const state = ctl.current?.state();
-  const slots = bar.map((id) => ITEMS.find((i) => i.id === id) ?? null);
   void mapTick;
+  const share = hud.to > hud.from ? Math.min(1, (hud.xp - hud.from) / (hud.to - hud.from)) : 1;
+  const state = panel === 'map' ? ctl.current?.state() : undefined;
+  const slots = bar.map((id) => ITEMS.find((i) => i.id === id) ?? null);
+  const level = hud.level;
+  const free = pointsFor(level) - spent(statDraft);
+  const unspent = pointsFor(level) - spent(prog.stats);
+  const mastery = prog.mastery[heroId] ?? 0;
+  const mLevel = masteryLevel(mastery);
+  const run = async (body: Record<string, unknown>) => {
+    try {
+      setNote({ ok: true, text: (await ctl.current?.act(body)) ?? 'Done.' });
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t work.' });
+    }
+  };
+  const bounty = npc?.kind === 'bounty' ? bountyFor(npc.town, dayOf(Date.now())) : null;
+  const myBounty = prog.bounty ? bountyFor(prog.bounty.town, prog.bounty.day) : null;
+  const boat = WARE_BY_ID.get('boat');
+  const setMove = (x: number, y: number) => {
+    input.current.moveX = x;
+    input.current.moveY = y;
+  };
 
   return (
     <div className={`world${full ? ' fs' : ''}`} ref={holderRef}>
@@ -1200,7 +1700,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
       <div className="world-hud">
         <div className="world-bars">
           <strong>
-            {me?.name ?? 'Guest'} · Lv {hud.level}
+            {meName} · Lv {hud.level} · 🪙{prog.coins.toLocaleString()} · 💠{prog.crystals}
           </strong>
           <div className="world-bar hp" title="Health">
             <i style={{ width: `${(hud.hp / Math.max(1, hud.maxHp)) * 100}%` }} />
@@ -1213,6 +1713,10 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
             <span>
               {hud.xp - hud.from}/{hud.to - hud.from} XP
             </span>
+          </div>
+          <div className="world-bar energy" title="Flying energy: jump, then jump again in the air">
+            <i style={{ width: `${(hud.energy / Math.max(1, hud.maxEnergy)) * 100}%` }} />
+            <span>{hud.flying ? `🕊 Flying ${hud.energy}` : hud.boat ? '⛵ Sailing' : `🪽 ${hud.energy}`}</span>
           </div>
           {hud.boosts.length > 0 && (
             <div className="world-boosts">
@@ -1227,15 +1731,53 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
         <div className="world-menu">
           <small>
             {hud.place} · 👥 {hud.online}
+            {hud.live ? ' · ⚡live' : ''}
           </small>
           <div>
-            <button onClick={() => setPanel('map')} title="Map (M)">🗺</button>
-            <button onClick={() => setPanel('monsters')} title="Monster book (B)">📖</button>
-            <button onClick={() => { setPanel('items'); void refreshCatalog(); }} title="Item cards (I)">🎴</button>
-            <button className={hud.pvp ? 'on' : ''} onClick={() => ctl.current?.setPvp(!hud.pvp)} title="Turn PvP on or off">⚔ PvP {hud.pvp ? 'on' : 'off'}</button>
-            <button onClick={() => { const next = stick === 'easy' ? 'fixed' : 'easy'; setStick(next); try { window.localStorage.setItem(STICK_KEY, next); } catch { /* not saved */ } }} title="Joystick style">🕹 {stick === 'easy' ? 'Easy' : 'Fixed'}</button>
-            <button onClick={toggleFull} title="Fullscreen">{full ? '🗗' : '⛶'}</button>
-            <button onClick={onChangeHero} title="Change hero">⇄</button>
+            <button onClick={() => setPanel('hero')} title="Level, stats and mastery (L)">
+              📈{unspent > 0 ? ` +${unspent}` : ''}
+            </button>
+            <button onClick={() => setPanel('map')} title="Map (M)">
+              🗺
+            </button>
+            <button onClick={() => setPanel('monsters')} title="Monster book (B)">
+              📖
+            </button>
+            <button
+              onClick={() => {
+                setPanel('items');
+                void refreshCatalog();
+              }}
+              title="Item cards (I)"
+            >
+              🎴
+            </button>
+            <button onClick={() => setPanel('avatar')} title="Avatar creator">
+              🧵
+            </button>
+            <button className={hud.pvp ? 'on' : ''} onClick={() => ctl.current?.setPvp(!hud.pvp)} title="Turn PvP on or off">
+              ⚔ {hud.pvp ? 'on' : 'off'}
+            </button>
+            <button
+              onClick={() => {
+                const next = stick === 'easy' ? 'fixed' : 'easy';
+                setStick(next);
+                try {
+                  window.localStorage.setItem(STICK_KEY, next);
+                } catch {
+                  /* not saved */
+                }
+              }}
+              title="Joystick style"
+            >
+              🕹 {stick === 'easy' ? 'Easy' : 'Fixed'}
+            </button>
+            <button onClick={toggleFull} title="Fullscreen">
+              {full ? '🗗' : '⛶'}
+            </button>
+            <button onClick={onChangeHero} title="Change hero">
+              ⇄
+            </button>
           </div>
         </div>
       </div>
@@ -1244,38 +1786,293 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, startIsla
           {toast.text}
         </div>
       )}
-      <p className="world-help">Move WASD · Attack click/F · Special R · Jump Space · Items 1-3 · House E · Map M · Monsters B · Cards I · Turn camera: right-drag or Q/←/→</p>
 
-      {stick === 'easy' ? <FloatingStick onMove={(x, y) => ((input.current.moveX = x), (input.current.moveY = y))} /> : <FixedStick onMove={(x, y) => ((input.current.moveX = x), (input.current.moveY = y))} />}
+      <div className={`world-chat${chatOpen ? '' : ' closed'}`}>
+        <button type="button" className="world-chat-toggle" onClick={() => setChatOpen((o) => !o)}>
+          💬 {chatOpen ? 'Hide' : 'Chat'}
+        </button>
+        {chatOpen && (
+          <>
+            <ul>
+              {chat.slice(-6).map((l) => (
+                <li key={l.id} className={l.mine ? 'mine' : ''}>
+                  <b>{l.name}:</b> {l.body}
+                </li>
+              ))}
+              {chat.length === 0 && <li className="gacha-fine">No messages yet. Say hi!</li>}
+            </ul>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const text = draft.trim();
+                if (!text) return;
+                setDraft('');
+                const problem = await ctl.current?.chat(text);
+                if (problem) setToast({ text: problem, id: Date.now() });
+                (document.activeElement as HTMLElement | null)?.blur();
+              }}
+            >
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.target as HTMLInputElement).blur()} maxLength={200} placeholder={me ? 'Say something (Enter)' : 'Sign in to chat'} disabled={!me} aria-label="Chat message" />
+            </form>
+          </>
+        )}
+      </div>
+
+      {stick === 'easy' ? <FloatingStick onMove={setMove} /> : <FixedStick onMove={setMove} />}
       <div className="world-hotbar">
         {slots.map((item, i) => (
-          <button key={i} disabled={!item} onClick={() => ctl.current?.useSlot(i)} style={item ? { borderColor: RARITY[item.rarity].color } : undefined} title={item ? `${item.name}: ${item.blurb}` : 'Empty: find item cards in chests'}>
+          <button key={i} type="button" disabled={!item} onClick={() => ctl.current?.useSlot(i)} style={item ? { borderColor: RARITY[item.rarity].color } : undefined} title={item ? `${item.name}: ${item.blurb}` : 'Empty: find item cards on the islands'}>
             <span>{item ? item.icon : '·'}</span>
             <small>{i + 1}</small>
+            {item && <em>{prog.owned.find((o) => o.id === item.id)?.uses ?? ''}</em>}
             {hud.cds[i] > 0 && <b>{hud.cds[i]}</b>}
           </button>
         ))}
+        {[...SHOP_WARES.map((w) => w.id as string), 'boat'].map((id) =>
+          (prog.inv[id] ?? 0) > 0 ? (
+            <button key={id} type="button" className="ware" onClick={() => ctl.current?.useWare(id)} title={WARE_BY_ID.get(id as never)?.blurb}>
+              <span>{WARE_BY_ID.get(id as never)?.icon}</span>
+              <em>{prog.inv[id]}</em>
+            </button>
+          ) : null
+        )}
       </div>
       <div className="world-buttons">
         {hud.action && (
           <button type="button" className="interact" onClick={() => ctl.current?.interact()}>
-            🏠 {hud.action}
+            {hud.action} (E)
           </button>
         )}
-        <button type="button" aria-label="Jump" onPointerDown={() => (input.current.jump = true)} onPointerUp={() => (input.current.jump = false)} onPointerCancel={() => (input.current.jump = false)}>
-          ⤒
-        </button>
-        <button type="button" className="special" aria-label="Special attack" onPointerDown={() => (input.current.skill = true)}>
+        <HoldButton
+          label="Jump. Jump again in the air to fly"
+          onDown={() => {
+            input.current.jump = true;
+            input.current.jumpTap = true;
+          }}
+          onUp={() => (input.current.jump = false)}
+        >
+          {hud.flying ? '🕊' : '⤒'}
+        </HoldButton>
+        <HoldButton className="special" label="Special attack" onDown={() => (input.current.skill = true)}>
           ✦{hud.skill > 0 ? <small>{hud.skill}</small> : null}
-        </button>
-        <button type="button" className="big" aria-label="Attack" onPointerDown={() => (input.current.attack = true)} onPointerUp={() => (input.current.attack = false)} onPointerCancel={() => (input.current.attack = false)}>
+        </HoldButton>
+        <HoldButton className="big" label="Attack" onDown={() => (input.current.attack = true)} onUp={() => (input.current.attack = false)}>
           ⚔
-        </button>
+        </HoldButton>
       </div>
+      <p className="world-help">WASD move · Space jump (climb landmarks step by step; jump again in the air to fly) · Click/F attack · R special · 1-3 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
 
-      {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" onTravel={(island) => ctl.current?.travel(island)} onClose={() => setPanel(null)} />}
-      {panel === 'monsters' && <MonsterBook kills={kills} onClose={() => setPanel(null)} />}
-      {panel === 'items' && <ItemBook catalog={catalog.length ? catalog : ITEMS.map((i) => ({ id: i.id, owners: 0, cap: i.cap }))} mine={owned} onClose={() => setPanel(null)} />}
+      {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" secret={prog.relics.length >= RELICS.length} onClose={() => setPanel(null)} />}
+      {panel === 'monsters' && <MonsterBook kills={prog.kills} onClose={() => setPanel(null)} />}
+      {panel === 'items' && <ItemBook catalog={catalog.length ? catalog : ITEMS.map((i) => ({ id: i.id, owners: 0, cap: i.cap }))} mine={prog.owned} onClose={() => setPanel(null)} />}
+      {panel === 'avatar' && <AvatarCreator initial={prog.look} onSave={async (look) => (ctl.current ? ctl.current.saveLook(look) : 'Not saved.')} onClose={() => setPanel(null)} />}
+
+      {panel === 'hero' && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>
+              📈 {CHARACTERS.find((c) => c.id === heroId)?.name}: level {level}
+            </h2>
+            <small>
+              🪙{prog.coins.toLocaleString()} · 💠{prog.crystals} Mastery Crystals
+            </small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          {note && <p className={note.ok ? 'event-ok' : 'event-error'}>{note.text}</p>}
+          <h3>
+            Stat points{' '}
+            <small>
+              ({POINTS_PER_LEVEL} every level · {free} to spend)
+            </small>
+          </h3>
+          <div className="world-stats">
+            {STATS.map((s) => (
+              <div key={s.id}>
+                <b>
+                  {s.icon} {s.name}: {statDraft[s.id]}
+                </b>
+                <small>{s.blurb}</small>
+                <span>
+                  <button disabled={statDraft[s.id] <= 0} onClick={() => setStatDraft({ ...statDraft, [s.id]: statDraft[s.id] - 1 })} aria-label={`Less ${s.name}`}>
+                    −
+                  </button>
+                  <button disabled={free <= 0} onClick={() => setStatDraft({ ...statDraft, [s.id]: statDraft[s.id] + 1 })} aria-label={`More ${s.name}`}>
+                    +
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+          <p>
+            <button className="ability-btn" disabled={!me} onClick={() => run({ action: 'stats', stats: statDraft })}>
+              Save points
+            </button>{' '}
+            <small className="gacha-fine">Adding points is free; taking any back costs 💠2.</small>
+          </p>
+          <h3>
+            Mastery with this hero: level {mLevel}/10{' '}
+            <small>
+              ({mastery.toLocaleString()} XP{mLevel < 10 ? `, next at ${MASTERY_LEVELS[mLevel + 1].toLocaleString()}` : ''})
+            </small>
+          </h3>
+          <p className="gacha-fine">Fighting with a hero raises its mastery. Each mastery level gives you 💠 Mastery Crystals. Spend them on new ways to attack, or on changing your island hero (💠{SWITCH_COST}).</p>
+          <div className="world-cards">
+            {ARTS.map((a) => {
+              const has = (prog.arts[heroId] ?? []).includes(a.id);
+              return (
+                <article key={a.id} className={`world-card${has || mLevel >= a.needs ? '' : ' unknown'}`}>
+                  <header style={{ background: has ? '#4ade80' : '#c4b5fd' }}>
+                    <b>
+                      {a.icon} {a.name}
+                    </b>
+                    <small>mastery {a.needs}</small>
+                  </header>
+                  <p>{a.blurb}</p>
+                  {has ? (
+                    <small>✔ Learned</small>
+                  ) : (
+                    <button className="ability-btn" disabled={!me || mLevel < a.needs || prog.crystals < a.cost} onClick={() => run({ action: 'art', hero: heroId, art: a.id as ArtId })}>
+                      Learn 💠{a.cost}
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+          <h3>Secret quest</h3>
+          <p className="gacha-fine">
+            {prog.secretDone
+              ? '✨ You’ve claimed the Secret Isle.'
+              : prog.relics.length >= RELICS.length
+                ? '✨ The mist has lifted. Reach the shrine on the Secret Isle (it’s on your map now). Its guardian won’t make it easy.'
+                : `Three relics are hidden on three islands, and they only glow when you’re close. Found: ${prog.relics.length}/${RELICS.length}. People say one lies in the ash, one in the ice and one in the mist…`}
+          </p>
+        </div>
+      )}
+
+      {panel === 'npc' && npc && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>
+              {NPC_INFO[npc.kind].icon} {npc.name}
+            </h2>
+            <small>
+              🪙{prog.coins.toLocaleString()} · 💠{prog.crystals}
+            </small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          <p>“{NPC_INFO[npc.kind].line}”</p>
+          {note && <p className={note.ok ? 'event-ok' : 'event-error'}>{note.text}</p>}
+          {npc.kind === 'shop' && (
+            <div className="world-cards">
+              {SHOP_WARES.map((w) => (
+                <article key={w.id} className="world-card">
+                  <header style={{ background: '#fbbf24' }}>
+                    <b>
+                      {w.icon} {w.name}
+                    </b>
+                    <small>🪙{w.price}</small>
+                  </header>
+                  <p>{w.blurb}</p>
+                  <small>You carry {prog.inv[w.id] ?? 0}</small>
+                  <button className="ability-btn" disabled={!me || prog.coins < w.price} onClick={() => run({ action: 'buy', ware: w.id })}>
+                    Buy
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+          {npc.kind === 'navigator' && boat && (
+            <>
+              <p>There’s no warping between islands. Swim (slowly), fly while your energy lasts (jump, then jump again in the air), or sail.</p>
+              <article className="world-card">
+                <header style={{ background: '#7dd3fc' }}>
+                  <b>⛵ {boat.name}</b>
+                  <small>🪙{boat.price.toLocaleString()}</small>
+                </header>
+                <p>{boat.blurb}</p>
+                <small>{(prog.inv.boat ?? 0) > 0 ? 'You have one ready. Wade into the sea and tap ⛵.' : 'One voyage only. Yes, it really costs that much.'}</small>
+                <button className="ability-btn" disabled={!me || (prog.inv.boat ?? 0) > 0 || prog.coins < boat.price} onClick={() => run({ action: 'buy', ware: 'boat' })}>
+                  Buy the boat
+                </button>
+              </article>
+              <p>
+                <button className="ability-btn story-skip" onClick={() => setPanel('map')}>
+                  🗺 Look at the map
+                </button>
+              </p>
+            </>
+          )}
+          {npc.kind === 'smith' && (
+            <p>
+              Your strikes are at +{prog.smith} (each +1 is 6% more damage, up to +{MAX_SMITH}).{' '}
+              {prog.smith < MAX_SMITH ? (
+                <button className="ability-btn" disabled={!me || prog.coins < smithCost(prog.smith)} onClick={() => run({ action: 'smith' })}>
+                  ⚒️ Upgrade for 🪙{smithCost(prog.smith).toLocaleString()}
+                </button>
+              ) : (
+                <b>Fully upgraded.</b>
+              )}
+            </p>
+          )}
+          {npc.kind === 'bounty' && bounty && (
+            <>
+              <p>
+                Today’s bounty: defeat{' '}
+                <b>
+                  {bounty.need} × {MONSTER_BY_ID.get(bounty.monster)?.name}
+                </b>{' '}
+                for 🪙{bounty.coins}, 💠{bounty.crystals} and {bounty.xp} XP.
+              </p>
+              {prog.bountyDone.includes(`${npc.town}:${bounty.day}`) ? (
+                <p>✔ You’ve done today’s bounty here. Come back tomorrow.</p>
+              ) : prog.bounty?.town === npc.town && prog.bounty.day === bounty.day && myBounty ? (
+                <p>
+                  Progress: {Math.max(0, Math.min(myBounty.need, (prog.kills[myBounty.monster] ?? 0) - prog.bounty.base))}/{myBounty.need}{' '}
+                  <button className="ability-btn" disabled={!me} onClick={() => run({ action: 'bountyClaim' })}>
+                    Claim the reward
+                  </button>
+                </p>
+              ) : (
+                <button className="ability-btn" disabled={!me} onClick={() => run({ action: 'bountyTake', town: npc.town })}>
+                  Take the bounty
+                </button>
+              )}
+              <p className="gacha-fine">Kills save every few seconds, so wait a moment before claiming.</p>
+            </>
+          )}
+          {npc.kind === 'guide' && (
+            <ul>
+              <li>Every monster lives in a habitat: burrows, nests, dens, webs, ponds, hives, ruins, ice caves, lava vents and old groves. Find the habitat and you’ll find the group.</li>
+              <li>The landmarks (pyramid, temple, giant trees, lighthouse) can be climbed. Jump from step to step.</li>
+              <li>Each level gives you {POINTS_PER_LEVEL} stat points (📈). Mastery with a hero earns 💠 crystals for new attack styles.</li>
+              <li>No warping: swim, fly (jump twice) or buy a Navigator’s boat. Islands far out are tougher.</li>
+              <li>Item cards lie on the islands and move every few minutes. Each card has a few uses, then it goes back out into the world.</li>
+              <li>Some say three relics hide on three islands, and a fourth island hides in the mist…</li>
+            </ul>
+          )}
+          {npc.kind === 'cards' && (
+            <p>
+              <button
+                className="ability-btn"
+                onClick={() => {
+                  setPanel('items');
+                  void refreshCatalog();
+                }}
+              >
+                🎴 Item cards
+              </button>{' '}
+              <button className="ability-btn" onClick={() => setPanel('monsters')}>
+                📖 Monster book
+              </button>
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

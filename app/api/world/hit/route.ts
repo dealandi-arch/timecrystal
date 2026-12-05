@@ -3,6 +3,7 @@ import { getSupabase } from '../../../../lib/supabase';
 import { requireSession } from '../../../../lib/collectionServer';
 import { type Effects, active, loadWorld, levelOfWorld } from '../../../../lib/worldServer';
 import { playerDamage } from '../../../../components/world/rules';
+import { smithBonus, statBonus } from '../../../../components/world/economy';
 import { townAt } from '../../../../components/world/atlas';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 // in a town (towns are safe). The server works out the damage from your level and your boosts: the client only
 // says who it hit.
 //   POST { target }  →  { damage }
-const REACH = 9; // generous: positions are about a second old
+const REACH = 36; // shots fly; and positions are about a second old
 const MIN_GAP_MS = 320;
 const FRESH_MS = 10000;
 
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
   if (mine.last_hit_at && now - new Date(mine.last_hit_at).getTime() < MIN_GAP_MS) return NextResponse.json({ damage: 0 });
 
   const { world } = await loadWorld(me);
-  let damage = playerDamage(Math.max(1, levelOfWorld(world), mine.level));
+  let damage = playerDamage(Math.max(1, levelOfWorld(world), mine.level)) * statBonus(world.stats ?? {}).damage * smithBonus(world.smith ?? 0);
   if (active(mine.effects?.pvpDamage, now)) damage *= 1.5;
   if (active(theirs.effects?.pvpGuard, now)) damage *= 0.5;
   if (active(theirs.effects?.guard, now)) damage *= 0.4;

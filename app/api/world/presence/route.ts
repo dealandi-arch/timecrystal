@@ -44,15 +44,18 @@ export async function POST(req: NextRequest) {
     max_hp: maxHp,
     level: levelOfWorld(world),
     pvp: !!body?.pvp,
+    vx: num(body?.vx, -40, 40),
+    vz: num(body?.vz, -40, 40),
+    look: world.look ?? null,
     pending: 0,
     updated_at: new Date().toISOString(),
   });
   const since = new Date(Date.now() - FRESH_MS).toISOString();
-  const { data } = await supabase.from('world_players').select('profile_id, name, hero, x, z, yaw, hp, max_hp, level, pvp').gte('updated_at', since).neq('profile_id', me).limit(120);
-  const others = ((data ?? []) as { profile_id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; max_hp: number; level: number; pvp: boolean }[])
+  const { data } = await supabase.from('world_players').select('profile_id, name, hero, x, z, yaw, hp, max_hp, level, pvp, vx, vz, look').gte('updated_at', since).neq('profile_id', me).limit(120);
+  const others = ((data ?? []) as { profile_id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; max_hp: number; level: number; pvp: boolean; vx?: number; vz?: number; look?: unknown }[])
     .filter((p) => Math.hypot(p.x - x, p.z - z) <= NEAR)
     .slice(0, 40)
-    .map((p) => ({ id: p.profile_id, name: p.name, hero: p.hero, x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, maxHp: p.max_hp, level: p.level, pvp: p.pvp }));
+    .map((p) => ({ id: p.profile_id, name: p.name, hero: p.hero, x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, maxHp: p.max_hp, level: p.level, pvp: p.pvp, vx: p.vx ?? 0, vz: p.vz ?? 0, look: p.look ?? null }));
   return NextResponse.json({ others, hurt, saved: true });
 }
 

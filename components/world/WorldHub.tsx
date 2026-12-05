@@ -1,70 +1,104 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CharacterSelectScreen } from '../rpg/TimeCrystalRPG';
-import type { Appearance } from '../rpg/pixelArt';
+import { CHARACTERS, type Appearance } from '../rpg/pixelArt';
 import { useProfile } from '../profile/ProfileContext';
 import { useProgression } from '../profile/ProgressionContext';
 import { shownName } from '../profile/displayName';
-import WorldMap from './WorldMap';
-import { ISLANDS, decodeSeen, emptySeen } from './atlas';
+import { ISLANDS } from './atlas';
+import { SWITCH_COST } from './economy';
 
 // Three.js only loads when the island opens.
 const WorldGame = dynamic(() => import('./WorldGame'), { ssr: false, loading: () => <p>Sailing to the islands…</p> });
-const LOCAL_SAVE = 'timeCrystalWorldGuest';
 
+// Pick a hero and you wake up wherever you left off. Changing your island hero costs Mastery Crystals.
 export default function WorldHub() {
   const { profile, loading } = useProfile();
   const { levelOf } = useProgression();
   const [hero, setHero] = useState<string | null>(null);
-  const [island, setIsland] = useState<string | null>(null);
   const [appearance, setAppearance] = useState<Appearance>('human');
-  const [seen, setSeen] = useState<Uint8Array>(emptySeen());
-  const [level, setLevel] = useState(1);
+  const [saved, setSaved] = useState<{ hero: string | null; crystals: number } | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // What you've explored so far decides which islands you can pick.
-  useEffect(() => {
-    if (loading) return;
-    (async () => {
-      try {
-        if (profile) {
-          const r = await fetch('/api/world', { cache: 'no-store' });
-          if (r.ok) {
-            const d = await r.json();
-            setSeen(decodeSeen(d.seen));
-            setLevel(d.level ?? 1);
-          }
-        } else setSeen(decodeSeen(JSON.parse(window.localStorage.getItem(LOCAL_SAVE) ?? '{}').seen));
-      } catch {
-        /* an empty map */
+  // a stable "me", so the world doesn't restart every time this page redraws
+  const meId = profile?.id ?? null;
+  const meName = profile ? shownName(profile) : null;
+  const me = useMemo(() => (meId && meName ? { id: meId, name: meName } : null), [meId, meName]);
+
+  const loadSaved = useCallback(async () => {
+    if (!meId) return setSaved(null);
+    try {
+      const r = await fetch('/api/world', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        setSaved({ hero: d.hero ?? null, crystals: d.crystals ?? 0 });
       }
-    })();
-  }, [profile, loading, island]);
+    } catch {
+      /* not known yet */
+    }
+  }, [meId]);
+  useEffect(() => {
+    if (!loading) void loadSaved();
+  }, [loading, loadSaved]);
+
+  async function enter(id: string) {
+    setProblem(null);
+    if (!me) return setHero(id); // guests can swap freely; nothing is kept on a server
+    setBusy(true);
+    try {
+      const r = await fetch('/api/world/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'hero', hero: id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return setProblem(d?.error ?? 'Couldn’t pick that hero.');
+      setSaved({ hero: id, crystals: d.crystals ?? saved?.crystals ?? 0 });
+      setPending(null);
+      setHero(id);
+    } catch {
+      setProblem('No connection.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function choose(id: string) {
+    if (me && saved?.hero && saved.hero !== id) setPending(id);
+    else void enter(id);
+  }
 
   if (loading) return <p>Loading…</p>;
   if (!hero) {
+    const nameOf = (id: string | null | undefined) => CHARACTERS.find((c) => c.id === id)?.name ?? id;
     return (
       <div>
         <p>
-          Explore 19 islands in one shared world: a safe village to start in, forests, deserts, snow, jungle and a volcano, 22 monsters to defeat for XP, item cards to find, towns where you can move into a house, and PvP you can switch on.
-          Every hero plays here, and some have giant effects.
-          {!profile && ' Sign in to be seen by other players, collect item cards and keep your progress on your profile; as a guest it’s kept in this browser.'}
+          Explore {ISLANDS.length} islands in one shared world, far apart across the sea. There’s no warping: swim, fly or buy a boat. Every town has a shop, a navigator, a healer, a tailor, a blacksmith, a bounty master, a guide and a card keeper. Every monster lives in its own habitat, and you can jump your way up the landmarks. Some say a secret island hides in the mist.
+          {!profile && ' Sign in to be seen by other players, chat, collect item cards and keep your progress on your profile; as a guest it’s kept in this browser.'}
         </p>
-        <CharacterSelectScreen appearance={appearance} onAppearanceChange={setAppearance} showNemesis={false} onChoose={setHero} />
-      </div>
-    );
-  }
-  if (!island) {
-    return (
-      <div>
-        <button className="ability-btn story-skip" onClick={() => setHero(null)}>
-          ← Change hero
-        </button>
-        <p className="gacha-fine">
-          You’re at world level {level}. You can start on Bacika Island, or on any island you’ve already found.
-        </p>
-        <WorldMap seen={seen} me={null} mode="pick" onTravel={(i) => setIsland(i.id)} />
+        {me && saved?.hero && (
+          <p className="gacha-fine">
+            Your island hero is <b>{nameOf(saved.hero)}</b>. Changing to another hero costs 💠{SWITCH_COST} Mastery Crystals (you have 💠{saved.crystals}).{' '}
+            <button className="ability-btn" disabled={busy} onClick={() => void enter(saved.hero!)}>
+              ▶ Play as {nameOf(saved.hero)}
+            </button>
+          </p>
+        )}
+        {problem && <p className="event-error">{problem}</p>}
+        {pending && (
+          <div className="world-confirm">
+            <p>
+              Switch your island hero from <b>{nameOf(saved?.hero)}</b> to <b>{nameOf(pending)}</b> for 💠{SWITCH_COST}?
+            </p>
+            <button className="ability-btn" disabled={busy || (saved?.crystals ?? 0) < SWITCH_COST} onClick={() => void enter(pending)}>
+              {(saved?.crystals ?? 0) < SWITCH_COST ? `Not enough crystals (💠${saved?.crystals ?? 0})` : `Switch for 💠${SWITCH_COST}`}
+            </button>{' '}
+            <button className="ability-btn story-skip" onClick={() => setPending(null)}>
+              Keep {nameOf(saved?.hero)}
+            </button>
+          </div>
+        )}
+        <CharacterSelectScreen appearance={appearance} onAppearanceChange={setAppearance} showNemesis={false} onChoose={choose} />
       </div>
     );
   }
@@ -73,11 +107,10 @@ export default function WorldHub() {
       heroId={hero}
       appearance={appearance}
       heroLevel={levelOf(hero)}
-      me={profile ? { id: profile.id, name: shownName(profile) } : null}
-      startIsland={ISLANDS.some((i) => i.id === island) ? island : 'bacika'}
+      me={me}
       onChangeHero={() => {
-        setIsland(null);
         setHero(null);
+        void loadSaved();
       }}
     />
   );

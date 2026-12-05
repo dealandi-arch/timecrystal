@@ -2,7 +2,8 @@
 
 import { BIOMES } from './atlas';
 import { ITEMS, RARITY } from './items';
-import { MONSTERS } from './monsters';
+import { HABITAT_INFO, MONSTERS, habitatOf } from './monsters';
+import { usesOf } from './items';
 
 // The two catalog books. A monster's page fills in the first time you defeat one; an item's card appears once you've
 // collected it, and shows how many players can own it.
@@ -35,6 +36,7 @@ export function MonsterBook({ kills, onClose }: { kills: Record<string, number>;
                 <li>⚔ {m.damage} damage{m.ranged ? ` · shoots from ${m.ranged}` : ''}</li>
                 <li>✨ {m.xp} XP</li>
                 <li>🌍 {m.biomes.map((b) => BIOMES[b].name).join(', ')}</li>
+                <li>🏠 Lives in: {HABITAT_INFO[habitatOf(m.id)].name}</li>
                 <li>🎁 {m.drop}</li>
               </ul>
               <small>Defeated: {n}</small>
@@ -54,14 +56,15 @@ export function MonsterBook({ kills, onClose }: { kills: Record<string, number>;
   );
 }
 
-export function ItemBook({ catalog, mine, onClose }: { catalog: { id: string; owners: number; cap: number }[]; mine: string[]; onClose: () => void }) {
+export function ItemBook({ catalog, mine: mineUses, onClose }: { catalog: { id: string; owners: number; cap: number }[]; mine: { id: string; uses: number }[]; onClose: () => void }) {
+  const mine = mineUses.map((m) => m.id);
   const owners = new Map(catalog.map((c) => [c.id, c.owners]));
   return (
     <div className="world-panel">
       <div className="world-panel-head">
         <h2>🎴 Item cards</h2>
         <small>
-          {mine.length}/{ITEMS.length} collected · find chests on the islands
+          {mine.length}/{ITEMS.length} collected · find them lying on the islands (they move about)
         </small>
         <button className="ability-btn story-skip" onClick={onClose}>
           ✕ Close
@@ -84,6 +87,9 @@ export function ItemBook({ catalog, mine, onClose }: { catalog: { id: string; ow
               <ul>
                 <li>{item.seconds ? `⏱ lasts ${item.seconds}s` : '⚡ instant'}</li>
                 <li>🔁 ready again after {item.cooldown}s</li>
+                <li>
+                  🎟 {mineUses.find((m) => m.id === item.id)?.uses ?? usesOf(item)} of {usesOf(item)} uses left (then it goes back out into the world)
+                </li>
                 {item.pvp && <li>⚔ helps in player fights</li>}
               </ul>
               <small>
@@ -96,7 +102,7 @@ export function ItemBook({ catalog, mine, onClose }: { catalog: { id: string; ow
                 <b>? ? ?</b>
                 <small style={{ color: info.color }}>{info.name}</small>
               </header>
-              <p className="gacha-fine">Collect it from a chest to see this card.</p>
+              <p className="gacha-fine">Find it on an island to see this card. It has {usesOf(item)} uses.</p>
               <small>
                 Owned by {count} of {item.cap} players
               </small>

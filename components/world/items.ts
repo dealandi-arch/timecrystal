@@ -1,7 +1,7 @@
-import { ISLANDS, groundHeight, isLand, islandAt, rngFrom, TOWNS, TOWN_RADIUS } from './atlas';
+import { ISLANDS, groundHeight, isLand, islandAt, TOWNS, TOWN_RADIUS } from './atlas';
 
-// Items: collectable cards with a power you can use. Each one can only be owned by so many players, so the rare ones
-// are really rare. They appear in chests that turn up around the islands.
+// Items: collectable cards with a power you can use a few times. Each one can only be owned by so many players, so the
+// rare ones are really rare. They lie out on the islands, and move about.
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 export const RARITY: Record<Rarity, { name: string; color: string; weight: number }> = {
@@ -43,62 +43,54 @@ export const ITEMS: Item[] = [
   { id: 'titanheart', name: 'Titan Heart', icon: '❤️‍🔥', rarity: 'epic', cap: 40, effect: 'maxHp', power: 1.5, seconds: 30, cooldown: 90, blurb: 'Your health is 50% higher for 30 seconds.', pvp: false },
   { id: 'dragonscale', name: 'Dragon Scale', icon: '🐉', rarity: 'legendary', cap: 20, effect: 'fireGuard', power: 0.4, seconds: 20, cooldown: 80, blurb: 'Take 60% less damage from every source for 20 seconds.', pvp: true },
   { id: 'timeshard', name: 'Time Crystal Shard', icon: '💎', rarity: 'legendary', cap: 12, effect: 'reset', power: 1, seconds: 0, cooldown: 150, blurb: 'Instantly refreshes your special and every item.', pvp: false },
+  { id: 'wardencrown', name: 'Warden’s Crown', icon: '👑', rarity: 'legendary', cap: 5, effect: 'damage', power: 2.2, seconds: 15, cooldown: 90, blurb: 'Only from the Secret Isle. Hit more than twice as hard for 15 seconds.', pvp: false },
   { id: 'starfruit', name: 'Star Fruit', icon: '⭐', rarity: 'legendary', cap: 10, effect: 'xpBurst', power: 300, seconds: 0, cooldown: 300, blurb: 'Instantly gives you a burst of XP.', pvp: false },
 ];
 export const ITEM_BY_ID = new Map(ITEMS.map((i) => [i.id, i]));
 
-// ----- chests turn up at random, but everyone sees the same ones -----
-export const SPAWN_WINDOW_MS = 5 * 60 * 1000; // new chests every 5 minutes
-export const CHESTS_PER_WINDOW = 28;
-export const CHEST_LIFE_WINDOWS = 2; // a chest stays for two windows
-export const windowOf = (now: number) => Math.floor(now / SPAWN_WINDOW_MS);
+// How many times a card can be used before it leaves your inventory and goes back out into the world.
+export const usesOf = (item: Item) => ({ common: 5, uncommon: 4, rare: 3, epic: 3, legendary: 2 })[item.rarity];
 
-export interface Chest {
-  key: string; // window:number
-  window: number;
+// ----- items lying in the world -----
+// The server keeps a set number of items out in the world. Each one stays a few minutes, then moves somewhere else.
+// The total of one card (owned plus lying about) never goes over its limit.
+export const SPAWN_TARGET = 70;
+export const SPAWN_LIFE_MS = [6 * 60000, 10 * 60000];
+export const PICKUP_REACH = 3;
+export interface Spawned {
+  id: number;
   item: string;
   x: number;
   z: number;
 }
-
-const weightOf = (item: Item) => RARITY[item.rarity].weight * (item.cap < 30 ? 0.6 : 1);
-export function chestsFor(window: number): Chest[] {
-  const rng = rngFrom(window * 2654435761);
-  const total = ITEMS.reduce((n, i) => n + weightOf(i), 0);
+const weightOf = (item: Item) => (item.id === 'wardencrown' ? 0 : RARITY[item.rarity].weight * (item.cap < 30 ? 0.6 : 1));
+// A random dry spot on a random island (bigger islands more often), away from towns.
+export function randomSpot(random: () => number = Math.random): { x: number; z: number } {
   const area = ISLANDS.map((i) => i.r * i.r);
-  const areaTotal = area.reduce((a, b) => a + b, 0);
-  const out: Chest[] = [];
-  for (let n = 0; out.length < CHESTS_PER_WINDOW && n < CHESTS_PER_WINDOW * 30; n++) {
-    let r = rng() * areaTotal;
+  const total = area.reduce((a, b) => a + b, 0);
+  for (let n = 0; n < 200; n++) {
+    let r = random() * total;
     let island = ISLANDS[0];
-    for (let i = 0; i < ISLANDS.length; i++) {
-      if ((r -= area[i]) <= 0) {
-        island = ISLANDS[i];
-        break;
-      }
+    for (let i = 0; i < ISLANDS.length; i++) if ((r -= area[i]) <= 0) {
+      island = ISLANDS[i];
+      break;
     }
-    const a = rng() * Math.PI * 2;
-    const d = Math.sqrt(rng()) * island.r * 0.85;
+    const a = random() * Math.PI * 2;
+    const d = Math.sqrt(random()) * island.r * 0.85;
     const x = island.x + Math.cos(a) * d;
     const z = island.z + Math.sin(a) * d;
     const spot = islandAt(x, z);
     if (!spot || spot.island.id !== island.id || !isLand(x, z) || groundHeight(x, z) < 0.2) continue;
     if (TOWNS.some((t) => Math.hypot(x - t.x, z - t.z) < TOWN_RADIUS)) continue;
-    let pick = rng() * total;
-    let item = ITEMS[0];
-    for (const candidate of ITEMS) {
-      if ((pick -= weightOf(candidate)) <= 0) {
-        item = candidate;
-        break;
-      }
-    }
-    out.push({ key: `${window}:${out.length}`, window, item: item.id, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+    return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 };
   }
-  return out;
+  return { x: 6, z: 20 };
 }
-// The chests you can see right now.
-export const activeChests = (now: number): Chest[] => {
-  const w = windowOf(now);
-  return Array.from({ length: CHEST_LIFE_WINDOWS }, (_, i) => chestsFor(w - i)).flat();
-};
-export const findChest = (key: string, now: number): Chest | null => activeChests(now).find((c) => c.key === key) ?? null;
+// Picks an item to put out, among those that still have copies to spare.
+export function pickItem(spare: (id: string) => boolean, random: () => number = Math.random): Item | null {
+  const pool = ITEMS.filter((i) => weightOf(i) > 0 && spare(i.id));
+  const total = pool.reduce((n, i) => n + weightOf(i), 0);
+  let r = random() * total;
+  for (const i of pool) if ((r -= weightOf(i)) <= 0) return i;
+  return pool[0] ?? null;
+}

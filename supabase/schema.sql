@@ -110,7 +110,7 @@ create index if not exists admin_log_target_idx on admin_log (target_id, created
 -- chat_messages: the World chat (everyone) and the Admin chat (admins only).
 create table if not exists chat_messages (
   id bigserial primary key,
-  channel text not null check (channel in ('world', 'admin')),
+  channel text not null check (channel in ('world', 'admin', 'island')),
   profile_id text not null references public.profiles(id) on delete cascade,
   body text not null,
   created_at timestamptz not null default now(),
@@ -479,3 +479,24 @@ alter table world_players enable row level security;
 alter table world_claims enable row level security;
 alter table world_item_owners enable row level security;
 alter table world_houses enable row level security;
+
+-- The world, part 2: avatars and smoother movement (safe to re-run).
+alter table world_players add column if not exists vx real not null default 0;
+alter table world_players add column if not exists vz real not null default 0;
+alter table world_players add column if not exists look jsonb;
+
+-- World items: they lie out on the islands and move about; every card has a few uses (safe to re-run).
+create table if not exists world_spawns (
+  id bigserial primary key,
+  item_id text not null,
+  x real not null,
+  z real not null,
+  expires_at timestamptz not null
+);
+create index if not exists world_spawns_expiry_idx on world_spawns (expires_at);
+alter table world_item_owners add column if not exists uses int;
+alter table world_spawns enable row level security;
+
+-- The island chat (inside the 3D island world) gets its own channel (safe to re-run).
+alter table chat_messages drop constraint if exists chat_messages_channel_check;
+alter table chat_messages add constraint chat_messages_channel_check check (channel in ('world', 'admin', 'island'));
