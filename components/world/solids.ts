@@ -1,4 +1,5 @@
 import { LANDMARKS, TOWNS, groundHeight } from './atlas';
+import { HOUSE_HEIGHT, layoutOf } from './townLayout';
 
 // Things in the world you can bump into, jump onto and climb: houses, the landmarks (pyramid steps, temple, baobab,
 // lighthouse…) and town fire pits. Each is a box. Walking into one stops you unless you're high enough to step on it,
@@ -49,12 +50,12 @@ for (const [kind, extra] of Object.entries(CLIMB_BLOCKS)) {
 function build(): Solid[] {
   const out: Solid[] = [];
   for (const t of TOWNS) {
-    const y = groundHeight(t.x, t.z);
-    out.push({ x: t.x, z: t.z, hw: 1, hd: 1, yaw: 0, bottom: y, top: y + 0.4 });
     for (const h of t.houses) {
       const hy = groundHeight(h.x, h.z);
-      out.push({ x: h.x, z: h.z, hw: 2.5, hd: 2.5, yaw: h.yaw, bottom: hy - 1, top: hy + 3 });
+      out.push({ x: h.x, z: h.z, hw: 2.5, hd: 2.5, yaw: h.yaw, bottom: hy - 1, top: hy + HOUSE_HEIGHT[t.tier] });
     }
+    // the town's fountain, well, walls, pier, lighthouse…
+    for (const f of layoutOf(t)) if (f.solid) out.push({ x: f.x, z: f.z, hw: f.w / 2, hd: f.d / 2, yaw: f.yaw, bottom: f.kind === 'pier' ? f.y - 3 : f.y - 1, top: f.y + f.h });
   }
   for (const l of LANDMARKS) {
     const y = groundHeight(l.x, l.z);

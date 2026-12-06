@@ -500,3 +500,14 @@ alter table world_spawns enable row level security;
 -- The island chat (inside the 3D island world) gets its own channel (safe to re-run).
 alter table chat_messages drop constraint if exists chat_messages_channel_check;
 alter table chat_messages add constraint chat_messages_channel_check check (channel in ('world', 'admin', 'island'));
+
+-- Boss raids: one shared health bar per raid boss, fought by everyone together (safe to re-run).
+create table if not exists world_raids (
+  id text primary key,
+  hp bigint not null,
+  max_hp bigint not null,
+  round int not null default 1,
+  defeated_at timestamptz,
+  damage jsonb not null default '{}'::jsonb
+);
+alter table world_raids enable row level security;

@@ -6,8 +6,10 @@ import { godlyOwned, hasEverything } from '../../../../lib/maxedAccounts';
 import { rarityOf } from '../../../../components/rpg/gacha';
 import { CHARACTERS } from '../../../../components/rpg/pixelArt';
 import { NPCS, RELICS, RELIC_REACH, SECRET_SHRINE, TOWNS, npcNear } from '../../../../components/world/atlas';
-import { ART_BY_ID, MAX_SMITH, PROFICIENCY, PROFICIENCY_FOR, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
+import { ART_BY_ID, MAX_SMITH, PROFICIENCY, PROFICIENCY_FOR, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, pointsFor, totalKills, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
 import { cleanLook } from '../../../../components/world/look';
+import { FLIGHT_LEVELS, MAX_FLIGHT, flightLevel, trainCost } from '../../../../components/world/flight';
+import { MASTER_REWARD, PERSON_BY_ID } from '../../../../components/world/people';
 import { ITEM_BY_ID, usesOf } from '../../../../components/world/items';
 
 export const dynamic = 'force-dynamic';
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
       const prof = addProficiency(w, w.hero, PROFICIENCY_FOR.bounty(b.xp));
       reply = { message: `Bounty done! 🪙${b.coins}, 💠${b.crystals}, ${b.xp} XP${prof ? ` and +${prof} ✦ proficiency` : ''}.`, proficiency: prof };
     } else if (action === 'stats') {
-      const stats = cleanStats(body?.stats, levelOfWorld(w));
+      const stats = cleanStats(body?.stats, pointsFor(levelOfWorld(w), totalKills(w.monsters), w.bonusPoints ?? 0));
       if (!stats) return bad('You don’t have that many points.');
       // adding points is free; taking any back costs crystals
       const old = w.stats ?? {};
@@ -129,6 +131,29 @@ export async function POST(req: NextRequest) {
       }
       w.hero = hero;
       reply = { message: 'Ready.' };
+    } else if (action === 'meet') {
+      // meeting a master for the first time is worth a reward
+      const person = PERSON_BY_ID.get(String(body?.person ?? ''));
+      if (!person || person.role !== 'master') return bad('Nobody like that here.');
+      const at = await wherePlayerIs(me);
+      if (!at || Math.hypot(at.x - person.x, at.z - person.z) > 12) return bad('Walk up to them first.');
+      if ((w.met ?? []).includes(person.id)) return bad('You’ve already met them.');
+      w.met = [...(w.met ?? []), person.id];
+      w.coins = coins + MASTER_REWARD.coins;
+      addProficiency(w, w.hero, MASTER_REWARD.proficiency);
+      reply = { message: `${person.icon} You met ${person.name}! 🪙${MASTER_REWARD.coins} and +${MASTER_REWARD.proficiency} ✦` };
+    } else if (action === 'train') {
+      // the Sky Trainer: buy the next level of your Flight skill
+      const at = await wherePlayerIs(me);
+      if (!at || !npcNear(at.x, at.z, 'sky')) return bad('Visit a Sky Trainer in any town.');
+      const xp = w.flight?.xp ?? 0;
+      const level = flightLevel(xp);
+      if (level >= MAX_FLIGHT) return bad('Your Flight skill is already at the top.');
+      const cost = trainCost(level);
+      if (coins < cost) return bad(`Training to Flight ${level + 1} costs 🪙${cost.toLocaleString()}. You have 🪙${coins.toLocaleString()}.`);
+      w.coins = coins - cost;
+      w.flight = { level: level + 1, xp: FLIGHT_LEVELS[level + 1] };
+      reply = { message: `🪽 Flight skill ${level + 1}! More stamina, speed and climb.` };
     } else if (action === 'look') {
       const look = cleanLook(body?.look);
       if (!look) return bad('That look isn’t possible.');
@@ -159,7 +184,7 @@ export async function POST(req: NextRequest) {
     } else return bad('Unknown action.');
 
     if (await saveWorld(me, w)) {
-      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {} });
+      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {}, flight: w.flight ?? { level: 0, xp: 0 }, bonusPoints: w.bonusPoints ?? 0, met: w.met ?? [] });
     }
   }
   return bad('Busy. Try again.', 409);

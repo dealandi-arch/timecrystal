@@ -216,6 +216,48 @@ export interface House {
   yaw: number;
   town: string;
 }
+// Every town looks different: a city, a town or a village, with its own kind of ground, colours and sights.
+export type TownTier = 'city' | 'town' | 'village';
+export interface GroundStyle {
+  name: string;
+  base: string; // the main paving
+  accent: string; // the pattern
+  pattern: 'tiles' | 'rings' | 'planks' | 'cobbles' | 'mosaic';
+}
+export const GROUNDS: Record<string, GroundStyle> = {
+  cobble: { name: 'Cobblestone', base: '#a8a29e', accent: '#78716c', pattern: 'cobbles' },
+  sandstone: { name: 'Sandstone', base: '#e7c690', accent: '#c49a5a', pattern: 'tiles' },
+  snowbrick: { name: 'Snow Brick', base: '#e2e8f0', accent: '#94a3b8', pattern: 'tiles' },
+  boardwalk: { name: 'Boardwalk', base: '#a16207', accent: '#78350f', pattern: 'planks' },
+  clay: { name: 'Red Clay', base: '#c2410c', accent: '#9a3412', pattern: 'rings' },
+  marble: { name: 'Marble', base: '#f1f5f9', accent: '#cbd5e1', pattern: 'mosaic' },
+  moss: { name: 'Mossy Stone', base: '#65a30d', accent: '#3f6212', pattern: 'cobbles' },
+  blossom: { name: 'Blossom Tile', base: '#fbcfe8', accent: '#f472b6', pattern: 'mosaic' },
+  basalt: { name: 'Basalt', base: '#3f3f46', accent: '#f97316', pattern: 'tiles' },
+  coral: { name: 'Coral', base: '#fda4af', accent: '#fb7185', pattern: 'rings' },
+  meadow: { name: 'Garden Path', base: '#bbf7d0', accent: '#4ade80', pattern: 'rings' },
+};
+const GROUND_FOR: Partial<Record<BiomeId, string[]>> = {
+  desert: ['sandstone', 'clay'],
+  badlands: ['clay', 'sandstone'],
+  savanna: ['clay', 'boardwalk'],
+  snow: ['snowbrick', 'marble'],
+  mountain: ['cobble', 'snowbrick'],
+  jungle: ['moss', 'boardwalk'],
+  swamp: ['boardwalk', 'moss'],
+  forest: ['moss', 'cobble'],
+  cherry: ['blossom', 'marble'],
+  meadow: ['meadow', 'cobble'],
+  plains: ['cobble', 'meadow'],
+  volcano: ['basalt'],
+  reef: ['coral', 'boardwalk'],
+  beach: ['boardwalk', 'coral'],
+};
+export const TIER_INFO: Record<TownTier, { name: string; radius: number; ring: number; npcRing: number }> = {
+  city: { name: 'City', radius: 28, ring: 19, npcRing: 10 },
+  town: { name: 'Town', radius: 20, ring: 13, npcRing: 7.5 },
+  village: { name: 'Village', radius: 15, ring: 9.5, npcRing: 5.5 },
+};
 export interface TownPlace {
   id: string;
   island: string;
@@ -225,9 +267,27 @@ export interface TownPlace {
   minLevel: number;
   safe: boolean;
   houses: House[];
+  tier: TownTier;
+  radius: number;
+  ground: GroundStyle;
+  roofs: string[]; // the colours of its roofs
 }
-export const TOWNS: TownPlace[] = ISLANDS.filter((i) => i.town).map((island) => {
+const ROOF_SETS = [
+  ['#f59e0b', '#ef4444', '#38bdf8', '#a78bfa', '#34d399', '#f472b6'],
+  ['#991b1b', '#b45309', '#78350f'],
+  ['#1d4ed8', '#0ea5e9', '#e0f2fe'],
+  ['#15803d', '#65a30d', '#a16207'],
+  ['#7c3aed', '#c026d3', '#f0abfc'],
+  ['#334155', '#64748b', '#e2e8f0'],
+  ['#ea580c', '#facc15', '#fde68a'],
+];
+export const TOWNS: TownPlace[] = ISLANDS.filter((i) => i.town).map((island, n) => {
   const t = island.town!;
+  // big islands have cities, small ones villages; Bacika, where everyone starts, is a town
+  const tier: TownTier = island.id === 'bacika' ? 'town' : island.size === 'big' ? 'city' : island.size === 'medium' && n % 3 !== 1 ? 'town' : 'village';
+  const info = TIER_INFO[tier];
+  const grounds = GROUND_FOR[island.core] ?? ['cobble'];
+  const houseCount = tier === 'city' ? Math.max(t.houses, 10) : t.houses;
   const x = island.x + t.dx;
   const z = island.z + t.dz;
   const id = `${island.id}-town`;
@@ -239,16 +299,20 @@ export const TOWNS: TownPlace[] = ISLANDS.filter((i) => i.town).map((island) => 
     z,
     minLevel: t.minLevel,
     safe: t.safe,
-    houses: Array.from({ length: t.houses }, (_, i) => {
-      const a = (i / t.houses) * Math.PI * 2 + 0.4;
-      return { id: `${id}:${i}`, x: x + Math.cos(a) * 11, z: z + Math.sin(a) * 11, yaw: -a + Math.PI / 2, town: id };
+    tier,
+    radius: info.radius,
+    ground: GROUNDS[grounds[n % grounds.length]],
+    roofs: ROOF_SETS[n % ROOF_SETS.length],
+    houses: Array.from({ length: houseCount }, (_, i) => {
+      const a = (i / houseCount) * Math.PI * 2 + 0.4;
+      return { id: `${id}:${i}`, x: x + Math.cos(a) * info.ring, z: z + Math.sin(a) * info.ring, yaw: -a + Math.PI / 2, town: id };
     }),
   };
 });
 export const HOUSE_BY_ID = new Map(TOWNS.flatMap((t) => t.houses.map((h) => [h.id, { house: h, town: t }] as const)));
-export const TOWN_RADIUS = 16;
+export const TOWN_RADIUS = 28; // the biggest a town gets (each has its own radius)
 export function townAt(x: number, z: number): TownPlace | null {
-  return TOWNS.find((t) => Math.hypot(x - t.x, z - t.z) <= TOWN_RADIUS) ?? null;
+  return TOWNS.find((t) => Math.abs(x - t.x) <= t.radius && Math.abs(z - t.z) <= t.radius && Math.hypot(x - t.x, z - t.z) <= t.radius) ?? null;
 }
 export const START_TOWN = TOWNS[0];
 
@@ -314,7 +378,7 @@ function rawHeight(x: number, z: number, spot: { island: Island; t: number }): n
   // town squares are level
   const town = townAt(x, z);
   if (town) {
-    const flat = 1 - smooth(TOWN_RADIUS - 6, TOWN_RADIUS, Math.hypot(x - town.x, z - town.z));
+    const flat = 1 - smooth(town.radius - 6, town.radius, Math.hypot(x - town.x, z - town.z));
     h = h * (1 - flat) + 1.9 * flat;
   }
   return h;
@@ -428,7 +492,7 @@ export const islandDiscovered = (seen: Uint8Array, island: Island) => {
 };
 
 // ----- the townspeople: every town has the same eight -----
-export type NpcKind = 'shop' | 'navigator' | 'healer' | 'tailor' | 'smith' | 'bounty' | 'guide' | 'cards';
+export type NpcKind = 'shop' | 'navigator' | 'healer' | 'tailor' | 'smith' | 'bounty' | 'guide' | 'cards' | 'sky' | 'harbor';
 export const NPC_INFO: Record<NpcKind, { title: string; icon: string; names: string[]; color: string; line: string }> = {
   shop: { title: 'Shopkeeper', icon: '🛒', names: ['Mara', 'Olli', 'Tess', 'Bo'], color: '#f59e0b', line: 'Potions and tonics, fresh today!' },
   navigator: { title: 'Navigator', icon: '🧭', names: ['Finn', 'Sela', 'Cap', 'Ren'], color: '#38bdf8', line: 'Swim, fly, or buy one of my boats. Warp Crystals? Rare as anything. They’re not cheap.' },
@@ -438,8 +502,12 @@ export const NPC_INFO: Record<NpcKind, { title: string; icon: string; names: str
   bounty: { title: 'Bounty Master', icon: '📜', names: ['Rook', 'Vera', 'Dax', 'Quill'], color: '#ef4444', line: 'A bounty a day, for those brave enough.' },
   guide: { title: 'Guide', icon: '🗺️', names: ['Pip', 'Wren', 'Kit', 'Lu'], color: '#a3e635', line: 'New around here? Let me show you the ropes.' },
   cards: { title: 'Card Keeper', icon: '🎴', names: ['Luma', 'Odo', 'Fay', 'Sid'], color: '#c084fc', line: 'Every card in the world is written in my books.' },
+  sky: { title: 'Sky Trainer', icon: '🪽', names: ['Aero', 'Skye', 'Gale', 'Zephyr'], color: '#7dd3fc', line: 'Want to fly further and faster? I can train your Flight skill.' },
+  harbor: { title: 'Harbor Master', icon: '⚓', names: ['Morgan', 'Drake', 'Coral', 'Marlo'], color: '#0369a1', line: 'Ships in, ships out. Need a boat? I sell them too, for the same eye-watering price.' },
 };
-export const NPC_KINDS = Object.keys(NPC_INFO) as NpcKind[];
+export const NPC_KINDS = (Object.keys(NPC_INFO) as NpcKind[]).filter((k) => k !== 'harbor'); // in every town
+// So many people that nobody shares a name.
+export const FIRST_NAMES = 'Ada Alba Alder Amos Anouk Arlo Aster Aurel Ayla Bastian Bea Bellamy Birch Blair Bodhi Bram Briar Bryn Cael Calla Cato Cedar Cleo Clem Cora Cosmo Dahlia Dane Darcy Delphine Dex Dima Dorian Eden Edda Elio Elsa Ember Emrys Enzo Esme Ezra Faye Felix Fen Fern Finch Flint Flora Florin Gaia Garnet Gideon Gil Greer Gwen Hale Halia Hazel Heath Hollis Hugo Idris Ilse Indigo Inez Iris Isak Ivo Jade Jarrah Jasper Jem Jett Jora Juniper Kael Kai Kalina Keir Kestrel Kira Kit Koa Lark Lazlo Leif Lenna Leo Liesel Linden Lior Lisette Locke Lorcan Lotte Luca Lumi Lyra Mabel Magnus Maia Malo Marek Margo Mateo Merrin Mika Milo Mina Mira Moss Nadia Nell Nico Nikita Nils Nova Nyx Oak Odile Olan Olive Onyx Orla Oro Otto Paz Pearl Perrin Petra Pia Pike Poppy Quill Quinn Rafe Raina Rhea Rio Robin Romy Rook Rosalind Rowan Rune Saffi Sage Sasha Scout Sela Seren Silas Sorrel Stellan Sunny Sven Tamsin Tarn Teo Thea Thorne Tilda Timo Tova Tully Uma Una Valen Vesna Vida Viggo Wilder Willa Wren Xan Yara Yuki Yves Zadie Zara Zeke Zinnia Zola Abel Bianca Cyrus Dolly Elian Freya Gus Harlow Imogen Jonas Kaya Linus Marlowe Nina Osric Penny Quentin Rosa Talia Ulric Vera Wes Ximena Yorick Zelda'.split(' ').filter((n, i, all) => all.indexOf(n) === i);
 export interface Npc {
   id: string;
   kind: NpcKind;
@@ -448,11 +516,63 @@ export interface Npc {
   x: number;
   z: number;
 }
-export const NPCS: Npc[] = TOWNS.flatMap((town, t) =>
-  NPC_KINDS.map((kind, i) => {
+let nameAt = 0;
+// a step that shares no factor with the list size, so every name comes up once before any repeats
+const NAME_STEP = [101, 103, 107, 109, 113].find((p) => FIRST_NAMES.length % p !== 0) ?? 1;
+const nextName = () => FIRST_NAMES[(nameAt++ * NAME_STEP) % FIRST_NAMES.length];
+export const NPCS: Npc[] = TOWNS.flatMap((town) => {
+  const ring = TIER_INFO[town.tier].npcRing;
+  const list: Npc[] = NPC_KINDS.map((kind, i) => {
     const a = (i / NPC_KINDS.length) * Math.PI * 2 + 0.2;
-    return { id: `${town.id}:${kind}`, kind, name: `${NPC_INFO[kind].names[t % 4]} the ${NPC_INFO[kind].title}`, town: town.id, x: town.x + Math.cos(a) * 6, z: town.z + Math.sin(a) * 6 };
-  })
-);
+    return { id: `${town.id}:${kind}`, kind, name: `${nextName()} the ${NPC_INFO[kind].title}`, town: town.id, x: town.x + Math.cos(a) * ring, z: town.z + Math.sin(a) * ring };
+  });
+  const port = portOf(town);
+  if (port) list.push({ id: `${town.id}:harbor`, kind: 'harbor', name: `${nextName()} the ${NPC_INFO.harbor.title}`, town: town.id, x: port.x - Math.sin(port.yaw) * 3 + Math.cos(port.yaw) * 3, z: port.z - Math.cos(port.yaw) * 3 - Math.sin(port.yaw) * 3 });
+  return list;
+});
 export const NPC_REACH = 5;
 export const npcNear = (x: number, z: number, kind?: NpcKind) => NPCS.find((n) => (!kind || n.kind === kind) && Math.hypot(n.x - x, n.z - z) <= NPC_REACH) ?? null;
+
+// ----- ports and lighthouses: a town near the sea gets a pier, and a city by the sea a lighthouse too -----
+export interface Port {
+  x: number; // where the pier meets the shore
+  z: number;
+  yaw: number; // pointing out to sea
+  length: number;
+  lighthouse: { x: number; z: number } | null;
+}
+// (the cache lives on the function, because towns ask for their port while this file is still loading)
+export function portOf(town: TownPlace): Port | null {
+  const holder = portOf as unknown as { cache?: Map<string, Port | null> };
+  const portCache = (holder.cache ??= new Map());
+  if (portCache.has(town.id)) return portCache.get(town.id)!;
+  let best: { a: number; d: number } | null = null;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    for (let d = town.radius; d < town.radius + 26; d += 3) {
+      if (groundHeight(town.x + Math.sin(a) * d, town.z + Math.cos(a) * d) < SEA_LEVEL - 0.8) {
+        if (!best || d < best.d) best = { a, d };
+        break;
+      }
+    }
+  }
+  let port: Port | null = null;
+  if (best) {
+    const shore = best.d - 3;
+    const x = town.x + Math.sin(best.a) * shore;
+    const z = town.z + Math.cos(best.a) * shore;
+    const side = best.a + Math.PI / 2;
+    // a city's lighthouse stands on dry land beside the pier
+    let lighthouse: { x: number; z: number } | null = null;
+    if (town.tier === 'city')
+      for (const s of [11, -11, 14, -14, 8, -8, 17, -17])
+        for (const back of [1, 3, 5, 7]) {
+          const lx = x + Math.sin(side) * s - Math.sin(best.a) * back;
+          const lz = z + Math.cos(side) * s - Math.cos(best.a) * back;
+          if (!lighthouse && groundHeight(lx, lz) > SEA_LEVEL + 0.3) lighthouse = { x: lx, z: lz };
+        }
+    port = { x, z, yaw: best.a, length: 26, lighthouse };
+  }
+  portCache.set(town.id, port);
+  return port;
+}

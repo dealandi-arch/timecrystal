@@ -5,12 +5,35 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '31';
+export const CURRENT_UPDATE = '32';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🐉',
+    title: 'Boss raids',
+    text: 'Five giant raid bosses live on the big islands: the Magma Colossus, Frost Wyrm, Sand Pharaoh, Jungle Titan and Storm Roc. Everyone fights the same boss with one shared health bar, so team up. They slam, fire rings of shots and call for help, and get angrier when they are hurt. Everyone who helps shares coins, crystals, XP, proficiency and 2 stat points. They come back 20 minutes later.',
+    href: '/world',
+  },
+  {
+    icon: '🏙',
+    title: 'Cities, ports and 200 islanders',
+    text: 'Towns are now cities, towns or villages, each with its own ground (sandstone, marble, boardwalk, blossom tiles…). Cities have fountains, markets, walls and lamps; villages have hay and fences. Towns by the sea have piers with boats, and seaside cities a lighthouse. 200 islanders live in the world, each with their own name, look, job and things to say, and every landmark has a master to meet for a reward, like the Lighthouse Master.',
+    href: '/world',
+  },
+  {
+    icon: '🪽',
+    title: 'Flying you can see, and a Flight skill',
+    text: 'Every hero shows their own gear while flying: Gamer’s jetpack with flames, Nimbus’s cloud, Techawave’s hoverboard, Parkster’s glider, Avcooon’s spinning space fold, wings and more. Flying is a skill now: it grows as you fly, a Sky Trainer in every town can train it, and each level adds stamina, speed and climb. Press X (or ✈) to take off from anywhere.',
+    href: '/world',
+  },
+  {
+    icon: '📈',
+    title: 'Stat points and proficiency from fighting',
+    text: 'Every 15 monsters you beat gives you a stat point, on top of the points from levels. Beating monsters also gives much more proficiency than before. And Crystal Stack no longer turns down fast tapping.',
+  },
   {
     icon: '🌀',
     title: 'Active items, and warping (with a Warp Crystal)',

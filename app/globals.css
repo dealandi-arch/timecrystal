@@ -2247,3 +2247,10 @@ body { background-attachment: fixed; }
 
 .dimension-title small { display: block; font-size: 0.32em; letter-spacing: 0.35em; opacity: 0.85; margin-top: 0.3em; }
 @media (max-width: 640px) { .world-hotbar { gap: 0.25rem; } .world-hotbar button { width: 2.5rem; height: 2.5rem; font-size: 1.15rem; } .world-hotbar button.ware { width: 2.3rem; height: 2.3rem; } }
+
+/* a raid boss health bar across the top */
+.world-raidbar { position: absolute; left: 50%; top: 4.2rem; transform: translateX(-50%); width: min(30rem, 70%); z-index: 3; text-align: center; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.world-raidbar b { display: block; margin-bottom: 0.2rem; color: #fecaca; }
+.world-raidbar small { font-weight: 600; opacity: 0.85; }
+.world-raidbar .world-bar { height: 1.2rem; border-color: #fca5a5; }
+@media (max-width: 640px) { .world-raidbar { top: 7.2rem; width: 90%; } }

@@ -1,4 +1,4 @@
-import { type BiomeId, ISLANDS, SECRET_ISLAND, TOWNS, TOWN_RADIUS, biomeAt, groundHeight, isLand, islandAt, rngFrom } from './atlas';
+import { type BiomeId, ISLANDS, SECRET_ISLAND, TOWNS, biomeAt, groundHeight, isLand, islandAt, rngFrom } from './atlas';
 
 // The 45 monsters, their habitats (where they live, in groups), and what they look like.
 
@@ -134,7 +134,7 @@ export const { HABITATS, SPAWNS } = (() => {
       const z = island.z + Math.sin(a) * d;
       const spot = islandAt(x, z);
       if (!spot || spot.island.id !== island.id || !isLand(x, z) || groundHeight(x, z) < 0.15) continue;
-      if (TOWNS.some((t) => t.island === island.id && Math.hypot(x - t.x, z - t.z) < TOWN_RADIUS + 16)) continue;
+      if (TOWNS.some((t) => t.island === island.id && Math.hypot(x - t.x, z - t.z) < t.radius + 16)) continue;
       if (mine.some((s) => Math.hypot(s.x - x, s.z - z) < 22)) continue;
       const biome = biomeAt(x, z);
       if (!biome) continue;

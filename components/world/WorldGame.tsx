@@ -15,6 +15,7 @@ import { getSignatureWeapon } from '../rpg/weapons';
 import { GRAPHIC_HEROES } from '../rpg/spectacle';
 import {
   BIOMES,
+  TIER_INFO,
   HOUSE_BY_ID,
   LANDMARKS,
   NPCS,
@@ -42,13 +43,16 @@ import {
 } from './atlas';
 import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn } from './monsters';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
-import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
+import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, totalKills, KILLS_PER_POINT, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
 import { COLORS, type Look, SKINS } from './look';
+import { type FlightGear, buildFlightGear, buildPerson, buildRaidBoss } from './builders';
 import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
 import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
 import { type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, openLive, sampleAt } from './realtime';
 import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
-import { DROP_SPEED, GROUND_REFILL, START_COST, flightOf, flightStep } from './flight';
+import { DROP_SPEED, FLIGHT_LEVELS, GROUND_REFILL, MAX_FLIGHT, START_COST, flightFor, flightLevel, flightOf, flightStep, trainCost } from './flight';
+import { MASTER_REWARD, PEOPLE, PERSON_REACH, type Person } from './people';
+import { RAIDS, RAID_REACH, RAID_RESPAWN_MS, type Raid } from './raids';
 import { ABILITIES, ABILITY_BY_KEY, type AbilityId, DASH_DISTANCE, WAVE_RADIUS } from './abilities';
 import { levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
 
@@ -80,6 +84,9 @@ interface Prog {
   owned: { id: string; uses: number }[];
   kills: Record<string, number>;
   house: string | null;
+  flight: { level: number; xp: number };
+  bonusPoints: number;
+  met: string[];
 }
 interface Hud {
   hp: number;
@@ -100,6 +107,7 @@ interface Hud {
   live: boolean;
   cds: number[];
   abilities: { id: AbilityId; left: number; total: number; locked: boolean }[];
+  raid: { name: string; icon: string; hp: number; max: number; mine: number; fighters: number } | null;
   flightName: string;
   boosts: { icon: string; left: number }[];
 }
@@ -152,6 +160,7 @@ interface Remote {
   pvp: boolean;
   bubble: THREE.Sprite | null;
   bubbleUntil: number;
+  gear: FlightGear;
 }
 interface Bit {
   mesh: THREE.Mesh;
@@ -169,7 +178,7 @@ const CHAT = 'world';
 const MAX_LIVE_FOES = 60;
 const SLOTS = 5;
 const barOf = (a: string[]) => Array.from({ length: SLOTS }, (_, i) => a[i] ?? '');
-const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null };
+const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null, flight: { level: 0, xp: 0 }, bonusPoints: 0, met: [] };
 
 function floating(text: string, color: string) {
   const canvas = document.createElement('canvas');
@@ -208,7 +217,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const panelRef = useRef<string | null>(null);
   const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | 'warp' | null>(null);
   const [npc, setNpc] = useState<Npc | null>(null);
-  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0, 0, 0], boosts: [], abilities: [], flightName: '' });
+  const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0, 0, 0], boosts: [], abilities: [], flightName: '', raid: null });
   const [prog, setProg] = useState<Prog>(EMPTY_PROG);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const [bar, setBar] = useState<string[]>(barOf([]));
@@ -350,14 +359,17 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
 
     // ----- you: the same body the climbing rules move -----
     const player = { x: START_TOWN.x, z: START_TOWN.z + 3, y: 0, vy: 0, coyote: 0, buffer: 0, yaw: Math.PI, hp: 100, max: 100, attack: 0, skill: 0, regen: 0, swing: 0, grounded: true, dead: 0, pvp: false, swim: false, energy: 100, flying: false, boat: false, vx: 0, vz: 0, outOfStamina: false, flyMode: 'straight' as 'up' | 'down' | 'straight' };
-    const style = flightOf(heroId);
-    const staminaMax = () => style.stamina + Math.min(100, (P.stats.agility ?? 0) * 2);
+    const fly = () => flightFor(heroId, P.flight.xp, P.stats.agility ?? 0);
+    const staminaMax = () => fly().stamina;
+    let unsavedFlown = 0;
     player.y = Math.max(groundHeight(player.x, player.z), SEA_LEVEL - 0.4);
     let avatar = avatarOf(heroId, null, appearance);
     scene.add(avatar.group);
     const myTag = makeTag(meName, 'Lv 1', 1, '#fde68a');
     myTag.sprite.position.y = 4.9;
     avatar.group.add(myTag.sprite);
+    const myGear = buildFlightGear(flightOf(heroId).gear, effectColor);
+    avatar.group.add(myGear.group);
     const boatMesh = buildBoat();
     boatMesh.visible = false;
     scene.add(boatMesh);
@@ -369,6 +381,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       avatar = avatarOf(heroId, look, appearance);
       avatar.group.add(myTag.sprite);
       if (myBubble.sprite) avatar.group.add(myBubble.sprite);
+      avatar.group.add(myGear.group);
       scene.add(avatar.group);
     }
     function moveTo(x: number, z: number) {
@@ -386,6 +399,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
 
     // ----- things that appear as you come near: towns, landmarks, townspeople, habitats, relics -----
     const near = new Map<string, THREE.Object3D>();
+    const folk = new Map<string, { p: Person; av: ReturnType<typeof buildPerson>; x: number; z: number; tx: number; tz: number; t: number; line: number; bubble: THREE.Sprite | null; bubbleUntil: number }>();
     const houseTags = new Map<string, Tag>();
     const townById = new Map(TOWNS.map((t) => [t.id, t]));
     function syncNearby() {
@@ -417,7 +431,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             g.add(tag.sprite);
             houseTags.set(h.id, tag);
           }
-          const label = makeTag(town.name, 'Safe town', 1, '#fde047');
+          const label = makeTag(town.name, `${TIER_INFO[town.tier].name} · ${town.ground.name} · safe`, 1, '#fde047');
           label.sprite.position.set(town.x, groundHeight(town.x, town.z) + 10, town.z);
           label.sprite.scale.set(8, 2.5, 1);
           g.add(label.sprite);
@@ -434,6 +448,23 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           if (town) g.rotation.y = Math.atan2(town.x - n.x, town.z - n.z);
           return g;
         });
+      }
+      for (const p of PEOPLE) {
+        if (Math.abs(p.x - player.x) > 180 || Math.abs(p.z - player.z) > 180) {
+          if (near.has(`person:${p.id}`)) {
+            scene.remove(near.get(`person:${p.id}`)!);
+            near.delete(`person:${p.id}`);
+            folk.delete(p.id);
+          }
+          continue;
+        }
+        showWithin(`person:${p.id}`, p.x, p.z, 110, () => {
+          const av = buildPerson(p);
+          av.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+          folk.set(p.id, { p, av, x: p.x, z: p.z, tx: p.x, tz: p.z, t: Math.random() * 3, line: 0, bubble: null, bubbleUntil: 0 });
+          return av.group;
+        });
+        if (!near.has(`person:${p.id}`)) folk.delete(p.id);
       }
       for (const h of HABITATS) {
         showWithin(h.id, h.x, h.z, 200, () => {
@@ -514,7 +545,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const cdUntil: Record<string, number> = {};
     const maxHpNow = () => Math.round((playerMaxHp(level()) + bonus().hp) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
     const merge = (d: Record<string, unknown>) => {
-      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
+      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery', 'flight', 'bonusPoints', 'met'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
       if ('look' in d && d.look === null) P.look = null;
       if ('bounty' in d && d.bounty === null) P.bounty = null;
     };
@@ -571,11 +602,14 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       const pos = { x: player.x, z: player.z };
       try {
         if (signedIn) {
-          const r = await fetch('/api/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gained, seen: encodeSeen(seen), monsters: bookDelta, bar: barRef.current.filter(Boolean), pos }), keepalive });
+          const flown = Math.round(unsavedFlown * 10) / 10;
+          unsavedFlown = 0;
+          const r = await fetch('/api/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gained, seen: encodeSeen(seen), monsters: bookDelta, bar: barRef.current.filter(Boolean), pos, flown }), keepalive });
+          if (!r.ok) unsavedFlown += flown;
           if (!r.ok) throw new Error('not saved');
           const d = await r.json();
           const before = P.crystals;
-          merge({ coins: d.coins, crystals: d.crystals, mastery: d.mastery });
+          merge({ coins: d.coins, crystals: d.crystals, mastery: d.mastery, flight: d.flight });
           if (P.crystals > before) say(`💠 Proficiency rank up! +${P.crystals - before} Mastery Crystals`);
           publish();
         } else window.localStorage.setItem(LOCAL_SAVE, JSON.stringify({ xp: P.xp, seen: encodeSeen(seen), monsters: P.kills, pos }));
@@ -692,6 +726,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       deadUntil.set(f.spawn.id, Date.now() + (f.m.id === 'warden' ? 300000 : 25000));
       shatter(f.x, groundHeight(f.x, f.z) + f.rig.height / 2, f.z, graphic ? 28 : 12, graphic ? effectColor : f.m.color, glowColor);
       P.kills[f.m.id] = (P.kills[f.m.id] ?? 0) + 1;
+      if (signedIn && totalKills(P.kills) % KILLS_PER_POINT === 0) say(`📈 +1 stat point for beating ${KILLS_PER_POINT} more monsters!`);
       unsavedKills[f.m.id] = (unsavedKills[f.m.id] ?? 0) + 1;
       if (P.kills[f.m.id] === 1) say(`📖 New in your monster book: ${f.m.name}`);
       const xpGot = xpOf(f.m);
@@ -721,7 +756,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const combat = new WorldCombat({
       scene,
       shake: (n) => (shakeAmt = Math.max(shakeAmt, n)),
-      targets: () => [...foes.values()].map(asTarget),
+      targets: () => [...[...foes.values()].map(asTarget), ...raidTargets()],
       player,
       ground: (x, z) => Math.max(groundHeight(x, z), SEA_LEVEL),
       movePlayer: (x, z) => {
@@ -784,6 +819,19 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const abilityUntil: Record<string, number> = {};
     const rank = () => masteryLevel(P.mastery[heroId] ?? 0);
     function fireAbility(id: AbilityId) {
+      if (id === 'fly') {
+        if (player.dead > 0 || player.boat || panelRef.current) return;
+        if (player.flying) {
+          player.flying = false; // land: you drop from here
+          return;
+        }
+        if (player.energy <= START_COST) return say('Not enough flight stamina yet: stand on the ground to refill it.');
+        player.flying = true;
+        player.grounded = false;
+        player.vy = fly().climb;
+        player.y += 0.3;
+        return;
+      }
       if (id === 'attack') return attack();
       if (id === 'special') return skill();
       if (player.dead > 0 || panelRef.current) return;
@@ -800,6 +848,217 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         flash(0.6);
         combat.ring(player.x, player.z, 30, glowColor, 1);
         say(`🌟 ${weapon.name}: ULTIMATE`);
+      }
+    }
+
+    // ----- boss raids: shared bosses, fought by everyone together -----
+    interface LiveRaid {
+      raid: Raid;
+      rig: ReturnType<typeof buildRaidBoss> | null;
+      tag: Tag | null;
+      altar: THREE.Group | null;
+      hp: number;
+      max: number;
+      defeatedAt: string | null;
+      backAt: number | null;
+      mine: number;
+      fighters: number;
+      pending: number;
+      x: number;
+      z: number;
+      cd: number;
+      hurt: number;
+      claiming: boolean;
+    }
+    const raidLive = new Map<string, LiveRaid>(RAIDS.map((r) => [r.id, { raid: r, rig: null, tag: null, altar: null, hp: r.hp, max: r.hp, defeatedAt: null, backAt: null, mine: 0, fighters: 0, pending: 0, x: r.x, z: r.z, cd: 4, hurt: 0, claiming: false }]));
+    let raidsReady = false;
+    let lastRaidPoll = 0;
+    const raidAlive = (L: LiveRaid) => raidsReady && !L.defeatedAt && L.hp > 0;
+    function raidTargets(): Target[] {
+      const out: Target[] = [];
+      for (const L of raidLive.values()) {
+        if (!L.rig || !raidAlive(L)) continue;
+        out.push({
+          id: `raid:${L.raid.id}`,
+          get x() {
+            return L.x;
+          },
+          get z() {
+            return L.z;
+          },
+          size: L.raid.boss.size * 1.8,
+          alive: () => raidAlive(L),
+          hurt: (amount, big) => {
+            const n = Math.max(1, Math.round(amount));
+            L.hp = Math.max(0, L.hp - n);
+            L.pending += n;
+            L.mine += n;
+            L.hurt = 0.15;
+            number(L.x, groundHeight(L.x, L.z) + (L.rig?.height ?? 8) + 1, L.z, String(n), big ? effectColor : '#ffffff');
+          },
+        });
+      }
+      return out;
+    }
+    async function pollRaids(force = false) {
+      if (!signedIn || document.hidden) return;
+      const close = RAIDS.some((r) => Math.hypot(r.x - player.x, r.z - player.z) < 400);
+      if (!force && !close && Date.now() - lastRaidPoll < 30000) return;
+      lastRaidPoll = Date.now();
+      try {
+        const r = await fetch('/api/world/raid', { cache: 'no-store' });
+        if (!r.ok) {
+          raidsReady = false;
+          return;
+        }
+        raidsReady = true;
+        const d = await r.json();
+        for (const s of d.raids ?? []) applyRaid(s);
+      } catch {
+        /* offline */
+      }
+    }
+    function applyRaid(s: { id: string; hp: number; max: number; defeatedAt: string | null; backAt: number | null; mine: number; fighters: number; claimable: boolean }) {
+      const L = raidLive.get(s.id);
+      if (!L) return;
+      const wasUp = !L.defeatedAt && L.hp > 0;
+      L.hp = Math.max(0, s.hp - L.pending);
+      L.max = s.max;
+      L.defeatedAt = s.defeatedAt;
+      L.backAt = s.backAt;
+      L.mine = Math.max(L.mine, s.mine);
+      L.fighters = s.fighters;
+      if (wasUp && s.defeatedAt && L.rig) {
+        shatter(L.x, groundHeight(L.x, L.z) + 4, L.z, 80, L.raid.boss.color, '#fde047');
+        say(`${L.raid.icon} ${L.raid.name} has been beaten!`);
+      }
+      if (s.claimable && !L.claiming) void claimRaid(L);
+    }
+    async function sendRaid(L: LiveRaid) {
+      if (L.pending < 1) return;
+      const damage = Math.round(L.pending);
+      L.pending = 0;
+      try {
+        const r = await fetch('/api/world/raid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'hit', raid: L.raid.id, damage }) });
+        const d = await r.json().catch(() => ({}));
+        if (d?.raid) applyRaid(d.raid);
+      } catch {
+        L.pending += damage;
+      }
+    }
+    async function claimRaid(L: LiveRaid) {
+      L.claiming = true;
+      try {
+        const r = await fetch('/api/world/raid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'claim', raid: L.raid.id }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          merge({ coins: d.coins, crystals: d.crystals, xp: d.xp, bonusPoints: d.bonusPoints, mastery: d.mastery });
+          say(d.message);
+          flash(0.5);
+          publish();
+        }
+      } catch {
+        /* the next poll will try again */
+      }
+      L.claiming = false;
+    }
+    function raidFoe(kind: string, x: number, z: number) {
+      const m = MONSTER_BY_ID.get(kind);
+      if (!m || foes.size > MAX_LIVE_FOES + 10) return;
+      const s: Spawn = { id: `raidadd:${kind}:${Math.random().toString(36).slice(2)}`, kind, x, z, island: '' };
+      const rig = buildMonster(m);
+      const tag = makeTag(m.name, `Lv ${m.level}`, 1, '#fca5a5');
+      tag.sprite.position.y = rig.height + 1.6;
+      rig.group.add(tag.sprite);
+      rig.group.position.set(x, groundHeight(x, z), z);
+      scene.add(rig.group);
+      foes.set(s.id, { spawn: s, m, rig, tag, x, z, hp: m.hp, max: m.hp, hitCd: 0, shotCd: 2, wander: { x, z, t: 0 }, hurt: 0, phase: 0 });
+    }
+    function updateRaids(dt: number, t: number) {
+      for (const L of raidLive.values()) {
+        const d = Math.hypot(L.raid.x - player.x, L.raid.z - player.z);
+        const show = d < 230;
+        // the boss itself
+        if (show && raidAlive(L) && !L.rig) {
+          L.rig = buildRaidBoss(L.raid.boss);
+          L.tag = makeTag(`${L.raid.icon} ${L.raid.name}`, 'RAID BOSS', 1, '#fca5a5');
+          L.tag.sprite.position.y = L.rig.height + 3;
+          L.tag.sprite.scale.set(9, 2.8, 1);
+          L.rig.group.add(L.tag.sprite);
+          scene.add(L.rig.group);
+        }
+        if (L.rig && (!show || !raidAlive(L))) {
+          scene.remove(L.rig.group);
+          L.rig = null;
+          L.tag = null;
+        }
+        // where it waits to come back
+        const waiting = show && !!L.defeatedAt;
+        if (waiting && !L.altar) {
+          L.altar = new THREE.Group();
+          const tag = makeTag(`${L.raid.icon} ${L.raid.name}`, 'beaten', 1, '#94a3b8');
+          tag.sprite.position.y = 4;
+          L.altar.add(tag.sprite, buildItemModel('wardencrown', '#94a3b8'));
+          L.altar.position.set(L.raid.x, groundHeight(L.raid.x, L.raid.z), L.raid.z);
+          L.altar.userData.tag = tag;
+          scene.add(L.altar);
+        }
+        if (L.altar && !waiting) {
+          scene.remove(L.altar);
+          L.altar = null;
+        }
+        if (L.altar && L.backAt) (L.altar.userData.tag as Tag).set(`${L.raid.icon} ${L.raid.name}`, `back in ${Math.max(0, Math.ceil((L.backAt - Date.now()) / 60000))} min`, 1, '#94a3b8');
+        if (!L.rig) continue;
+        // it fights whoever comes near, but stays by its arena
+        const toPlayer = Math.hypot(player.x - L.x, player.z - L.z);
+        const engaged = player.dead <= 0 && toPlayer < 45 && Math.hypot(player.x - L.raid.x, player.z - L.raid.z) < RAID_REACH;
+        if (engaged && toPlayer > L.raid.boss.size * 2.2) {
+          L.x += ((player.x - L.x) / toPlayer) * L.raid.boss.speed * dt;
+          L.z += ((player.z - L.z) / toPlayer) * L.raid.boss.speed * dt;
+        }
+        const leash = Math.hypot(L.x - L.raid.x, L.z - L.raid.z);
+        if (leash > 22) {
+          L.x = L.raid.x + ((L.x - L.raid.x) / leash) * 22;
+          L.z = L.raid.z + ((L.z - L.raid.z) / leash) * 22;
+        }
+        const gy = groundHeight(L.x, L.z);
+        L.rig.group.position.set(L.x, Math.max(gy, SEA_LEVEL) + (L.raid.boss.shape === 'bird' || L.raid.boss.shape === 'dragon' ? 3 + Math.sin(t * 1.5) : 0), L.z);
+        if (engaged) L.rig.group.rotation.y = Math.atan2(player.x - L.x, player.z - L.z);
+        L.rig.legs.forEach((leg, i) => (leg.rotation.x = engaged ? Math.sin(t * 6 + i) * 0.4 : 0));
+        const aura = L.rig.group.getObjectByName('aura');
+        if (aura) aura.rotation.z = t;
+        L.hurt -= dt;
+        (L.rig.body.material as THREE.MeshStandardMaterial).emissive?.set(L.hurt > 0 ? '#ffffff' : '#000000');
+        L.tag?.set(`${L.raid.icon} ${L.raid.name}`, `RAID · ${Math.ceil(L.hp).toLocaleString()} / ${L.max.toLocaleString()} · ${L.fighters} fighting`, L.hp / Math.max(1, L.max), '#fca5a5');
+        // its attacks: a slam, a ring of shots, or calling for help (faster when it's hurt)
+        if (!engaged) continue;
+        L.cd -= dt;
+        if (L.cd > 0) continue;
+        const enraged = L.hp < L.max * 0.3;
+        L.cd = enraged ? 2.2 : 3.4;
+        const pick = Math.floor(Math.random() * 3);
+        const dmg = L.raid.boss.damage;
+        if (pick === 0) {
+          const sx = player.x;
+          const sz = player.z;
+          combat.ring(sx, sz, 7, '#ef4444', 1.1);
+          window.setTimeout(() => {
+            combat.ring(sx, sz, 8, L.raid.boss.accent, 0.4);
+            combat.impact(sx, sz, L.raid.boss.accent, true);
+            if (Math.hypot(player.x - sx, player.z - sz) < 7.5 && player.y - groundHeight(player.x, player.z) < 3) hurtMe(dmg * 1.4);
+          }, 1100);
+        } else if (pick === 1) {
+          for (let i = 0; i < (enraged ? 14 : 10); i++) {
+            const a = (i / (enraged ? 14 : 10)) * Math.PI * 2 + t;
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), new THREE.MeshBasicMaterial({ color: L.raid.boss.accent }));
+            ball.position.set(L.x, gy + 3, L.z);
+            scene.add(ball);
+            shots.push({ mesh: ball, vx: Math.sin(a) * 16, vz: Math.cos(a) * 16, life: 2.4, damage: dmg * 0.6 });
+          }
+        } else {
+          for (let i = 0; i < 3; i++) raidFoe(L.raid.adds, L.x + Math.cos(i * 2.1) * 8, L.z + Math.sin(i * 2.1) * 8);
+          say(`${L.raid.icon} ${L.raid.name} calls for help!`);
+        }
       }
     }
 
@@ -834,7 +1093,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             tag.sprite.position.y = 4.9;
             av.group.add(tag.sprite);
             scene.add(av.group);
-            rem = { id: o.id, name: o.name, hero: o.hero, lookKey, avatar: av, tag, samples: rem?.samples ?? [], x: o.x, z: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, bubble: null, bubbleUntil: 0 };
+            const gear = buildFlightGear(flightOf(o.hero).gear, '#a78bfa');
+            av.group.add(gear.group);
+            rem = { gear, id: o.id, name: o.name, hero: o.hero, lookKey, avatar: av, tag, samples: rem?.samples ?? [], x: o.x, z: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, bubble: null, bubbleUntil: 0 };
             remotes.set(o.id, rem);
           }
           Object.assign(rem, { hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, name: o.name });
@@ -1185,6 +1446,31 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       }
       return best?.n ?? null;
     };
+    const nearestPerson = () => {
+      let best: { f: ReturnType<typeof folk.get>; d: number } | null = null;
+      for (const f of folk.values()) {
+        const d = Math.hypot(f!.x - player.x, f!.z - player.z);
+        if (d <= PERSON_REACH && (!best || d < best.d)) best = { f, d };
+      }
+      return best?.f ?? null;
+    };
+    async function talkTo(f: NonNullable<ReturnType<typeof nearestPerson>>) {
+      const line = f.p.lines[f.line++ % f.p.lines.length];
+      if (f.bubble) f.av.group.remove(f.bubble);
+      f.bubble = makeBubble(line);
+      f.bubble.position.y = 6.2;
+      f.av.group.add(f.bubble);
+      f.bubbleUntil = Date.now() + 6000;
+      say(`${f.p.icon} ${f.p.name}: “${line}”`);
+      if (f.p.role === 'master' && signedIn && !P.met.includes(f.p.id)) {
+        try {
+          say(await act({ action: 'meet', person: f.p.id }));
+          shatter(player.x, player.y + 2, player.z, 26, '#fde047', '#ffffff');
+        } catch {
+          /* maybe next time */
+        }
+      }
+    }
     const atShrine = () => P.relics.length >= RELICS.length && !P.secretDone && Math.hypot(player.x - SECRET_SHRINE.x, player.z - SECRET_SHRINE.z) < 10;
     async function interact() {
       const n = nearestNpc();
@@ -1199,6 +1485,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         setPanel(n.kind === 'tailor' ? 'avatar' : 'npc');
         return;
       }
+      const person = nearestPerson();
+      if (person) return void talkTo(person);
       if (atShrine()) {
         try {
           say(await act({ action: 'secret' }));
@@ -1332,6 +1620,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     canvas.addEventListener('contextmenu', noMenu);
 
     const timers = [
+      window.setInterval(() => void pollRaids(), 3000),
+      window.setInterval(() => raidLive.forEach((L) => void sendRaid(L)), 1000),
       window.setInterval(() => void saveProgress(), 12000),
       window.setInterval(() => void presence(), 1000),
       window.setInterval(() => void loadHouses(), 25000),
@@ -1403,12 +1693,12 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         // straight on. Up and straight use stamina at the same rate; dropping fills it back up.
         if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying && player.energy > START_COST) {
           player.flying = true;
-          player.vy = style.climb;
+          player.vy = fly().climb;
         }
         const descendHeld = !busy && (keys.has('shift') || input.current.descend);
         let speed = baseSpeed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         if (player.boat) speed = BOAT_SPEED;
-        else if (player.flying) speed = style.speed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
+        else if (player.flying) speed = fly().speed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         else if (player.swim) speed *= 0.62;
         let dx = 0;
         let dz = 0;
@@ -1445,7 +1735,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           if (player.energy <= 0) player.outOfStamina = true;
           if (player.outOfStamina && player.energy > START_COST * 2) player.outOfStamina = false;
           const flyMode = player.outOfStamina ? 'down' : mode;
-          player.vy = flyMode === 'up' ? style.climb : flyMode === 'down' ? -DROP_SPEED : player.vy * Math.max(0, 1 - dt * 8);
+          player.vy = flyMode === 'up' ? fly().climb : flyMode === 'down' ? -DROP_SPEED : player.vy * Math.max(0, 1 - dt * 8);
           player.energy = flightStep(player.energy, energyMax, flyMode, dt);
           player.flyMode = flyMode;
           const floor = Math.max(floorAt(player.x, player.z, player.y), SEA_LEVEL - 0.4);
@@ -1650,6 +1940,48 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         if (dist < PICKUP_REACH && Math.abs(player.y - groundHeight(o.s.x, o.s.z)) < 3 && !picking.has(o.s.id) && player.dead <= 0) void pick(o);
       }
 
+      // the people stroll about, and turn to face you when you're near
+      for (const f of folk.values()) {
+        const toMe = Math.hypot(player.x - f.x, player.z - f.z);
+        if (toMe < 4) f.av.group.rotation.y = Math.atan2(player.x - f.x, player.z - f.z);
+        else if (f.p.wander > 0) {
+          f.t -= dt;
+          if (f.t <= 0) {
+            f.t = 2 + Math.random() * 4;
+            f.tx = f.p.x + (Math.random() - 0.5) * f.p.wander * 2;
+            f.tz = f.p.z + (Math.random() - 0.5) * f.p.wander * 2;
+          }
+          const dx = f.tx - f.x;
+          const dz = f.tz - f.z;
+          const dd = Math.hypot(dx, dz);
+          if (dd > 0.2) {
+            f.x += (dx / dd) * 1.4 * dt;
+            f.z += (dz / dd) * 1.4 * dt;
+            f.av.group.rotation.y = Math.atan2(dx, dz);
+          }
+          const walkingF = dd > 0.2;
+          f.av.legL.rotation.x = walkingF ? Math.sin(t * 8 + f.x) * 0.6 : 0;
+          f.av.legR.rotation.x = walkingF ? -Math.sin(t * 8 + f.x) * 0.6 : 0;
+        }
+        f.av.group.position.set(f.x, groundHeight(f.x, f.z), f.z);
+        if (f.bubble && wall > f.bubbleUntil) {
+          f.av.group.remove(f.bubble);
+          f.bubble = null;
+        }
+      }
+      myGear.update(t, player.flying, player.flyMode === 'up');
+      if (player.flying) {
+        const lvBefore = flightLevel(P.flight.xp);
+        unsavedFlown += dt;
+        P.flight = { ...P.flight, xp: P.flight.xp + dt };
+        const lvAfter = flightLevel(P.flight.xp);
+        if (lvAfter > lvBefore) {
+          say(`🪽 Flight skill ${lvAfter}! More stamina, speed and climb.`);
+          publish();
+        }
+      }
+      updateRaids(dt, t);
+
       // other players: drawn smoothly between their updates
       for (const r of remotes.values()) {
         const p = sampleAt(r.samples, now);
@@ -1663,6 +1995,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         const moving = !!lastS && Math.hypot(lastS.vx, lastS.vz) > 0.3;
         r.avatar.legL.rotation.x = moving ? Math.sin(t * 11) * 0.8 : 0;
         r.avatar.legR.rotation.x = moving ? -Math.sin(t * 11) * 0.8 : 0;
+        r.gear.update(t, r.avatar.group.position.y > groundHeight(r.x, r.z) + 2.2 && r.avatar.group.position.y > SEA_LEVEL + 1.5, false);
         r.tag.set(r.name, `Lv ${r.level}${r.pvp ? ' · PvP' : ''}`, r.hp / Math.max(1, r.maxHp), r.pvp ? '#fca5a5' : '#ffffff');
         if (r.bubble && wall > r.bubbleUntil) {
           r.avatar.group.remove(r.bubble);
@@ -1723,7 +2056,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         myTag.set(meName, `Lv ${lv}${player.pvp ? ' · PvP' : ''}`, player.hp / Math.max(1, player.max), player.pvp ? '#fca5a5' : '#fde68a');
         let action: string | null = null;
         const n = nearestNpc();
+        const person = n ? null : nearestPerson();
         if (n) action = `${NPC_INFO[n.kind].icon} Talk to ${n.name}`;
+        else if (person) action = person.p.role === 'master' && signedIn && !P.met.includes(person.p.id) ? `★ Meet ${person.p.name} (+🪙${MASTER_REWARD.coins})` : `💬 Talk to ${person.p.name}`;
         else if (atShrine()) action = '✨ Claim the Secret Isle';
         else {
           const nh = nearestHouse();
@@ -1751,7 +2086,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           online,
           live: !!live,
           cds: barRef.current.map((id) => (id ? Math.max(0, Math.ceil(((cdUntil[id] ?? 0) - wall) / 1000)) : 0)),
-          flightName: `${style.icon} ${style.name}`,
+          flightName: `${fly().icon} ${fly().name} · Flight ${fly().level}`,
+          raid: (() => {
+            const L = [...raidLive.values()].find((x) => x.rig && Math.hypot(x.x - player.x, x.z - player.z) < 70);
+            return L ? { name: L.raid.name, icon: L.raid.icon, hp: Math.ceil(L.hp), max: L.max, mine: L.mine, fighters: L.fighters } : null;
+          })(),
           abilities: ABILITIES.map((a) => {
             const left = a.id === 'attack' ? Math.max(0, player.attack) : a.id === 'special' ? Math.max(0, player.skill) : Math.max(0, ((abilityUntil[a.id] ?? 0) - wall) / 1000);
             const total = a.id === 'attack' ? attackTotal : a.id === 'special' ? skillTotal : (a.cooldown ?? 5) * bonus().skillCooldown;
@@ -1807,8 +2146,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const state = panel === 'map' ? ctl.current?.state() : undefined;
   const slots = bar.map((id) => ITEMS.find((i) => i.id === id) ?? null);
   const level = hud.level;
-  const free = pointsFor(level) - spent(statDraft);
-  const unspent = pointsFor(level) - spent(prog.stats);
+  const allPoints = pointsFor(level, totalKills(prog.kills), prog.bonusPoints);
+  const free = allPoints - spent(statDraft);
+  const unspent = allPoints - spent(prog.stats);
   const mastery = prog.mastery[heroId] ?? 0;
   const mLevel = masteryLevel(mastery);
   const run = async (body: Record<string, unknown>) => {
@@ -1914,6 +2254,19 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           </div>
         </div>
       </div>
+      {hud.raid && (
+        <div className="world-raidbar" role="status">
+          <b>
+            {hud.raid.icon} {hud.raid.name} <small>· raid boss · {hud.raid.fighters} fighting · you: {hud.raid.mine.toLocaleString()}</small>
+          </b>
+          <div className="world-bar hp">
+            <i style={{ width: `${(hud.raid.hp / Math.max(1, hud.raid.max)) * 100}%` }} />
+            <span>
+              {hud.raid.hp.toLocaleString()} / {hud.raid.max.toLocaleString()}
+            </span>
+          </div>
+        </div>
+      )}
       {toast && (
         <div className="world-message" key={toast.id}>
           {toast.text}
@@ -2029,7 +2382,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           ⚔
         </HoldButton>
       </div>
-      <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · 1-5 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
+      <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · X fly · 1-5 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
 
       {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" secret={prog.relics.length >= RELICS.length} onClose={() => setPanel(null)} />}
       {panel === 'warp' && (
@@ -2190,7 +2543,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               ))}
             </div>
           )}
-          {npc.kind === 'navigator' && boat && (
+          {(npc.kind === 'navigator' || npc.kind === 'harbor') && boat && (
             <>
               <p>The only warp is a rare Warp Crystal card, and it only takes you to towns you’ve found. Otherwise swim (slowly), fly while your stamina lasts (jump, then jump again in the air), or sail.</p>
               <article className="world-card">
@@ -2211,6 +2564,30 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               </p>
             </>
           )}
+          {npc.kind === 'sky' && (() => {
+            const lv = flightLevel(prog.flight.xp);
+            const style = flightFor(heroId, prog.flight.xp, prog.stats.agility ?? 0);
+            const next = lv < MAX_FLIGHT ? flightFor(heroId, FLIGHT_LEVELS[lv + 1], prog.stats.agility ?? 0) : null;
+            return (
+              <div>
+                <p>
+                  Your hero flies with <b>{style.icon} {style.name}</b>. Flight skill <b>{lv}/{MAX_FLIGHT}</b>: {Math.round(style.stamina)} stamina, {Math.round(style.speed)} speed.
+                </p>
+                <div className="world-bar prof" title="Flight skill">
+                  <i style={{ width: `${lv >= MAX_FLIGHT ? 100 : Math.min(100, ((prog.flight.xp - FLIGHT_LEVELS[lv]) / (FLIGHT_LEVELS[lv + 1] - FLIGHT_LEVELS[lv])) * 100)}%` }} />
+                  <span>{lv >= MAX_FLIGHT ? 'Top level' : `${Math.floor(prog.flight.xp)} / ${FLIGHT_LEVELS[lv + 1]} seconds of flying to level ${lv + 1}`}</span>
+                </div>
+                <p className="gacha-fine">The skill grows by itself as you fly. Or train here to go up a level straight away.</p>
+                {next ? (
+                  <button className="ability-btn" disabled={!me || prog.coins < trainCost(lv)} onClick={() => run({ action: 'train' })}>
+                    🪽 Train to level {lv + 1} for 🪙{trainCost(lv).toLocaleString()} (stamina {Math.round(style.stamina)} → {Math.round(next.stamina)})
+                  </button>
+                ) : (
+                  <b>You’ve mastered flight.</b>
+                )}
+              </div>
+            );
+          })()}
           {npc.kind === 'smith' && (
             <p>
               Your strikes are at +{prog.smith} (each +1 is 6% more damage, up to +{MAX_SMITH}).{' '}
@@ -2252,7 +2629,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           {npc.kind === 'guide' && (
             <ul>
               <li>Every monster lives in a habitat: burrows, nests, dens, webs, ponds, hives, ruins, ice caves, lava vents and old groves. Find the habitat and you’ll find the group.</li>
-              <li>The landmarks (pyramid, temple, giant trees, lighthouse) can be climbed. Jump from step to step.</li>
+              <li>The landmarks (pyramid, temple, giant trees, lighthouse) can be climbed. Jump from step to step. Each landmark has a master: meet them all for rewards.</li>
+              <li>Five raid bosses live on the big islands. Everyone fights the same boss, so bring friends. Everyone who helps shares the reward.</li>
+              <li>Every {KILLS_PER_POINT} monsters you beat gives you a stat point. The Sky Trainer can make your flying last longer.</li>
               <li>Each level gives you {POINTS_PER_LEVEL} stat points (📈). Mastery with a hero earns 💠 crystals for new attack styles.</li>
               <li>Swim, fly (jump twice) or buy a Navigator’s boat. The only warp is a rare 🌀 Warp Crystal card, and only to towns you’ve found. Islands far out are tougher.</li>
               <li>Item cards lie on the islands and move every few minutes. Each card has a few uses, then it goes back out into the world.</li>

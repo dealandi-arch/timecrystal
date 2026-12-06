@@ -1,4 +1,4 @@
-import { ISLANDS, groundHeight, isLand, islandAt, TOWNS, TOWN_RADIUS } from './atlas';
+import { ISLANDS, groundHeight, isLand, islandAt, TOWNS } from './atlas';
 
 // Items: collectable cards with a power you can use a few times. Each one can only be owned by so many players, so the
 // rare ones are really rare. They lie out on the islands, and move about.
@@ -87,7 +87,7 @@ export function randomSpot(random: () => number = Math.random): { x: number; z: 
     const z = island.z + Math.sin(a) * d;
     const spot = islandAt(x, z);
     if (!spot || spot.island.id !== island.id || !isLand(x, z) || groundHeight(x, z) < 0.2) continue;
-    if (TOWNS.some((t) => Math.hypot(x - t.x, z - t.z) < TOWN_RADIUS)) continue;
+    if (TOWNS.some((t) => Math.hypot(x - t.x, z - t.z) < t.radius)) continue;
     return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 };
   }
   return { x: 6, z: 20 };

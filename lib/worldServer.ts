@@ -28,6 +28,10 @@ export interface WorldSave {
   relics?: string[];
   secretDone?: boolean;
   pos?: { x: number; z: number; at: number }; // where you were last
+  bonusPoints?: number; // extra stat points (raid bosses)
+  flight?: { level: number; xp: number }; // the Flight skill
+  raidsClaimed?: string[]; // raid:round rewards collected
+  met?: string[]; // the masters you have met
 }
 export const MAX_XP = xpToReach(MAX_WORLD_LEVEL) + 1000;
 
@@ -69,10 +73,13 @@ export function addProficiency(w: WorldSave, hero: string | null | undefined, po
   return Math.round(points);
 }
 
-export const MAX_TRAVEL_SPEED = 75; // the fastest flier with every speed boost, plus room
+export const MAX_TRAVEL_SPEED = 110; // the fastest flier, fully trained, with every speed boost, plus room
 const FIRST_SAVE_REACH = 700;
-export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown; hero?: unknown; pos?: unknown }, now: number): WorldSave {
+export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown; monsters?: unknown; bar?: unknown; hero?: unknown; pos?: unknown; flown?: unknown }, now: number): WorldSave {
   const next: WorldSave = { ...old, at: now };
+  // the Flight skill grows with time spent flying (never more than the time since the last save)
+  const flown = Math.min(Math.max(0, Number(add.flown) || 0), old.at ? Math.max(0, (now - old.at) / 1000) + 5 : 30, 900);
+  if (flown > 0) next.flight = { level: 0, ...(old.flight ?? {}), xp: Math.round(((old.flight?.xp ?? 0) + flown) * 10) / 10 };
   const gain = add.gain ?? 0;
   next.xp = Math.min(MAX_XP, (old.xp ?? 0) + gain);
   next.coins = (old.coins ?? 0) + Math.floor(gain * COINS_PER_XP);

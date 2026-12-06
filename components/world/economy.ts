@@ -80,9 +80,12 @@ export const STATS: { id: StatId; name: string; icon: string; blurb: string }[] 
 export const POINTS_PER_LEVEL = 3;
 export type Stats = Record<StatId, number>;
 export const emptyStats = (): Stats => ({ power: 0, vitality: 0, agility: 0, focus: 0 });
-export const pointsFor = (level: number) => Math.max(0, level - 1) * POINTS_PER_LEVEL;
+// Stat points: 3 for every level, 1 more for every 15 monsters you beat, and extra from raid bosses.
+export const KILLS_PER_POINT = 15;
+export const totalKills = (monsters: Record<string, number> | undefined) => Object.values(monsters ?? {}).reduce((n, k) => n + (Number(k) || 0), 0);
+export const pointsFor = (level: number, kills = 0, bonus = 0) => Math.max(0, level - 1) * POINTS_PER_LEVEL + Math.floor(Math.max(0, kills) / KILLS_PER_POINT) + Math.max(0, bonus);
 export const spent = (s: Partial<Stats>) => (s.power ?? 0) + (s.vitality ?? 0) + (s.agility ?? 0) + (s.focus ?? 0);
-export function cleanStats(raw: unknown, level: number): Stats | null {
+export function cleanStats(raw: unknown, points: number): Stats | null {
   const s = (raw ?? {}) as Record<string, unknown>;
   const out = emptyStats();
   for (const id of Object.keys(out) as StatId[]) {
@@ -90,7 +93,7 @@ export function cleanStats(raw: unknown, level: number): Stats | null {
     if (!Number.isInteger(n) || n < 0 || n > 1000) return null;
     out[id] = n;
   }
-  return spent(out) <= pointsFor(level) ? out : null;
+  return spent(out) <= points ? out : null;
 }
 export function statBonus(s: Partial<Stats>) {
   return {
@@ -120,7 +123,7 @@ export const PROFICIENCY_ICON = ['▫️', '🥉', '🥈', '🥇', '🔷', '🔶
 export const proficiencyBonus = (points: number) => 1 + 0.04 * masteryLevel(points);
 // What beating things is worth, on top of the XP itself
 export const PROFICIENCY_FOR = {
-  kill: (monsterLevel: number) => 2 + Math.round(monsterLevel * 1.5), // every monster
+  kill: (monsterLevel: number) => 5 + monsterLevel * 3, // every monster
   firstOfKind: 150, // a new page in your monster book
   warden: 3000, // the Secret Isle's guardian
   bounty: (xp: number) => xp * 2,
@@ -128,7 +131,7 @@ export const PROFICIENCY_FOR = {
   secret: 5000,
   pvpHit: 12, // a hit on another player with PvP on
 };
-// Proficiency from monsters can't be more than twice the XP you earned with them, so made-up kills earn nothing.
+// Proficiency from monsters can't be more than three times the XP you earned with them, so made-up kills earn nothing.
 export function proficiencyFromKills(kills: Record<string, number>, levelOf: (id: string) => number | undefined, before: Record<string, number>, xpGain: number): number {
   let points = 0;
   for (const [id, n] of Object.entries(kills)) {
@@ -138,7 +141,7 @@ export function proficiencyFromKills(kills: Record<string, number>, levelOf: (id
     if (id === 'warden') points += n * PROFICIENCY_FOR.warden;
     if (!(before[id] > 0)) points += PROFICIENCY_FOR.firstOfKind;
   }
-  return Math.min(points, Math.max(0, xpGain) * 2);
+  return Math.min(points, Math.max(0, xpGain) * 3);
 }
 export type ArtId = 'twin' | 'wide' | 'overdrive' | 'afterimage' | 'ultimate';
 export const ARTS: { id: ArtId; name: string; icon: string; needs: number; cost: number; blurb: string }[] = [
