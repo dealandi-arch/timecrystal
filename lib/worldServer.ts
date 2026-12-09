@@ -1,4 +1,9 @@
+import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from './supabase';
+import { requireSession } from './collectionServer';
+import { adminTierOf } from './admin';
+import type { AdminTier } from '../components/admin/tiers';
+import { DEFAULT_EVENT, type TeamId, type TeamsEvent } from '../components/world/teams';
 import { MAX_WORLD_LEVEL, levelFromXp, xpToReach } from '../components/world/rules';
 import { TOWNS, decodeSeen, encodeSeen, mergeSeen } from '../components/world/atlas';
 import { COINS_PER_XP, START_CRYSTALS, type Stats, crystalsForMastery, masteryLevel, proficiencyFromKills } from '../components/world/economy';
@@ -32,6 +37,13 @@ export interface WorldSave {
   flight?: { level: number; xp: number }; // the Flight skill
   raidsClaimed?: string[]; // raid:round rewards collected
   met?: string[]; // the masters you have met
+  secretPasses?: number; // one-time passes to the Secret Isle (given by the Godly or Co-Godly Admin)
+  secretUntil?: number; // a pass in use lets you through the mist until then
+  recallAt?: number; // when you last went home
+  quests?: Record<string, { monster: string; need: number; base: number; day: number }>; // jobs from islanders
+  questsDone?: string[]; // person:day
+  found?: string[]; // secret places found
+  portalAt?: number;
 }
 export const MAX_XP = xpToReach(MAX_WORLD_LEVEL) + 1000;
 
@@ -127,3 +139,63 @@ export interface Effects {
   cd?: Record<string, number>; // item id → ms when it can be used again
 }
 export const active = (until: number | undefined, now: number) => typeof until === 'number' && until > now;
+
+// ----- who may play on the island: admins (every tier) and the players an admin lets in -----
+export type WorldAuth = { ok: true; profileId: string; tier: AdminTier | null } | { ok: false; response: NextResponse };
+export async function worldAccessOf(profileId: string): Promise<{ allowed: boolean; tier: AdminTier | null; listReady: boolean }> {
+  const tier = await adminTierOf(profileId);
+  const { data, error } = await getSupabase().from('world_access').select('profile_id').eq('profile_id', profileId).maybeSingle();
+  return { allowed: !!tier || (!error && !!data), tier, listReady: !error };
+}
+export async function requireWorld(req: NextRequest): Promise<WorldAuth> {
+  const auth = requireSession(req);
+  if (!auth.ok) return auth;
+  const access = await worldAccessOf(auth.profileId);
+  if (!access.allowed) return { ok: false, response: NextResponse.json({ error: 'The island is invite-only: an admin has to let you in.', locked: true }, { status: 403 }) };
+  return { ok: true, profileId: auth.profileId, tier: access.tier };
+}
+
+// ----- Teams Battle -----
+export async function teamsEvent(): Promise<TeamsEvent> {
+  const { data, error } = await getSupabase().from('world_settings').select('data').eq('id', 'teams').maybeSingle();
+  if (error || !data) return DEFAULT_EVENT;
+  return { ...DEFAULT_EVENT, ...((data as { data: Partial<TeamsEvent> }).data ?? {}) };
+}
+export async function teamOf(profileId: string, season?: number): Promise<{ team: TeamId; points: number } | null> {
+  const s = season ?? (await teamsEvent()).season;
+  const { data } = await getSupabase().from('world_teams').select('team, points, season').eq('profile_id', profileId).maybeSingle();
+  const row = data as { team: TeamId; points: number; season: number } | null;
+  return row && row.season === s ? { team: row.team, points: row.points } : null;
+}
+// Add points for someone's team (only while the event is on, and only if they've picked a team this season).
+export async function addTeamPoints(profileId: string, points: number): Promise<void> {
+  if (!(points > 0)) return;
+  try {
+    const event = await teamsEvent();
+    if (!event.active) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data } = await getSupabase().from('world_teams').select('points, season').eq('profile_id', profileId).maybeSingle();
+      const row = data as { points: number; season: number } | null;
+      if (!row || row.season !== event.season) return;
+      const { data: done } = await getSupabase().from('world_teams').update({ points: row.points + Math.round(points) }).eq('profile_id', profileId).eq('points', row.points).select('profile_id');
+      if (done?.length) return;
+    }
+  } catch {
+    /* the event tables aren't set up yet */
+  }
+}
+
+// Move a player somewhere (an admin teleport, a portal, going home): their saved position and their place in the
+// shared world both change, and their game is told to jump there.
+export async function movePlayerTo(profileId: string, x: number, z: number, why: string): Promise<boolean> {
+  const supabase = getSupabase();
+  let saved = false;
+  for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+    const { world } = await loadWorld(profileId);
+    saved = await saveWorld(profileId, { ...world, pos: { x, z, at: Date.now() } });
+  }
+  const { data } = await supabase.from('world_players').select('effects').eq('profile_id', profileId).maybeSingle();
+  const effects = { ...(((data as { effects?: Record<string, unknown> } | null)?.effects ?? {}) as Record<string, unknown>), tp: { x, z, why, at: Date.now() } };
+  await supabase.from('world_players').update({ x, z, effects }).eq('profile_id', profileId);
+  return saved;
+}

@@ -73,3 +73,21 @@ export function sampleAt(samples: Sample[], now: number): { x: number; y: number
   const ahead = Math.min(0.5, Math.max(0, (t - last.at) / 1000));
   return { x: last.x + last.vx * ahead, y: last.y, z: last.z + last.vz * ahead, yaw: last.yaw };
 }
+
+// Add a live update to someone's samples. Updates are placed by when they were SENT (adjusted to our clock), not
+// when they happened to arrive, so network hiccups don't make people stutter; late or repeated ones are dropped.
+export interface LiveTrack {
+  offset?: number; // our clock minus theirs, at the quickest delivery seen
+  lastT?: number;
+  liveAt?: number; // when we last heard from them live
+}
+export function addLiveSample(samples: Sample[], track: LiveTrack, m: Move, arrival: number): void {
+  if (track.lastT !== undefined && m.t <= track.lastT) return; // old news
+  const gap = arrival - m.t;
+  // the quickest delivery is the truest offset; let it creep up slowly in case clocks drift
+  track.offset = track.offset === undefined ? gap : Math.min(gap, track.offset + 3);
+  track.lastT = m.t;
+  track.liveAt = arrival;
+  samples.push({ at: m.t + track.offset, x: m.x, y: m.y, z: m.z, vx: m.vx, vz: m.vz, yaw: m.yaw });
+  if (samples.length > 14) samples.shift();
+}

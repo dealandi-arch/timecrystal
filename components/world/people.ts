@@ -1,5 +1,6 @@
-import { FIRST_NAMES, ISLANDS, LANDMARKS, TIER_INFO, TOWNS, type TownPlace, groundHeight, isLand, portOf, rngFrom } from './atlas';
+import { BOUNCE_ISLAND, DOME, FIRST_NAMES, ISLANDS, LANDMARKS, SKY_ISLAND, TIER_INFO, TOWNS, type TownPlace, groundHeight, isLand, portOf, rngFrom } from './atlas';
 import { type Look, randomLook } from './look';
+import { MONSTER_BY_ID, SPAWNS } from './monsters';
 
 // The people of the islands: 200 residents, each with their own name, job, look and things to say, living in the
 // towns and out in the wild, plus a master at every landmark and city lighthouse. Meeting a master for the first time
@@ -47,6 +48,7 @@ export interface Person {
   lines: string[];
   look: Look;
   wander: number; // how far they stroll
+  y?: number; // standing somewhere other than the ground (the sky island, the dome)
 }
 
 const RESIDENT_COUNT = 200;
@@ -132,6 +134,10 @@ function mastersFor(): Person[] {
     const m = MASTERS.lighthouse;
     out.push({ id: `master:${town.id}:lighthouse`, name: `${nameOf('lighthouse')} the ${m.title}`, title: m.title, icon: m.icon, role: 'master', x: port.lighthouse.x - Math.sin(port.yaw) * 3.5, z: port.lighthouse.z - Math.cos(port.yaw) * 3.5, home: town.id, lines: [...m.lines, `${town.name}’s light guides every boat home.`], look: { ...randomLook(random), ...m.look }, wander: 0 });
   }
+  // the keepers of the built islands
+  out.push({ id: 'master:aetheria', name: 'Aeris the Cloud Keeper', title: 'Cloud Keeper', icon: '☁️', role: 'master', x: SKY_ISLAND.x - 6, z: SKY_ISLAND.z + 4, y: SKY_ISLAND.top, home: 'aetheria', lines: ['Welcome to Aetheria, the island that floats.', 'The updrafts round the edge fill your wings. Fly through them.', 'Mind the edge. It’s a long way down.'], look: { ...randomLook(random), hat: 6, hatColor: 200, shirt: 6, shirtColor: 210 }, wander: 0 });
+  out.push({ id: 'master:abyssia', name: 'Coralie the Tide Keeper', title: 'Tide Keeper', icon: '🐚', role: 'master', x: DOME.x - 6, z: DOME.z + 4, y: DOME.floor, home: 'abyssia', lines: ['You walked into the sea and found us. Clever.', 'The dome keeps the water out. Mostly.', 'There’s a pearl cache somewhere down here…'], look: { ...randomLook(random), hat: 10, hatColor: 170, shirt: 7, shirtColor: 175 }, wander: 0 });
+  out.push({ id: 'master:bouncia', name: 'Bop the Bounce Master', title: 'Bounce Master', icon: '🤸', role: 'master', x: BOUNCE_ISLAND.x + 6, z: BOUNCE_ISLAND.z + 6, home: 'bouncia', lines: ['Gravity? Never heard of her.', 'Stand on a purple pad and hold on to your hat!', 'The blue tiles make you zoom.'], look: { ...randomLook(random), hat: 15, hatColor: 120, shirt: 10, shirtColor: 130 }, wander: 0 });
   return out;
 }
 
@@ -142,5 +148,52 @@ export const PERSON_BY_ID = new Map(PEOPLE.map((p) => [p.id, p]));
 export const PERSON_REACH = 4.5;
 export const townOf = (p: Person): TownPlace | undefined => TOWNS.find((t) => t.id === p.home);
 // ground under a person (for drawing)
-export const personY = (p: Person) => groundHeight(p.x, p.z);
+export const personY = (p: Person) => p.y ?? groundHeight(p.x, p.z);
 export { ROLE_IDS };
+
+// ----- what you can do with the islanders -----
+// Jobs: each islander has a small job each day: beat some of the monsters that live on their island.
+export const islandOfPerson = (p: Person): string => TOWNS.find((t) => t.id === p.home)?.island ?? p.home;
+const hashText = (s: string) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+};
+export interface Job {
+  person: string;
+  day: number;
+  monster: string;
+  need: number;
+  coins: number;
+  xp: number;
+  proficiency: number;
+}
+export function jobFor(p: Person, day: number): Job | null {
+  const island = islandOfPerson(p);
+  const kinds = [...new Set(SPAWNS.filter((s) => s.island === island && s.kind !== 'warden').map((s) => s.kind))];
+  if (!kinds.length) return null;
+  const h = hashText(`${p.id}:${day}`);
+  const monster = kinds[h % kinds.length];
+  const level = MONSTER_BY_ID.get(monster)?.level ?? 5;
+  return { person: p.id, day, monster, need: 3 + (h % 4), coins: 120 + level * 8, xp: 150 + level * 12, proficiency: 300 };
+}
+// Food and treats some islanders sell; each does something when you eat it.
+export interface Food {
+  id: string;
+  name: string;
+  icon: string;
+  price: number;
+  blurb: string;
+}
+export const FOODS: Record<string, Food> = {
+  bread: { id: 'bread', name: 'Fresh Bread', icon: '🍞', price: 25, blurb: 'Heals 40% of your health.' },
+  stew: { id: 'stew', name: 'Hearty Stew', icon: '🍲', price: 60, blurb: 'Hit 25% harder for a minute.' },
+  charm: { id: 'charm', name: 'Lucky Charm', icon: '🍀', price: 80, blurb: '30% more XP for a minute.' },
+  fish: { id: 'fish', name: 'Grilled Fish', icon: '🐟', price: 30, blurb: 'Heals 35% and you swim faster for a minute.' },
+  apples: { id: 'apples', name: 'Apple Basket', icon: '🍎', price: 20, blurb: 'Heals 25% of your health.' },
+  tea: { id: 'tea', name: 'Mountain Tea', icon: '🍵', price: 40, blurb: 'Refills your flight stamina at once.' },
+};
+export const FOODS_BY_ROLE: Partial<Record<Role, string[]>> = { baker: ['bread'], chef: ['stew', 'bread'], merchant: ['charm', 'tea'], fisher: ['fish'], farmer: ['apples'], sailor: ['fish'], elder: ['tea'] };
+// Sparring: guards and hunters will find you a fighter to duel, for a fee.
+export const SPAR_PRICE = 150;
+export const SPAR_ROLES: Role[] = ['guard', 'hunter'];

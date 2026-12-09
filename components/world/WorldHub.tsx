@@ -29,6 +29,16 @@ export default function WorldHub() {
   const meName = profile ? shownName(profile) : null;
   const me = useMemo(() => (meId && meName ? { id: meId, name: meName } : null), [meId, meName]);
 
+  // the island is invite-only: admins, and the players an admin lets in
+  const [access, setAccess] = useState<{ allowed: boolean; signedIn: boolean; tier: string | null } | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    fetch('/api/world/access', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => setAccess(d))
+      .catch(() => setAccess({ allowed: false, signedIn: !!meId, tier: null }));
+  }, [loading, meId]);
+
   const loadSaved = useCallback(async () => {
     if (!meId) return setSaved(null);
     try {
@@ -67,7 +77,18 @@ export default function WorldHub() {
     else void enter(id);
   }
 
-  if (loading) return <p>Loading…</p>;
+  if (loading || !access) return <p>Loading…</p>;
+  if (!access.allowed)
+    return (
+      <div className="world-locked">
+        <h2>🏝 The Island is invite-only</h2>
+        <p>
+          {access.signedIn
+            ? 'Right now the island world is open to admins and the players they invite. Ask an admin to let you in, and you’ll get a notification when they do.'
+            : 'Sign in first. The island world is open to admins and the players they invite.'}
+        </p>
+      </div>
+    );
   if (!hero) {
     const nameOf = (id: string | null | undefined) => CHARACTERS.find((c) => c.id === id)?.name ?? id;
     return (

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
-import { requireSession } from '../../../../lib/collectionServer';
-import { type Effects, active, addProficiency, loadWorld, levelOfWorld, saveWorld } from '../../../../lib/worldServer';
+import { type Effects, active, addProficiency, addTeamPoints, loadWorld, levelOfWorld, saveWorld, requireWorld, teamOf } from '../../../../lib/worldServer';
+import { TEAM_POINTS } from '../../../../components/world/teams';
 import { playerDamage } from '../../../../components/world/rules';
 import { PROFICIENCY_FOR, proficiencyBonus, smithBonus, statBonus } from '../../../../components/world/economy';
 import { townAt } from '../../../../components/world/atlas';
@@ -30,7 +30,7 @@ interface Row {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);
@@ -64,6 +64,9 @@ export async function POST(req: NextRequest) {
       // a landed hit in a real fight raises your hero's proficiency a little (best effort: a busy save is skipped)
       const w = JSON.parse(JSON.stringify(world));
       if (addProficiency(w, w.hero, PROFICIENCY_FOR.pvpHit)) await saveWorld(me, w).catch(() => false);
+      // Teams Battle: a hit on someone from another team scores
+      const [mine2, theirs2] = await Promise.all([teamOf(me), teamOf(target)]);
+      if (mine2 && theirs2 && mine2.team !== theirs2.team) await addTeamPoints(me, TEAM_POINTS.pvpHit);
       return NextResponse.json({ damage });
     }
   }

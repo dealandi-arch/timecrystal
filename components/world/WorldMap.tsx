@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { BIOMES, CELL, GRID, ISLANDS, type Island, LANDMARKS, NPCS, NPC_INFO, SEA_LEVEL, SECRET_ISLAND, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered } from './atlas';
+import { BOUNCE_ISLAND, DOME, SKY_ISLAND, BIOMES, CELL, GRID, ISLANDS, type Island, LANDMARKS, NPCS, NPC_INFO, SEA_LEVEL, SECRET_ISLAND, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered } from './atlas';
 import { type MapView, MAX_ZOOM, WHOLE, clampView, panBy, spanOf, toMap, toWorld, zoomAt } from './mapView';
 
 // The map: the whole world, drawn from the same heights and biomes as the game, shaded like hills. It starts dark and
@@ -185,6 +185,9 @@ export default function WorldMap({
       const y = view.zoom >= 8 ? Y(island.z - island.r * 0.8) : Y(island.z) + 5;
       text(found ? island.name : '???', X(island.x), y, size, found ? '#ffffff' : '#94a3b8');
     }
+    // the built islands
+    for (const s of [{ ...SKY_ISLAND, label: '☁️ Aetheria (in the sky)' }, { ...DOME, label: '🫧 Abyssia (under the sea)' }, { ...BOUNCE_ISLAND, label: '🤸 Bouncia' }])
+      if (inView(s.x, s.z, s.r) && seenAt(s.x, s.z)) text(s.label, X(s.x), Y(s.z) - 14, 13, '#a5f3fc');
     if (house && inView(house.x, house.z, 10)) text('🏠', X(house.x), Y(house.z), 16 + Math.min(8, view.zoom), '#fff');
     for (const o of others) {
       if (!inView(o.x, o.z, 10)) continue;

@@ -15,6 +15,10 @@ import { getSignatureWeapon } from '../rpg/weapons';
 import { GRAPHIC_HEROES } from '../rpg/spectacle';
 import {
   BIOMES,
+  DOME,
+  SKY_ISLAND,
+  gravityAt,
+  inDome,
   TIER_INFO,
   HOUSE_BY_ID,
   LANDMARKS,
@@ -41,17 +45,20 @@ import {
   reveal,
   townAt,
 } from './atlas';
-import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn } from './monsters';
+import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn, humanName, isHuman } from './monsters';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
 import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, totalKills, KILLS_PER_POINT, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
 import { COLORS, type Look, SKINS } from './look';
-import { type FlightGear, buildFlightGear, buildPerson, buildRaidBoss } from './builders';
+import { type FlightGear, buildDome, buildFlightGear, buildPad, buildPerson, buildPortal, buildRaidBoss, buildSign, buildSkyIsland, buildSparkle, buildSpeedTile, buildTownsperson, buildUpdraft } from './builders';
 import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
 import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
-import { type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, openLive, sampleAt } from './realtime';
+import { type LiveTrack, type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, addLiveSample, openLive, sampleAt } from './realtime';
 import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
-import { DROP_SPEED, FLIGHT_LEVELS, GROUND_REFILL, MAX_FLIGHT, START_COST, flightFor, flightLevel, flightOf, flightStep, trainCost } from './flight';
-import { MASTER_REWARD, PEOPLE, PERSON_REACH, type Person } from './people';
+import { SKY_CEILING, canTakeOff, stepFlight, FLIGHT_LEVELS, GROUND_REFILL, MAX_FLIGHT, START_COST, flightFor, flightLevel, flightOf, flightStep, trainCost } from './flight';
+import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PEOPLE, PERSON_REACH, type Person, SPAR_PRICE, SPAR_ROLES, jobFor, personY } from './people';
+import { PADS, PAD_LAUNCH, PAD_REACH, PORTALS, PORTAL_REACH, SECRETS, SECRET_REACH, SECRET_SHOW, SIGNS, SIGN_REACH, SPEED_TILES, UPDRAFTS } from './specials';
+import { TEAMS, TEAM_BY_ID } from './teams';
+import { type AdminTier, atLeast } from '../admin/tiers';
 import { RAIDS, RAID_REACH, RAID_RESPAWN_MS, type Raid } from './raids';
 import { ABILITIES, ABILITY_BY_KEY, type AbilityId, DASH_DISTANCE, WAVE_RADIUS } from './abilities';
 import { levelFromXp, playerDamage, playerMaxHp, skillDamage, xpToReach } from './rules';
@@ -87,6 +94,12 @@ interface Prog {
   flight: { level: number; xp: number };
   bonusPoints: number;
   met: string[];
+  tier: AdminTier | null;
+  secretPasses: number;
+  secretUntil: number;
+  found: string[];
+  quests: Record<string, { monster: string; need: number; base: number; day: number }>;
+  questsDone: string[];
 }
 interface Hud {
   hp: number;
@@ -125,6 +138,13 @@ interface Ctl {
   interact: () => void;
   ability: (id: AbilityId) => void;
   act: (body: Record<string, unknown>) => Promise<string>;
+  recall: () => void;
+  usePass: () => void;
+  talkDo: (person: Person, what: string, extra?: Record<string, unknown>) => Promise<string>;
+  deleteChat: (id: number) => void;
+  visitors: (sign: string) => void;
+  admin: (body: Record<string, unknown>) => Promise<string>;
+  joinTeam: (team: string) => Promise<string>;
   saveLook: (look: Look) => Promise<string | null>;
   chat: (text: string) => Promise<string | null>;
   state: () => { x: number; z: number; seen: Uint8Array; others: MapMarker[]; house: { x: number; z: number } | null };
@@ -143,6 +163,7 @@ interface Foe {
   wander: { x: number; z: number; t: number };
   hurt: number;
   phase: number;
+  duel?: boolean; // a fighter you hired: fights you even in town
 }
 interface Remote {
   id: string;
@@ -161,6 +182,8 @@ interface Remote {
   bubble: THREE.Sprite | null;
   bubbleUntil: number;
   gear: FlightGear;
+  track: LiveTrack;
+  team?: string | null;
 }
 interface Bit {
   mesh: THREE.Mesh;
@@ -169,6 +192,8 @@ interface Bit {
   vz: number;
   life: number;
   max: number;
+  spin: number;
+  size: number;
 }
 
 const LOCAL_SAVE = 'timeCrystalWorldGuest';
@@ -178,7 +203,7 @@ const CHAT = 'world';
 const MAX_LIVE_FOES = 60;
 const SLOTS = 5;
 const barOf = (a: string[]) => Array.from({ length: SLOTS }, (_, i) => a[i] ?? '');
-const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null, flight: { level: 0, xp: 0 }, bonusPoints: 0, met: [] };
+const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null, flight: { level: 0, xp: 0 }, bonusPoints: 0, met: [], tier: null, secretPasses: 0, secretUntil: 0, found: [], quests: {}, questsDone: [] };
 
 function floating(text: string, color: string) {
   const canvas = document.createElement('canvas');
@@ -215,8 +240,16 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
   const ctl = useRef<Ctl | null>(null);
   const input = useRef({ moveX: 0, moveY: 0, attack: false, skill: false, jump: false, jumpTap: false, descend: false });
   const panelRef = useRef<string | null>(null);
-  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | 'warp' | null>(null);
+  const [panel, setPanel] = useState<'map' | 'monsters' | 'items' | 'hero' | 'npc' | 'avatar' | 'warp' | 'talk' | 'visitors' | 'admin' | 'team' | null>(null);
   const [npc, setNpc] = useState<Npc | null>(null);
+  const [talk, setTalk] = useState<Person | null>(null);
+  const [talkNote, setTalkNote] = useState<string>('');
+  const [visitors, setVisitors] = useState<{ sign: string; count: number; visitors: { name: string; at: string; me?: boolean }[]; ready?: boolean } | null>(null);
+  const [teams, setTeams] = useState<{ event: { season: number; active: boolean }; ready: boolean; mine: { team: string; points: number } | null; teams: { id: string; points: number; members: number }[]; top: { name: string; team: string; points: number }[] } | null>(null);
+  const [adminData, setAdminData] = useState<{ tier: AdminTier; ready: boolean; access: { id: string; name: string }[]; online: { id: string; name: string; x: number; z: number }[]; event: { season: number; active: boolean } } | null>(null);
+  const [adminWho, setAdminWho] = useState('');
+  const [adminGive, setAdminGive] = useState({ coins: 10000, crystals: 50 });
+  const chatListRef = useRef<HTMLUListElement | null>(null);
   const [hud, setHud] = useState<Hud>({ hp: 100, maxHp: 100, level: 1, xp: 0, from: 0, to: 60, skill: 0, energy: 100, maxEnergy: 100, flying: false, boat: false, place: '', action: null, pvp: false, online: 1, live: false, cds: [0, 0, 0, 0, 0], boosts: [], abilities: [], flightName: '', raid: null });
   const [prog, setProg] = useState<Prog>(EMPTY_PROG);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
@@ -243,6 +276,16 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       /* the default */
     }
   }, []);
+  useEffect(() => {
+    if (teams?.ready && teams.event.active && !teams.mine && panel === null) setPanel('team');
+  }, [teams, panel]);
+  useEffect(() => {
+    const ul = chatListRef.current;
+    if (ul) ul.scrollTop = ul.scrollHeight;
+  }, [chat, chatOpen]);
+  useEffect(() => {
+    if (panel !== 'talk') setTalkNote('');
+  }, [panel]);
   useEffect(() => {
     panelRef.current = panel;
     setNote(null);
@@ -388,7 +431,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) queue.push([Math.floor(x / CHUNK) + dx, Math.floor(z / CHUNK) + dz]);
       player.x = x;
       player.z = z;
-      player.y = Math.max(groundHeight(x, z), SEA_LEVEL - 0.4);
+      player.y = inDome(x, z) ? groundHeight(x, z) : Math.max(floorAt(x, z, 999), SEA_LEVEL - 0.4);
       player.vy = 0;
       player.grounded = true;
       player.flying = false;
@@ -442,7 +485,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       for (const n of NPCS) {
         showWithin(n.id, n.x, n.z, 120, () => {
           const info = NPC_INFO[n.kind];
-          const g = buildNpc(info.color, info.icon, n.name);
+          const g = buildTownsperson(n.id, info.color, info.icon, n.name, ({ shop: 1, navigator: 12, healer: 9, tailor: 3, smith: 11, bounty: 4, guide: 2, cards: 7, sky: 15, harbor: 12 } as Record<string, number>)[n.kind] ?? 0);
           const town = townById.get(n.town);
           g.position.set(n.x, groundHeight(n.x, n.z), n.z);
           if (town) g.rotation.y = Math.atan2(town.x - n.x, town.z - n.z);
@@ -460,7 +503,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         }
         showWithin(`person:${p.id}`, p.x, p.z, 110, () => {
           const av = buildPerson(p);
-          av.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+          av.group.position.set(p.x, personY(p), p.z);
           folk.set(p.id, { p, av, x: p.x, z: p.z, tx: p.x, tz: p.z, t: Math.random() * 3, line: 0, bubble: null, bubbleUntil: 0 });
           return av.group;
         });
@@ -484,6 +527,59 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             return g;
           });
       }
+      showWithin('sky-island', SKY_ISLAND.x, SKY_ISLAND.z, 520, () => {
+        const g = buildSkyIsland(SKY_ISLAND.r, SKY_ISLAND.top);
+        g.position.set(SKY_ISLAND.x, 0, SKY_ISLAND.z);
+        return g;
+      });
+      showWithin('dome', DOME.x, DOME.z, 360, () => {
+        const g = buildDome(DOME.r, DOME.floor);
+        g.position.set(DOME.x, 0, DOME.z);
+        return g;
+      });
+      for (const p of PORTALS)
+        showWithin(`portal:${p.id}`, p.x, p.z, 170, () => {
+          const g = buildPortal(p.color, p.name);
+          g.position.set(p.x, p.y, p.z);
+          return g;
+        });
+      for (const s of SIGNS)
+        showWithin(`sign:${s.id}`, s.x, s.z, 110, () => {
+          const g = buildSign(s.name);
+          g.position.set(s.x, s.y, s.z);
+          return g;
+        });
+      for (const s of SECRETS) {
+        if (P.found.includes(s.id)) drop(`secret:${s.id}`);
+        else
+          showWithin(`secret:${s.id}`, s.x, s.z, SECRET_SHOW, () => {
+            const g = buildSparkle();
+            g.position.set(s.x, s.y, s.z);
+            return g;
+          });
+      }
+      PADS.forEach((p, i) =>
+        showWithin(`pad:${i}`, p.x, p.z, 160, () => {
+          const g = buildPad();
+          g.position.set(p.x, p.y, p.z);
+          return g;
+        })
+      );
+      SPEED_TILES.forEach((p, i) =>
+        showWithin(`tile:${i}`, p.x, p.z, 160, () => {
+          const g = buildSpeedTile();
+          g.position.set(p.x, p.y + 0.02, p.z);
+          g.rotation.y = p.yaw;
+          return g;
+        })
+      );
+      UPDRAFTS.forEach((u, i) =>
+        showWithin(`updraft:${i}`, u.x, u.z, 300, () => {
+          const g = buildUpdraft(u.r);
+          g.position.set(u.x, SKY_ISLAND.top - 20, u.z);
+          return g;
+        })
+      );
       if (P.relics.length >= RELICS.length && !P.secretDone)
         showWithin('shrine', SECRET_SHRINE.x, SECRET_SHRINE.z, 200, () => {
           const g = buildItemModel('wardencrown', '#fde047');
@@ -498,15 +594,22 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const bits: Bit[] = [];
     const fxList: { obj: THREE.Object3D; life: number; max: number; update: (k: number) => void }[] = [];
     const bitGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+    // things break into shards of different shapes that fly, spin, bounce off the ground and fade, with a flash
+    const shardGeos = [bitGeo, new THREE.TetrahedronGeometry(0.35, 0), new THREE.OctahedronGeometry(0.28, 0), new THREE.BoxGeometry(0.6, 0.15, 0.3)];
     function shatter(x: number, y: number, z: number, count: number, color: string, glow: string) {
-      for (let i = 0; i < count; i++) {
-        const mesh = new THREE.Mesh(bitGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? color : glow, transparent: true }));
-        mesh.position.set(x, y, z);
+      const n = Math.min(90, Math.round(count * 1.4));
+      for (let i = 0; i < n; i++) {
+        const mesh = new THREE.Mesh(shardGeos[i % shardGeos.length], new THREE.MeshBasicMaterial({ color: i % 3 ? color : glow, transparent: true }));
+        mesh.position.set(x + (Math.random() - 0.5), y + (Math.random() - 0.5), z + (Math.random() - 0.5));
+        mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
         const a = Math.random() * Math.PI * 2;
-        const v = 3 + Math.random() * 5;
+        const v = 3 + Math.random() * 7;
+        const size = 0.6 + Math.random() * 1.1;
+        mesh.scale.setScalar(size);
         scene.add(mesh);
-        bits.push({ mesh, vx: Math.cos(a) * v, vy: 4 + Math.random() * 6, vz: Math.sin(a) * v, life: 0.9, max: 0.9 });
+        bits.push({ mesh, vx: Math.cos(a) * v, vy: 4 + Math.random() * 8, vz: Math.sin(a) * v, life: 1.1 + Math.random() * 0.5, max: 1.4, spin: (Math.random() - 0.5) * 14, size });
       }
+      if (count >= 12) combat.impact(x, z, glow, count >= 24);
     }
     function number(x: number, y: number, z: number, text: string, color: string) {
       const sprite = floating(text, color);
@@ -539,13 +642,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const level = () => levelFromXp(P.xp);
     const bonus = () => statBonus(P.stats);
     const arts = () => P.arts[heroId] ?? [];
-    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0, heal: 0, healX: 0, healZ: 0, healRate: 0, decoy: 0, decoyX: 0, decoyZ: 0 };
+    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0, slow: 0, root: 0, heal: 0, healX: 0, healZ: 0, healRate: 0, decoy: 0, decoyX: 0, decoyZ: 0 };
     const HEAL_REACH = 8;
     const DECOY_REACH = 30;
     const cdUntil: Record<string, number> = {};
     const maxHpNow = () => Math.round((playerMaxHp(level()) + bonus().hp) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
     const merge = (d: Record<string, unknown>) => {
-      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery', 'flight', 'bonusPoints', 'met'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
+      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery', 'flight', 'bonusPoints', 'met', 'tier', 'secretPasses', 'secretUntil', 'found', 'quests', 'questsDone'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
       if ('look' in d && d.look === null) P.look = null;
       if ('bounty' in d && d.bounty === null) P.bounty = null;
     };
@@ -671,8 +774,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       for (const { s } of wanted) {
         const m = MONSTER_BY_ID.get(s.kind);
         if (!m) continue;
-        const rig = buildMonster(m);
-        const tag = makeTag(m.name, `Lv ${m.level}`, 1, '#ffffff');
+        const rig = buildMonster(m, s.id);
+        const tag = makeTag(isHuman(m) ? `${humanName(s.id)} · ${m.name}` : m.name, `Lv ${m.level}`, 1, '#ffffff');
         tag.sprite.position.y = rig.height + 1.6;
         rig.group.add(tag.sprite);
         rig.group.position.set(s.x, groundHeight(s.x, s.z), s.z);
@@ -825,7 +928,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           player.flying = false; // land: you drop from here
           return;
         }
-        if (player.energy <= START_COST) return say('Not enough flight stamina yet: stand on the ground to refill it.');
+        if (!canTakeOff(player.energy, staminaMax())) return say(`🪽 Not enough stamina to fly yet (${Math.round(player.energy)}/${Math.round(staminaMax())}). Stand on the ground to refill it.`);
+        player.outOfStamina = false;
         player.flying = true;
         player.grounded = false;
         player.vy = fly().climb;
@@ -1030,45 +1134,193 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         L.hurt -= dt;
         (L.rig.body.material as THREE.MeshStandardMaterial).emissive?.set(L.hurt > 0 ? '#ffffff' : '#000000');
         L.tag?.set(`${L.raid.icon} ${L.raid.name}`, `RAID · ${Math.ceil(L.hp).toLocaleString()} / ${L.max.toLocaleString()} · ${L.fighters} fighting`, L.hp / Math.max(1, L.max), '#fca5a5');
-        // its attacks: a slam, a ring of shots, or calling for help (faster when it's hurt)
+        // its attacks: every boss fights in its own way, and faster when it's badly hurt
         if (!engaged) continue;
         L.cd -= dt;
         if (L.cd > 0) continue;
         const enraged = L.hp < L.max * 0.3;
-        L.cd = enraged ? 2.2 : 3.4;
-        const pick = Math.floor(Math.random() * 3);
-        const dmg = L.raid.boss.damage;
-        if (pick === 0) {
-          const sx = player.x;
-          const sz = player.z;
-          combat.ring(sx, sz, 7, '#ef4444', 1.1);
-          window.setTimeout(() => {
-            combat.ring(sx, sz, 8, L.raid.boss.accent, 0.4);
-            combat.impact(sx, sz, L.raid.boss.accent, true);
-            if (Math.hypot(player.x - sx, player.z - sz) < 7.5 && player.y - groundHeight(player.x, player.z) < 3) hurtMe(dmg * 1.4);
-          }, 1100);
-        } else if (pick === 1) {
-          for (let i = 0; i < (enraged ? 14 : 10); i++) {
-            const a = (i / (enraged ? 14 : 10)) * Math.PI * 2 + t;
-            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), new THREE.MeshBasicMaterial({ color: L.raid.boss.accent }));
-            ball.position.set(L.x, gy + 3, L.z);
-            scene.add(ball);
-            shots.push({ mesh: ball, vx: Math.sin(a) * 16, vz: Math.cos(a) * 16, life: 2.4, damage: dmg * 0.6 });
-          }
-        } else {
-          for (let i = 0; i < 3; i++) raidFoe(L.raid.adds, L.x + Math.cos(i * 2.1) * 8, L.z + Math.sin(i * 2.1) * 8);
-          say(`${L.raid.icon} ${L.raid.name} calls for help!`);
+        L.cd = enraged ? 2.4 : 3.6;
+        bossMove(L, enraged, gy, t);
+      }
+    }
+    // ground hazards left by bosses (lava pools, vines): they hurt while you stand in them
+    const hazards: { x: number; z: number; r: number; until: number; tick: number; damage: number; mesh: THREE.Mesh; root?: boolean }[] = [];
+    function hazard(x: number, z: number, r: number, seconds: number, damage: number, color: string, root = false) {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false }));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, Math.max(groundHeight(x, z), SEA_LEVEL) + 0.2, z);
+      scene.add(mesh);
+      hazards.push({ x, z, r, until: Date.now() + seconds * 1000, tick: 0, damage, mesh, root });
+    }
+    function updateHazards(dt: number) {
+      const now = Date.now();
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        const h = hazards[i];
+        h.tick -= dt;
+        if (h.tick <= 0 && Math.hypot(player.x - h.x, player.z - h.z) < h.r && player.y - groundHeight(player.x, player.z) < 2.5) {
+          h.tick = 0.6;
+          hurtMe(h.damage);
+          if (h.root) effects.root = Math.max(effects.root, now + 1200);
+        }
+        (h.mesh.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(now / 120) * 0.15;
+        if (now > h.until) {
+          scene.remove(h.mesh);
+          h.mesh.geometry.dispose();
+          (h.mesh.material as THREE.Material).dispose();
+          hazards.splice(i, 1);
         }
       }
     }
+    // later(ms, fn): like setTimeout, but never runs once you've left the island (that used to crash bosses)
+    let gone = false;
+    const later = (ms: number, fn: () => void) => window.setTimeout(() => !gone && fn(), ms);
+    const grounded = () => player.y - groundHeight(player.x, player.z) < 1.2;
+    function telegraph(x: number, z: number, r: number, color: string, ms: number, hit: () => void) {
+      combat.ring(x, z, r, color, ms / 1000);
+      later(ms, () => {
+        combat.impact(x, z, color, true);
+        if (Math.hypot(player.x - x, player.z - z) < r && player.dead <= 0) hit();
+      });
+    }
+    function bossShots(L: LiveRaid, count: number, speed: number, damage: number, color: string, y: number, spin = 0) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + spin;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), new THREE.MeshBasicMaterial({ color }));
+        ball.position.set(L.x, y + 3, L.z);
+        scene.add(ball);
+        shots.push({ mesh: ball, vx: Math.sin(a) * speed, vz: Math.cos(a) * speed, life: 2.6, damage });
+      }
+    }
+    function bossMove(L: LiveRaid, enraged: boolean, gy: number, t: number) {
+      const dmg = L.raid.boss.damage;
+      const pick = Math.floor(Math.random() * 3);
+      const name = `${L.raid.icon} ${L.raid.name}`;
+      switch (L.raid.id) {
+        case 'magma':
+          if (pick === 0) {
+            // lava pools round you
+            for (let i = 0; i < (enraged ? 5 : 3); i++) {
+              const px = player.x + (Math.random() - 0.5) * 14;
+              const pz = player.z + (Math.random() - 0.5) * 14;
+              telegraph(px, pz, 4, '#ef4444', 1000, () => hurtMe(dmg * 0.5));
+              later(1000, () => hazard(px, pz, 4, 6, dmg * 0.25, '#f97316'));
+            }
+          } else if (pick === 1) {
+            say(`${name}: meteor rain!`);
+            for (let i = 0; i < (enraged ? 9 : 6); i++) {
+              const px = player.x + (Math.random() - 0.5) * 22;
+              const pz = player.z + (Math.random() - 0.5) * 22;
+              later(i * 220, () => telegraph(px, pz, 3.5, '#fb923c', 900, () => hurtMe(dmg * 0.9)));
+            }
+          } else telegraph(player.x, player.z, 8, '#ef4444', 1100, () => hurtMe(dmg * 1.4));
+          break;
+        case 'frost':
+          if (pick === 0) {
+            // ice breath: a cone in front of it (get out of the way!)
+            const a = Math.atan2(player.x - L.x, player.z - L.z);
+            say(`${name} breathes ice!`);
+            for (let k = 1; k <= 6; k++) combat.ring(L.x + Math.sin(a) * k * 4, L.z + Math.cos(a) * k * 4, k * 0.9, '#7dd3fc', 1.1);
+            later(1100, () => {
+              const pa = Math.atan2(player.x - L.x, player.z - L.z);
+              let diff = Math.abs(pa - a);
+              if (diff > Math.PI) diff = Math.PI * 2 - diff;
+              if (diff < 0.5 && Math.hypot(player.x - L.x, player.z - L.z) < 26) {
+                hurtMe(dmg * 1.1);
+                Object.assign(effects, { slow: Date.now() + 3000 });
+                say('❄️ You’re frozen and slowed!');
+              }
+            });
+          } else if (pick === 1) bossShots(L, enraged ? 16 : 12, 14, dmg * 0.55, '#bae6fd', gy + 3, t);
+          else for (let k = 0; k < 3; k++) later(k * 400, () => telegraph(player.x, player.z, 5, '#38bdf8', 800, () => hurtMe(dmg * 0.8)));
+          break;
+        case 'pharaoh':
+          if (pick === 0) {
+            // it vanishes and appears behind you
+            shatter(L.x, gy + 3, L.z, 30, '#fde047', '#ca8a04');
+            L.x = player.x - Math.sin(player.yaw) * 5;
+            L.z = player.z - Math.cos(player.yaw) * 5;
+            say(`${name} appears behind you!`);
+            telegraph(L.x, L.z, 6, '#facc15', 700, () => hurtMe(dmg * 1.2));
+          } else if (pick === 1) {
+            say(`${name} calls up a sandstorm: it’s pulling you in!`);
+            sandstorm = { until: Date.now() + 3000, x: L.x, z: L.z, damage: dmg * 0.15 };
+          } else {
+            for (let i = 0; i < 4; i++) raidFoe(L.raid.adds, L.x + Math.cos(i * 1.6) * 8, L.z + Math.sin(i * 1.6) * 8);
+            say(`${name} raises its guards!`);
+          }
+          break;
+        case 'titan':
+          if (pick === 0) {
+            // a shockwave along the ground: jump over it!
+            say(`${name} slams the ground. Jump!`);
+            const sx = L.x;
+            const sz = L.z;
+            let r0 = 0;
+            const wave = () => {
+              r0 += 3;
+              combat.ring(sx, sz, r0, '#84cc16', 0.25);
+              const d = Math.hypot(player.x - sx, player.z - sz);
+              if (Math.abs(d - r0) < 1.6 && grounded()) hurtMe(dmg * 0.9);
+              else if (r0 < 30) later(110, wave);
+            };
+            later(500, wave);
+          } else if (pick === 1) {
+            say(`${name} sends vines: don’t get caught!`);
+            for (let i = 0; i < 3; i++) {
+              const px = player.x + (Math.random() - 0.5) * 10;
+              const pz = player.z + (Math.random() - 0.5) * 10;
+              telegraph(px, pz, 3, '#166534', 900, () => (effects.root = Date.now() + 2000));
+              later(900, () => hazard(px, pz, 3, 4, dmg * 0.2, '#22c55e', true));
+            }
+          } else {
+            const ball = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: '#57534e', flatShading: true }));
+            const a = Math.atan2(player.x - L.x, player.z - L.z);
+            ball.position.set(L.x, gy + 4, L.z);
+            scene.add(ball);
+            shots.push({ mesh: ball, vx: Math.sin(a) * 18, vz: Math.cos(a) * 18, life: 2.4, damage: dmg * 1.3 });
+          }
+          break;
+        default: // the Storm Roc
+          if (pick === 0) {
+            say(`${name} calls down lightning!`);
+            for (let i = 0; i < (enraged ? 7 : 5); i++) {
+              const px = player.x + (Math.random() - 0.5) * 16;
+              const pz = player.z + (Math.random() - 0.5) * 16;
+              later(i * 180, () => telegraph(px, pz, 3, '#fde047', 800, () => hurtMe(dmg * 0.9)));
+            }
+          } else if (pick === 1) {
+            // a gust that throws you back
+            const a = Math.atan2(player.x - L.x, player.z - L.z);
+            combat.ring(L.x, L.z, 14, '#e2e8f0', 0.6);
+            if (Math.hypot(player.x - L.x, player.z - L.z) < 22) {
+              const m = slide(player.x, player.z, player.y, Math.sin(a) * 14, Math.cos(a) * 14);
+              player.x = m.x;
+              player.z = m.z;
+              hurtMe(dmg * 0.5);
+              say('💨 Blown back!');
+            }
+          } else {
+            // a dive at you
+            say(`${name} dives!`);
+            const tx = player.x;
+            const tz = player.z;
+            telegraph(tx, tz, 6, '#f8fafc', 900, () => hurtMe(dmg * 1.5));
+            later(900, () => {
+              L.x = tx;
+              L.z = tz;
+            });
+          }
+      }
+    }
+    let sandstorm: { until: number; x: number; z: number; damage: number } | null = null;
 
     // ----- other players, all in one world -----
     let online = 1;
+    let myTeam: string | null = null;
     let live = openLive((m: Move) => {
       const r = remotes.get(m.id);
       if (!r) return; // only people the server says are here
-      r.samples.push({ at: performance.now(), x: m.x, y: m.y, z: m.z, vx: m.vx, vz: m.vz, yaw: m.yaw });
-      if (r.samples.length > 12) r.samples.shift();
+      addLiveSample(r.samples, r.track, m, performance.now());
     });
     async function presence() {
       if (!signedIn || document.hidden) return;
@@ -1081,8 +1333,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         if (!r.ok) return;
         const d = await r.json();
         if (d.hurt > 0) hurtMe(d.hurt);
+        if (d.tp && Number.isFinite(d.tp.x)) {
+          applyWarp({ x: d.tp.x, z: d.tp.z });
+          say(`🌀 ${d.tp.why ?? 'Teleported.'}`);
+        }
+        myTeam = d.team ?? null;
         const ids = new Set<string>();
-        for (const o of (d.others ?? []) as { id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; maxHp: number; level: number; pvp: boolean; vx?: number; vz?: number; look?: Look | null }[]) {
+        for (const o of (d.others ?? []) as { id: string; name: string; hero: string; x: number; z: number; yaw: number; hp: number; maxHp: number; level: number; pvp: boolean; vx?: number; vz?: number; look?: Look | null; team?: string | null }[]) {
           ids.add(o.id);
           const lookKey = o.look ? JSON.stringify(o.look) : '';
           let rem = remotes.get(o.id);
@@ -1095,13 +1352,17 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             scene.add(av.group);
             const gear = buildFlightGear(flightOf(o.hero).gear, '#a78bfa');
             av.group.add(gear.group);
-            rem = { gear, id: o.id, name: o.name, hero: o.hero, lookKey, avatar: av, tag, samples: rem?.samples ?? [], x: o.x, z: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, bubble: null, bubbleUntil: 0 };
+            rem = { gear, track: rem?.track ?? {}, id: o.id, name: o.name, hero: o.hero, lookKey, avatar: av, tag, samples: rem?.samples ?? [], x: o.x, z: o.z, hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, bubble: null, bubbleUntil: 0 };
             remotes.set(o.id, rem);
           }
-          Object.assign(rem, { hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, name: o.name });
+          Object.assign(rem, { hp: o.hp, maxHp: o.maxHp, level: o.level, pvp: o.pvp, name: o.name, team: o.team ?? null });
           // without a live connection (or if it went quiet), the server's positions are the updates
-          const lastAt = rem.samples.length ? rem.samples[rem.samples.length - 1].at : 0;
-          if (!live || performance.now() - lastAt > 1500) {
+          // only if they haven't been heard live lately (mixing the two makes people jump about)
+          if (!live || performance.now() - (rem.track.liveAt ?? 0) > 2500) {
+            if (rem.track.liveAt) {
+              rem.samples.length = 0; // their live updates stopped: start again from the server's
+              rem.track = {};
+            }
             rem.samples.push({ at: performance.now(), x: o.x, y: Math.max(groundHeight(o.x, o.z), SEA_LEVEL - 0.4), z: o.z, vx: o.vx ?? 0, vz: o.vz ?? 0, yaw: o.yaw });
             if (rem.samples.length > 12) rem.samples.shift();
           }
@@ -1155,6 +1416,28 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       r.bubble = sprite;
       r.bubbleUntil = Date.now() + 6000;
     }
+    async function resyncChat() {
+      if (document.hidden || !lastChat) return;
+      try {
+        const r = await fetch(`/api/chat?channel=${CHAT}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        const lines = (d.messages ?? []) as { id: number; body: string; name: string; profileId: string }[];
+        setChat(lines.map((l) => ({ id: l.id, name: l.name, body: l.body, mine: l.profileId === meId })).slice(-60));
+      } catch {
+        /* offline */
+      }
+    }
+    // Teams Battle: the scores, now and then
+    async function pollTeams() {
+      if (!signedIn || document.hidden) return;
+      try {
+        const r = await fetch('/api/world/teams', { cache: 'no-store' });
+        if (r.ok) setTeams(await r.json());
+      } catch {
+        /* offline */
+      }
+    }
     async function pollChat() {
       if (document.hidden) return;
       try {
@@ -1167,7 +1450,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         lastChat = Math.max(lastChat, ...lines.map((l) => l.id));
         setChat((c) => {
           const have = new Set(c.map((l) => l.id));
-          return [...c, ...lines.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, body: l.body, mine: l.profileId === meId }))].slice(-30);
+          return [...c, ...lines.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, body: l.body, mine: l.profileId === meId }))].slice(-60);
         });
         if (!first) for (const l of lines) if (l.profileId !== meId) bubbleOn(l.profileId, l.body);
       } catch {
@@ -1380,6 +1663,10 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       }
     }
     async function act(body: Record<string, unknown>): Promise<string> {
+      const d = await actData(body);
+      return (d.message as string) ?? 'Done.';
+    }
+    async function actData(body: Record<string, unknown>): Promise<Record<string, unknown>> {
       if (!signedIn) throw new Error('Sign in to do that.');
       let r: Response;
       try {
@@ -1391,7 +1678,33 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       if (!r.ok) throw new Error(d?.error ?? 'That didn’t work.');
       merge(d);
       publish();
-      return d.message ?? 'Done.';
+      return d;
+    }
+    // jumping somewhere the server sent you (a portal, going home, an admin)
+    function applyWarp(w: { x: number; z: number; y?: number; name?: string }) {
+      const fx = player.x;
+      const fz = player.z;
+      moveTo(w.x, w.z);
+      if (w.y !== undefined && w.y > player.y) player.y = w.y;
+      for (let k = 0; k < 9; k++) buildOne();
+      combat.blinkFx(fx, fz, player.x, player.z, '#a855f7');
+      flash(0.45);
+      syncNearby();
+    }
+    // a fighter you hired, to duel
+    function spawnFighter(level: number, seed: string) {
+      const base = MONSTER_BY_ID.get('knight');
+      if (!base) return;
+      const m: Monster = { ...base, name: 'Duelist', level, hp: Math.round(playerMaxHp(level) * 1.6), damage: Math.round(8 + level * 2.2), xp: 40 + level * 15, speed: 4.4 };
+      const s: Spawn = { id: `duel:${seed}`, kind: 'knight', x: player.x + Math.sin(player.yaw) * 6, z: player.z + Math.cos(player.yaw) * 6, island: '' };
+      const rig = buildMonster(m, s.id);
+      const tag = makeTag(`${humanName(s.id)} · Duelist`, `Lv ${level}`, 1, '#fde047');
+      tag.sprite.position.y = rig.height + 1.6;
+      rig.group.add(tag.sprite);
+      rig.group.position.set(s.x, groundHeight(s.x, s.z), s.z);
+      scene.add(rig.group);
+      foes.set(s.id, { spawn: s, m, rig, tag, x: s.x, z: s.z, hp: m.hp, max: m.hp, hitCd: 1, shotCd: 2, wander: { x: s.x, z: s.z, t: 0 }, hurt: 0, phase: 0, duel: true });
+      shatter(s.x, groundHeight(s.x, s.z) + 2, s.z, 14, '#fde047', '#ffffff');
     }
     async function useWare(id: string) {
       const ware = WARE_BY_ID.get(id as never);
@@ -1471,6 +1784,15 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         }
       }
     }
+    const nearestSign = () => SIGNS.find((s) => Math.hypot(s.x - player.x, s.z - player.z) < SIGN_REACH && Math.abs(s.y - player.y) < 5) ?? null;
+    function openVisitors(id: string) {
+      setPanel('visitors');
+      setVisitors(null);
+      fetch(`/api/world/visit?sign=${encodeURIComponent(id)}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => setVisitors(d))
+        .catch(() => setVisitors({ sign: '', count: 0, visitors: [] }));
+    }
     const atShrine = () => P.relics.length >= RELICS.length && !P.secretDone && Math.hypot(player.x - SECRET_SHRINE.x, player.z - SECRET_SHRINE.z) < 10;
     async function interact() {
       const n = nearestNpc();
@@ -1486,7 +1808,14 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         return;
       }
       const person = nearestPerson();
-      if (person) return void talkTo(person);
+      if (person) {
+        void talkTo(person);
+        setTalk(person.p);
+        setPanel('talk');
+        return;
+      }
+      const sign = nearestSign();
+      if (sign) return openVisitors(sign.id);
       if (atShrine()) {
         try {
           say(await act({ action: 'secret' }));
@@ -1525,6 +1854,107 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       },
       useWare: (id) => void useWare(id),
       interact: () => void interact(),
+      recall: () => {
+        actData({ action: 'recall' })
+          .then((d) => {
+            if (d.warp) applyWarp(d.warp as { x: number; z: number });
+            say(String(d.message ?? 'Home.'));
+          })
+          .catch((e) => say(e instanceof Error ? e.message : 'Not now.'));
+      },
+      usePass: () => {
+        actData({ action: 'usePass' })
+          .then((d) => {
+            if (d.warp) applyWarp(d.warp as { x: number; z: number });
+            say(String(d.message ?? '✨'));
+          })
+          .catch((e) => say(e instanceof Error ? e.message : 'Not now.'));
+      },
+      talkDo: async (person, what, extra = {}) => {
+        const day = dayOf(Date.now());
+        if (what === 'chat') {
+          const f = folk.get(person.id);
+          if (f) void talkTo(f);
+          return '';
+        }
+        if (what === 'jobTake' || what === 'jobClaim') {
+          const job = jobFor(person, day);
+          const d = await actData({ action: what, person: person.id });
+          if (what === 'jobTake' && job) P.quests = { ...P.quests, [person.id]: { monster: job.monster, need: job.need, base: P.kills[job.monster] ?? 0, day } };
+          if (what === 'jobClaim') {
+            const rest = { ...P.quests };
+            delete rest[person.id];
+            P.quests = rest;
+            P.questsDone = [...P.questsDone, `${person.id}:${day}`];
+            shatter(player.x, player.y + 2, player.z, 20, '#4ade80', '#fde047');
+          }
+          publish();
+          return String(d.message ?? 'Done.');
+        }
+        if (what === 'food') {
+          const d = await actData({ action: 'food', person: person.id, food: extra.food });
+          const food = String(d.food ?? '');
+          if (food === 'bread') player.hp = Math.min(player.max, player.hp + player.max * 0.4);
+          if (food === 'apples') player.hp = Math.min(player.max, player.hp + player.max * 0.25);
+          if (food === 'fish') player.hp = Math.min(player.max, player.hp + player.max * 0.35);
+          if (food === 'stew') Object.assign(effects, { dmg: Date.now() + 60000, dmgMult: 1.25 });
+          if (food === 'charm') Object.assign(effects, { xp: Date.now() + 60000, xpMult: 1.3 });
+          if (food === 'tea') player.energy = staminaMax();
+          return String(d.message ?? 'Yum.');
+        }
+        if (what === 'spar') {
+          const d = await actData({ action: 'spar', person: person.id });
+          const fighter = d.fighter as { level: number; seed: string } | undefined;
+          if (fighter) spawnFighter(fighter.level, fighter.seed);
+          setPanel(null);
+          return String(d.message ?? 'Fight!');
+        }
+        if (what === 'secret') {
+          const left = SECRETS.filter((s) => !P.found.includes(s.id)).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+          if (!left) return 'You’ve found every secret there is. Impressive.';
+          const dir = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((Math.atan2(left.x - player.x, -(left.z - player.z)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+          return `Psst… they say there’s something hidden about ${Math.round(Math.hypot(left.x - player.x, left.z - player.z))} m to the ${dir}. Look for a sparkle.`;
+        }
+        if (what === 'directions') {
+          const raid = RAIDS.slice().sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+          const portal = PORTALS.slice().sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+          return `The nearest raid boss is the ${raid.name}, ${Math.round(Math.hypot(raid.x - player.x, raid.z - player.z))} m away. The nearest portal, the ${portal.name}, is ${Math.round(Math.hypot(portal.x - player.x, portal.z - player.z))} m away.`;
+        }
+        if (what === 'song') {
+          Object.assign(effects, { xp: Date.now() + 90000, xpMult: 1.2 });
+          shatter(player.x, player.y + 3, player.z, 12, '#f0abfc', '#fde047');
+          return '♪ A rousing song! 20% more XP for a minute and a half. ♪';
+        }
+        return '';
+      },
+      deleteChat: (id) => {
+        void fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', id }) })
+          .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+          .then(({ ok, d }) => {
+            if (ok) setChat((c) => c.filter((l) => l.id !== id));
+            else say(d?.error ?? 'Couldn’t delete it.');
+          })
+          .catch(() => say('No connection.'));
+      },
+      visitors: (sign) => openVisitors(sign),
+      admin: async (body) => {
+        const r = await fetch('/api/world/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d?.error ?? 'That didn’t work.');
+        if (d.self && Number.isFinite(d.x)) applyWarp({ x: d.x, z: d.z });
+        if (d.coins !== undefined) merge({ coins: d.coins, crystals: d.crystals });
+        if (body.action === 'teleport' && (body.to as { secret?: boolean })?.secret && d.self) P.secretUntil = Date.now() + 2 * 3600_000;
+        publish();
+        return d.message ?? 'Done.';
+      },
+      joinTeam: async (team) => {
+        const r = await fetch('/api/world/teams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'join', team }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d?.error ?? 'Couldn’t join.');
+        myTeam = team;
+        void pollTeams();
+        return d.message ?? 'Joined!';
+      },
       ability: (id) => fireAbility(id),
       act,
       saveLook: async (look) => {
@@ -1544,6 +1974,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         if (!r.ok) return d?.error ?? 'Not sent.';
         bubbleOn(null, text);
         void pollChat();
+    void pollTeams();
         return null;
       },
       state: () => {
@@ -1621,6 +2052,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
 
     const timers = [
       window.setInterval(() => void pollRaids(), 3000),
+      window.setInterval(() => void resyncChat(), 20000),
+      window.setInterval(() => void pollTeams(), 15000),
       window.setInterval(() => raidLive.forEach((L) => void sendRaid(L)), 1000),
       window.setInterval(() => void saveProgress(), 12000),
       window.setInterval(() => void presence(), 1000),
@@ -1634,6 +2067,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     void loadProgress();
     void loadHouses();
     void pollChat();
+    void pollTeams();
     void presence();
     syncFoes();
     syncNearby();
@@ -1648,6 +2082,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     let sentAt = 0;
     let where = '';
     let mistWarned = 0;
+    let lowStaminaWarned = 0;
+    let wasUnderSea = false;
+    let portalCd = 0;
+    const signed = new Set<string>();
+    const finding = new Set<string>();
     const tmp = new THREE.Vector3();
     function frame(now: number) {
       raf = requestAnimationFrame(frame);
@@ -1688,21 +2127,28 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         input.current.jumpTap = false;
         jumpWas = jumpHeld;
         const ground = groundHeight(player.x, player.z);
-        player.swim = !player.boat && !player.flying && ground < SEA_LEVEL - 0.2 && player.y <= SEA_LEVEL - 0.1;
+        player.swim = !player.boat && !player.flying && !inDome(player.x, player.z) && ground < SEA_LEVEL - 0.2 && player.y <= SEA_LEVEL - 0.1;
         // flying: jump again while in the air to take off. Hold jump to go up, hold Shift (or ⤓) to drop, or just fly
         // straight on. Up and straight use stamina at the same rate; dropping fills it back up.
-        if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying && player.energy > START_COST) {
-          player.flying = true;
-          player.vy = fly().climb;
+        if (jumpPressed && !player.grounded && player.coyote <= 0 && !player.boat && !player.flying) {
+          if (canTakeOff(player.energy, energyMax)) {
+            player.flying = true;
+            player.outOfStamina = false;
+            player.vy = fly().climb;
+          } else if (wall - lowStaminaWarned > 3000) {
+            lowStaminaWarned = wall;
+            say(`🪽 Not enough stamina to fly yet (${Math.round(player.energy)}/${Math.round(energyMax)}). Stand on the ground to refill it.`);
+          }
         }
         const descendHeld = !busy && (keys.has('shift') || input.current.descend);
         let speed = baseSpeed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         if (player.boat) speed = BOAT_SPEED;
         else if (player.flying) speed = fly().speed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         else if (player.swim) speed *= 0.62;
+        if (effects.slow > wall) speed *= 0.5;
         let dx = 0;
         let dz = 0;
-        if (len > 0.05) {
+        if (len > 0.05 && effects.root <= wall) {
           const k = Math.min(1, len) / len;
           const fx = -Math.sin(camYaw);
           const fz = -Math.cos(camYaw);
@@ -1711,6 +2157,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           dx = mx * speed * dt;
           dz = mz * speed * dt;
           player.yaw = Math.atan2(mx, mz);
+        }
+        if (sandstorm && sandstorm.until > wall) {
+          const sd = Math.hypot(sandstorm.x - player.x, sandstorm.z - player.z);
+          if (sd > 3 && sd < 40) {
+            dx += ((sandstorm.x - player.x) / sd) * 7 * dt;
+            dz += ((sandstorm.z - player.z) / sd) * 7 * dt;
+          }
         }
         const fromX = player.x;
         const fromZ = player.z;
@@ -1730,17 +2183,17 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           const m = slide(player.x, player.z, player.y, dx, dz);
           player.x = m.x;
           player.z = m.z;
-          // out of stamina you drop (and get it back on the way down)
-          const mode = player.energy <= 0 || descendHeld ? 'down' : jumpHeld && player.energy > 0 ? 'up' : 'straight';
-          if (player.energy <= 0) player.outOfStamina = true;
-          if (player.outOfStamina && player.energy > START_COST * 2) player.outOfStamina = false;
-          const flyMode = player.outOfStamina ? 'down' : mode;
-          player.vy = flyMode === 'up' ? fly().climb : flyMode === 'down' ? -DROP_SPEED : player.vy * Math.max(0, 1 - dt * 8);
-          player.energy = flightStep(player.energy, energyMax, flyMode, dt);
-          player.flyMode = flyMode;
+          // out of stamina you glide down gently, getting it back on the way
+          const wasOut = player.outOfStamina;
+          const f = stepFlight({ energy: player.energy, vy: player.vy, outOfStamina: player.outOfStamina }, { up: jumpHeld, down: descendHeld }, dt, fly().climb, energyMax);
+          player.energy = f.energy;
+          player.vy = f.vy;
+          player.outOfStamina = f.outOfStamina;
+          player.flyMode = f.mode;
+          if (f.outOfStamina && !wasOut) say('🪽 Out of stamina: gliding down. Climb again when the bar is 40% full.');
           const floor = Math.max(floorAt(player.x, player.z, player.y), SEA_LEVEL - 0.4);
           const before = player.y;
-          player.y = Math.min(player.y + player.vy * dt, groundHeight(player.x, player.z) + FLIGHT.ceiling);
+          player.y = Math.min(player.y + player.vy * dt, SKY_CEILING);
           if (player.vy > 0) {
             const roof = headroom(player.x, player.z, before);
             if (player.y + BODY > roof) player.y = roof - BODY;
@@ -1752,11 +2205,26 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             player.vy = 0;
           }
         } else {
-          stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: SEA_LEVEL - 0.4 });
+          stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: inDome(player.x, player.z) ? -Infinity : SEA_LEVEL - 0.4, gravity: gravityAt(player.x, player.z) });
+          // Bouncia: purple pads throw you into the air, blue tiles make you zoom
+          if (player.grounded) {
+            for (const p of PADS)
+              if (Math.abs(p.x - player.x) < PAD_REACH && Math.abs(p.z - player.z) < PAD_REACH && Math.abs(p.y - player.y) < 1.5) {
+                player.vy = PAD_LAUNCH;
+                player.grounded = false;
+                combat.ring(p.x, p.z, 3, '#c084fc', 0.4);
+                break;
+              }
+            for (const s of SPEED_TILES)
+              if (Math.abs(s.x - player.x) < 1.6 && Math.abs(s.z - player.z) < 2.2 && effects.speed < wall + 2500) {
+                Object.assign(effects, { speed: wall + 3000, speedMult: 2.2 });
+                break;
+              }
+          }
         }
         // the mist keeps you out of the Secret Isle until you have its three relics
         const toSecret = Math.hypot(player.x - SECRET_ISLAND.x, player.z - SECRET_ISLAND.z);
-        if (P.relics.length < RELICS.length && toSecret < SECRET_MIST) {
+        if (P.relics.length < RELICS.length && P.secretUntil < wall && toSecret < SECRET_MIST) {
           const k = SECRET_MIST / Math.max(1, toSecret);
           player.x = SECRET_ISLAND.x + (player.x - SECRET_ISLAND.x) * k;
           player.z = SECRET_ISLAND.z + (player.z - SECRET_ISLAND.z) * k;
@@ -1770,6 +2238,11 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         player.vx = (player.x - fromX) / Math.max(dt, 0.001);
         player.vz = (player.z - fromZ) / Math.max(dt, 0.001);
         if (player.grounded && !player.flying) player.energy = Math.min(energyMax, player.energy + GROUND_REFILL * dt);
+        for (const u of UPDRAFTS)
+          if (Math.hypot(u.x - player.x, u.z - player.z) < u.r && player.y > SKY_ISLAND.top - 30 && player.y < SKY_ISLAND.top + 20) {
+            player.energy = Math.min(energyMax, player.energy + 80 * dt);
+            if (player.flying) player.vy = Math.max(player.vy, 10);
+          }
         player.energy = Math.max(0, player.energy);
         player.attack -= dt;
         player.skill -= dt;
@@ -1834,8 +2307,39 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               say(e instanceof Error ? e.message : 'Try again.');
             });
         }
+        if (signedIn && wall > portalCd)
+          for (const p of PORTALS)
+            if (Math.hypot(p.x - player.x, p.z - player.z) < PORTAL_REACH && Math.abs(p.y - player.y) < 4) {
+              portalCd = wall + 4000;
+              actData({ action: 'portal', portal: p.id })
+                .then((d) => {
+                  if (d.warp) applyWarp(d.warp as { x: number; z: number; y?: number });
+                  say(String(d.message ?? '🌀'));
+                })
+                .catch((e) => say(e instanceof Error ? e.message : 'The portal fizzled.'));
+              break;
+            }
+        for (const s of SECRETS) {
+          if (!signedIn || P.found.includes(s.id) || finding.has(s.id) || Math.hypot(s.x - player.x, s.z - player.z) > SECRET_REACH || Math.abs(s.y - player.y) > 4) continue;
+          finding.add(s.id);
+          act({ action: 'secretSpot', spot: s.id })
+            .then((m) => {
+              P.found = [...P.found, s.id];
+              say(m);
+              shatter(s.x, s.y + 1, s.z, 40, '#fde047', '#ffffff');
+              syncNearby();
+              publish();
+            })
+            .catch((e) => say(e instanceof Error ? e.message : 'Try again.'))
+            .finally(() => finding.delete(s.id));
+        }
+        for (const s of SIGNS)
+          if (signedIn && !signed.has(s.id) && Math.hypot(s.x - player.x, s.z - player.z) < SIGN_REACH) {
+            signed.add(s.id);
+            void fetch('/api/world/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sign: s.id }) }).catch(() => undefined);
+          }
       }
-      mist.visible = P.relics.length < RELICS.length;
+      mist.visible = P.relics.length < RELICS.length && P.secretUntil < wall;
       (mist.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(t) * 0.08;
 
       // monsters
@@ -1849,7 +2353,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         let tz = f.wander.z;
         let sp = f.m.speed * 0.35;
         const lured = decoyOn && Math.hypot(f.x - effects.decoyX, f.z - effects.decoyZ) < DECOY_REACH;
-        const chasing = !lured && player.dead <= 0 && !inTown && !ghost && !player.boat && d < (f.m.ranged ? 22 : 15) && player.y - groundHeight(player.x, player.z) < 12 && Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38;
+        const chasing = !lured && player.dead <= 0 && (!inTown || !!f.duel) && !ghost && !player.boat && d < (f.duel ? 60 : f.m.ranged ? 22 : 15) && player.y - groundHeight(player.x, player.z) < 12 && (!!f.duel || Math.hypot(f.x - f.spawn.x, f.z - f.spawn.z) < 38);
         if (chasing) {
           const keepAway = f.m.ranged ? f.m.ranged * 0.7 : 1.4 + f.m.size;
           if (d > keepAway) {
@@ -1886,7 +2390,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             f.z += (oz / od) * (min - od) * 0.5 * Math.min(1, dt * 8);
           }
         }
-        if (townAt(f.x, f.z)) {
+        if (!f.duel && townAt(f.x, f.z)) {
           f.x = f.spawn.x;
           f.z = f.spawn.z;
         }
@@ -1963,7 +2467,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           f.av.legL.rotation.x = walkingF ? Math.sin(t * 8 + f.x) * 0.6 : 0;
           f.av.legR.rotation.x = walkingF ? -Math.sin(t * 8 + f.x) * 0.6 : 0;
         }
-        f.av.group.position.set(f.x, groundHeight(f.x, f.z), f.z);
+        f.av.group.position.set(f.x, f.p.y ?? groundHeight(f.x, f.z), f.z);
         if (f.bubble && wall > f.bubbleUntil) {
           f.av.group.remove(f.bubble);
           f.bubble = null;
@@ -1981,6 +2485,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         }
       }
       updateRaids(dt, t);
+      updateHazards(dt);
 
       // other players: drawn smoothly between their updates
       for (const r of remotes.values()) {
@@ -1996,7 +2501,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         r.avatar.legL.rotation.x = moving ? Math.sin(t * 11) * 0.8 : 0;
         r.avatar.legR.rotation.x = moving ? -Math.sin(t * 11) * 0.8 : 0;
         r.gear.update(t, r.avatar.group.position.y > groundHeight(r.x, r.z) + 2.2 && r.avatar.group.position.y > SEA_LEVEL + 1.5, false);
-        r.tag.set(r.name, `Lv ${r.level}${r.pvp ? ' · PvP' : ''}`, r.hp / Math.max(1, r.maxHp), r.pvp ? '#fca5a5' : '#ffffff');
+        const rt = r.team ? TEAM_BY_ID.get(r.team as never) : null;
+        r.tag.set(`${rt ? rt.icon + ' ' : ''}${r.name}`, `Lv ${r.level}${r.pvp ? ' · PvP' : ''}`, r.hp / Math.max(1, r.maxHp), r.pvp ? '#fca5a5' : rt ? rt.color : '#ffffff');
         if (r.bubble && wall > r.bubbleUntil) {
           r.avatar.group.remove(r.bubble);
           r.bubble = null;
@@ -2010,7 +2516,19 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         b.mesh.position.x += b.vx * dt;
         b.mesh.position.y += b.vy * dt;
         b.mesh.position.z += b.vz * dt;
-        (b.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, b.life / b.max);
+        b.mesh.rotation.x += b.spin * dt;
+        b.mesh.rotation.z += b.spin * 0.7 * dt;
+        // bounce off the ground, losing speed each time
+        const floorY = Math.max(groundHeight(b.mesh.position.x, b.mesh.position.z), SEA_LEVEL) + 0.15;
+        if (b.mesh.position.y < floorY && b.vy < 0) {
+          b.mesh.position.y = floorY;
+          b.vy = -b.vy * 0.4;
+          b.vx *= 0.6;
+          b.vz *= 0.6;
+          b.spin *= 0.5;
+        }
+        b.mesh.scale.setScalar(b.size * Math.min(1, b.life / 0.4));
+        (b.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, Math.min(1, b.life / 0.5));
         if (b.life <= 0) {
           scene.remove(b.mesh);
           (b.mesh.material as THREE.Material).dispose();
@@ -2037,7 +2555,14 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
 
       const camDist = player.flying ? 14 : player.boat ? 15 : 11;
       tmp.set(player.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist, player.y + 2.5 + Math.sin(camPitch) * camDist, player.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist);
-      tmp.y = Math.max(tmp.y, groundHeight(tmp.x, tmp.z) + 1.2, SEA_LEVEL + 1);
+      const underSea = inDome(player.x, player.z) && player.y < SEA_LEVEL - 1;
+      tmp.y = Math.max(tmp.y, groundHeight(tmp.x, tmp.z) + 1.2, underSea ? -Infinity : SEA_LEVEL + 1);
+      if (underSea !== wasUnderSea) {
+        wasUnderSea = underSea;
+        (scene.background as THREE.Color).set(underSea ? '#0c4a6e' : '#7dd3fc');
+        (scene.fog as THREE.Fog).color.set(underSea ? '#155e75' : '#bae6fd');
+        (scene.fog as THREE.Fog).far = underSea ? 120 : 260;
+      }
       camera.position.lerp(tmp, Math.min(1, dt * 10));
       if (shakeAmt > 0.01) {
         camera.position.x += (Math.random() - 0.5) * shakeAmt;
@@ -2053,11 +2578,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       if (now - hudAt > 100) {
         hudAt = now;
         const lv = level();
-        myTag.set(meName, `Lv ${lv}${player.pvp ? ' · PvP' : ''}`, player.hp / Math.max(1, player.max), player.pvp ? '#fca5a5' : '#fde68a');
+        const mt = myTeam ? TEAM_BY_ID.get(myTeam as never) : null;
+        myTag.set(`${mt ? mt.icon + ' ' : ''}${meName}`, `Lv ${lv}${player.pvp ? ' · PvP' : ''}`, player.hp / Math.max(1, player.max), player.pvp ? '#fca5a5' : mt ? mt.color : '#fde68a');
         let action: string | null = null;
         const n = nearestNpc();
         const person = n ? null : nearestPerson();
         if (n) action = `${NPC_INFO[n.kind].icon} Talk to ${n.name}`;
+        else if (!person && nearestSign()) action = `📜 Guestbook: ${nearestSign()!.name}`;
         else if (person) action = person.p.role === 'master' && signedIn && !P.met.includes(person.p.id) ? `★ Meet ${person.p.name} (+🪙${MASTER_REWARD.coins})` : `💬 Talk to ${person.p.name}`;
         else if (atShrine()) action = '✨ Claim the Secret Isle';
         else {
@@ -2112,6 +2639,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     raf = requestAnimationFrame(frame);
 
     return () => {
+      gone = true;
       cancelAnimationFrame(raf);
       timers.forEach((id) => window.clearInterval(id));
       window.removeEventListener('pagehide', onHide);
@@ -2248,6 +2776,27 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             <button onClick={toggleFull} title="Fullscreen">
               {full ? '🗗' : '⛶'}
             </button>
+            <button onClick={() => ctl.current?.recall()} title="Go home: your house, or the starting island">
+              🏠
+            </button>
+            <button onClick={() => setPanel('team')} title="Teams Battle">
+              🏆
+            </button>
+            {prog.tier && (
+              <button
+                onClick={() => {
+                  setPanel('admin');
+                  setNote(null);
+                  fetch('/api/world/admin', { cache: 'no-store' })
+                    .then((r) => r.json())
+                    .then((d) => setAdminData(d))
+                    .catch(() => undefined);
+                }}
+                title="Admin tools"
+              >
+                👑
+              </button>
+            )}
             <button onClick={onChangeHero} title="Change hero">
               ⇄
             </button>
@@ -2279,10 +2828,15 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         </button>
         {chatOpen && (
           <>
-            <ul>
-              {chat.slice(-6).map((l) => (
+            <ul ref={chatListRef}>
+              {chat.map((l) => (
                 <li key={l.id} className={l.mine ? 'mine' : ''}>
                   <b>{l.name}:</b> {l.body}
+                  {atLeast(prog.tier, 'admin') && (
+                    <button type="button" className="world-chat-del" title="Delete this message (admins)" aria-label="Delete message" onClick={() => ctl.current?.deleteChat(l.id)}>
+                      ✕
+                    </button>
+                  )}
                 </li>
               ))}
               {chat.length === 0 && <li className="gacha-fine">No messages yet. Say hi!</li>}
@@ -2384,6 +2938,291 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       </div>
       <p className="world-help">WASD move · Space jump (again in the air to fly; hold to go up) · Shift drop (refills stamina) · Click/F attack · R special · G dash · V shockwave · C ultimate · X fly · 1-5 cards · E talk · Enter chat · L stats · M map · B monsters · I cards · Q/←/→ or right-drag turns the camera</p>
 
+
+      {teams && (
+        <div className="world-teambar" aria-label="Teams Battle scores">
+          {TEAMS.map((tm) => {
+            const s = teams.teams.find((x) => x.id === tm.id);
+            return (
+              <span key={tm.id} style={{ borderColor: tm.color, background: teams.mine?.team === tm.id ? tm.color + '55' : undefined }} title={`${tm.name}: ${s?.members ?? 0} players`}>
+                {tm.icon} {(s?.points ?? 0).toLocaleString()}
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {panel === 'team' && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>🏆 Teams Battle{teams ? ` · season ${teams.event.season}` : ''}</h2>
+            <small>Join a team and everything you do scores for it: monsters, raid bosses, hits on other teams, relics, masters, jobs and secrets.</small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          {note && <p className={note.ok ? 'event-ok' : 'event-error'}>{note.text}</p>}
+          {teams && !teams.ready && <p className="event-error">Teams Battle isn’t set up yet: the site owner has to run the new SQL.</p>}
+          <div className="world-cards">
+            {TEAMS.map((tm) => {
+              const s = teams?.teams.find((x) => x.id === tm.id);
+              const mine = teams?.mine?.team === tm.id;
+              return (
+                <article key={tm.id} className="world-card" style={{ borderColor: tm.color }}>
+                  <header style={{ background: tm.color }}>
+                    <b>
+                      {tm.icon} {tm.name}
+                    </b>
+                    <small>{(s?.points ?? 0).toLocaleString()} pts</small>
+                  </header>
+                  <p>“{tm.motto}”</p>
+                  <small>{s?.members ?? 0} players</small>
+                  {mine ? (
+                    <b>✔ Your team ({teams?.mine?.points.toLocaleString()} pts from you)</b>
+                  ) : !teams?.mine && teams?.event.active ? (
+                    <button
+                      className="ability-btn"
+                      onClick={() =>
+                        ctl.current
+                          ?.joinTeam(tm.id)
+                          .then((m) => setNote({ ok: true, text: m }))
+                          .catch((e) => setNote({ ok: false, text: e instanceof Error ? e.message : 'Couldn’t join.' }))
+                      }
+                    >
+                      Join {tm.name}
+                    </button>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+          {teams && teams.top.length > 0 && (
+            <>
+              <h3>Top players</h3>
+              <ol>
+                {teams.top.map((p, i) => (
+                  <li key={i}>
+                    {TEAM_BY_ID.get(p.team as never)?.icon} <b>{p.name}</b>: {p.points.toLocaleString()}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
+      )}
+      {panel === 'visitors' && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>📜 {visitors?.sign || 'Guestbook'}</h2>
+            <small>{visitors ? `${visitors.count} player${visitors.count === 1 ? '' : 's'} have been here` : 'Reading the guestbook…'}</small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          {visitors && visitors.ready === false && <p className="event-error">Guestbooks aren’t set up yet: the site owner has to run the new SQL.</p>}
+          <ul className="world-visitors">
+            {(visitors?.visitors ?? []).map((v, i) => (
+              <li key={i} className={v.me ? 'mine' : ''}>
+                <b>{v.name}</b> <small>{new Date(v.at).toLocaleString()}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {panel === 'talk' && talk && (
+        <div className="world-panel world-talk">
+          <div className="world-panel-head">
+            <h2>
+              {talk.icon} {talk.name}
+            </h2>
+            <small>{talk.title}</small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Goodbye
+            </button>
+          </div>
+          {talkNote && <p className="world-talk-line">“{talkNote}”</p>}
+          <div className="world-talk-options">
+            {(() => {
+              const go = (what: string, extra?: Record<string, unknown>) =>
+                ctl.current
+                  ?.talkDo(talk, what, extra)
+                  .then((m) => m && setTalkNote(m))
+                  .catch((e) => setTalkNote(e instanceof Error ? e.message : 'Hmm?'));
+              const day = dayOf(Date.now());
+              const job = talk.role === 'master' ? null : jobFor(talk, day);
+              const taken = prog.quests[talk.id];
+              const doneToday = prog.questsDone.includes(`${talk.id}:${day}`);
+              const foods = talk.role === 'master' ? [] : FOODS_BY_ROLE[talk.role] ?? [];
+              return (
+                <>
+                  <button className="ability-btn story-skip" onClick={() => go('chat')}>
+                    💬 What’s new?
+                  </button>
+                  {job && !doneToday && (!taken || taken.day !== day) && (
+                    <button className="ability-btn" disabled={!me} onClick={() => go('jobTake')}>
+                      📋 Any work? (beat {job.need} × {MONSTER_BY_ID.get(job.monster)?.name}: 🪙{job.coins}, {job.xp} XP)
+                    </button>
+                  )}
+                  {job && taken && taken.day === day && !doneToday && (
+                    <button className="ability-btn" disabled={!me} onClick={() => go('jobClaim')}>
+                      ✅ I’ve done it! ({Math.max(0, Math.min(taken.need, (prog.kills[taken.monster] ?? 0) - taken.base))}/{taken.need})
+                    </button>
+                  )}
+                  {doneToday && <small>✔ You’ve done their job today.</small>}
+                  {foods.map((id) => (
+                    <button key={id} className="ability-btn story-skip" disabled={!me || prog.coins < FOODS[id].price} onClick={() => go('food', { food: id })}>
+                      {FOODS[id].icon} Buy {FOODS[id].name} (🪙{FOODS[id].price}): {FOODS[id].blurb}
+                    </button>
+                  ))}
+                  {talk.role !== 'master' && SPAR_ROLES.includes(talk.role) && (
+                    <button className="ability-btn" disabled={!me || prog.coins < SPAR_PRICE} onClick={() => go('spar')}>
+                      ⚔ Find me a fighter to duel (🪙{SPAR_PRICE})
+                    </button>
+                  )}
+                  {['explorer', 'scholar', 'hermit', 'traveller', 'elder', 'master'].includes(talk.role) && (
+                    <button className="ability-btn story-skip" onClick={() => go('secret')}>
+                      🗝 Know any secrets?
+                    </button>
+                  )}
+                  {['sailor', 'fisher', 'guard', 'traveller', 'explorer', 'merchant'].includes(talk.role) && (
+                    <button className="ability-btn story-skip" onClick={() => go('directions')}>
+                      🧭 Where should I go?
+                    </button>
+                  )}
+                  {(talk.role === 'bard' || talk.role === 'dancer') && (
+                    <button className="ability-btn story-skip" onClick={() => go('song')}>
+                      🎻 Play me a song
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+      {panel === 'admin' && prog.tier && (
+        <div className="world-panel">
+          <div className="world-panel-head">
+            <h2>👑 Island admin</h2>
+            <small>{adminData ? `You are ${adminData.tier}` : 'Loading…'}</small>
+            <button className="ability-btn story-skip" onClick={() => setPanel(null)}>
+              ✕ Close
+            </button>
+          </div>
+          {note && <p className={note.ok ? 'event-ok' : 'event-error'}>{note.text}</p>}
+          {(() => {
+            const doIt = (body: Record<string, unknown>) =>
+              ctl.current
+                ?.admin(body)
+                .then((m) => {
+                  setNote({ ok: true, text: m });
+                  return fetch('/api/world/admin', { cache: 'no-store' })
+                    .then((r) => r.json())
+                    .then((d) => setAdminData(d));
+                })
+                .catch((e) => setNote({ ok: false, text: e instanceof Error ? e.message : 'That didn’t work.' }));
+            const co = atLeast(prog.tier, 'co');
+            return (
+              <>
+                <h3>Who can play on the island</h3>
+                <p className="gacha-fine">Admins can always play. Let other players in by username or #ID.</p>
+                <p>
+                  <input value={adminWho} onChange={(e) => setAdminWho(e.target.value)} placeholder="username or #ID" maxLength={40} aria-label="Player" />{' '}
+                  <button className="ability-btn" disabled={!adminWho.trim()} onClick={() => doIt({ action: 'grant', player: adminWho })}>
+                    Let in
+                  </button>{' '}
+                  <button className="ability-btn story-skip" disabled={!adminWho.trim()} onClick={() => doIt({ action: 'revoke', player: adminWho })}>
+                    Take off
+                  </button>
+                </p>
+                {adminData && !adminData.ready && <p className="event-error">The access list needs the new SQL (world_access).</p>}
+                <ul className="world-visitors">
+                  {(adminData?.access ?? []).map((a) => (
+                    <li key={a.id}>
+                      <b>{a.name}</b>{' '}
+                      <button className="world-chat-del" onClick={() => doIt({ action: 'revoke', player: a.id })} aria-label={`Take ${a.name} off`}>
+                        ✕
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {co && (
+                  <>
+                    <h3>Teleport</h3>
+                    <p>
+                      <button className="ability-btn" onClick={() => doIt({ action: 'teleport', target: 'me', to: { secret: true } })}>
+                        ✨ Take me to the Secret Isle
+                      </button>{' '}
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) doIt({ action: 'teleport', target: 'me', to: { town: e.target.value } });
+                          e.target.value = '';
+                        }}
+                        aria-label="Teleport me to a town"
+                      >
+                        <option value="">Teleport me to a town…</option>
+                        {TOWNS.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </p>
+                    <ul className="world-visitors">
+                      {(adminData?.online ?? []).map((p) => (
+                        <li key={p.id}>
+                          <b>{p.name}</b> <small>({p.x}, {p.z})</small>{' '}
+                          {p.id !== meId && (
+                            <>
+                              <button className="ability-btn story-skip" onClick={() => doIt({ action: 'teleport', target: 'me', to: { player: p.id } })}>
+                                Go to them
+                              </button>{' '}
+                              <button className="ability-btn story-skip" onClick={() => doIt({ action: 'teleport', target: p.id, to: { player: meId } })}>
+                                Bring them here
+                              </button>{' '}
+                              <button className="ability-btn story-skip" onClick={() => doIt({ action: 'teleport', target: p.id, to: { town: TOWNS[0].id } })}>
+                                Send to {TOWNS[0].name}
+                              </button>{' '}
+                              <button className="ability-btn story-skip" onClick={() => doIt({ action: 'pass', target: p.id })}>
+                                Give a Secret Isle pass
+                              </button>
+                            </>
+                          )}
+                        </li>
+                      ))}
+                      {(adminData?.online ?? []).length === 0 && <li className="gacha-fine">Nobody else is on the island right now.</li>}
+                    </ul>
+                    <h3>A one-time Secret Isle pass</h3>
+                    <p>
+                      <button className="ability-btn" onClick={() => doIt({ action: 'pass', target: 'me' })}>
+                        ✨ Give myself a pass
+                      </button>{' '}
+                      <button className="ability-btn story-skip" disabled={!adminWho.trim()} onClick={() => doIt({ action: 'pass', target: adminWho })}>
+                        Give {adminWho.trim() || 'the player above'} a pass
+                      </button>
+                    </p>
+                    <h3>Give myself island currencies</h3>
+                    <p>
+                      🪙 <input type="number" min={0} value={adminGive.coins} onChange={(e) => setAdminGive({ ...adminGive, coins: Number(e.target.value) })} aria-label="Coins" style={{ width: '7rem' }} /> 💠{' '}
+                      <input type="number" min={0} value={adminGive.crystals} onChange={(e) => setAdminGive({ ...adminGive, crystals: Number(e.target.value) })} aria-label="Mastery Crystals" style={{ width: '6rem' }} />{' '}
+                      <button className="ability-btn" onClick={() => doIt({ action: 'give', coins: adminGive.coins, crystals: adminGive.crystals })}>
+                        Give
+                      </button>
+                    </p>
+                    <h3>Teams Battle</h3>
+                    <p>
+                      Season {adminData?.event.season ?? 1}{' '}
+                      <button className="ability-btn story-skip" onClick={() => doIt({ action: 'season' })}>
+                        Start a new season (scores reset, everyone picks again)
+                      </button>
+                    </p>
+                  </>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      )}
       {panel === 'map' && state && <WorldMap seen={state.seen} me={state} others={state.others} house={state.house} mode="map" secret={prog.relics.length >= RELICS.length} onClose={() => setPanel(null)} />}
       {panel === 'warp' && (
         <div className="world-panel">
@@ -2498,6 +3337,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
               );
             })}
           </div>
+          {prog.secretPasses > 0 && (
+            <p>
+              <button className="ability-btn" onClick={() => ctl.current?.usePass()}>
+                ✨ Use a Secret Isle pass ({prog.secretPasses} left)
+              </button>
+            </p>
+          )}
           <h3>Secret quest</h3>
           <p className="gacha-fine">
             {prog.secretDone

@@ -1,10 +1,10 @@
-import { SEA_LEVEL, TIER_INFO, type TownPlace, groundHeight, portOf } from './atlas';
+import { ISLAND_BY_ID, ISLANDS, SEA_LEVEL, TIER_INFO, type TownPlace, cultureAt, groundHeight, portOf } from './atlas';
 
 // What's in each town, and where: shared by the drawing (builders) and the bumping-into (solids), so they always
 // match. Cities have a fountain, a market, walls and lamps; towns a well and a few stalls; villages a fire pit, hay
 // and fences. Towns by the sea have a pier with boats, and cities by the sea a lighthouse.
 
-export type FeatureKind = 'fountain' | 'stall' | 'well' | 'firepit' | 'lamp' | 'wall' | 'obelisk' | 'hay' | 'fence' | 'crate' | 'pier' | 'post' | 'boat' | 'lighthouse';
+export type FeatureKind = 'fountain' | 'stall' | 'well' | 'firepit' | 'lamp' | 'wall' | 'obelisk' | 'hay' | 'fence' | 'crate' | 'pier' | 'post' | 'boat' | 'lighthouse' | 'clocktower' | 'billboard' | 'road' | 'windmill' | 'watertower' | 'bench';
 export interface Feature {
   kind: FeatureKind;
   x: number;
@@ -17,7 +17,18 @@ export interface Feature {
   color?: string;
   solid?: boolean; // you bump into it / stand on it
 }
-export const HOUSE_HEIGHT = { city: 5.5, town: 3, village: 3 };
+// Houses are built in the style of the island's people; cities mix in tall apartment blocks.
+export type HouseStyle = 'adobe' | 'cabin' | 'stilt' | 'pagoda' | 'hut' | 'bungalow' | 'stone' | 'cottage' | 'apartment';
+const STYLE_OF_CULTURE = { desert: 'adobe', north: 'cabin', jungle: 'stilt', blossom: 'pagoda', savanna: 'hut', reef: 'bungalow', fire: 'stone', meadow: 'cottage' } as const;
+const STYLE_HEIGHT: Record<HouseStyle, number> = { adobe: 3.2, cabin: 3, stilt: 4.6, pagoda: 4, hut: 2.8, bungalow: 2.8, stone: 3.5, cottage: 3, apartment: 9 };
+export function houseStyle(town: TownPlace, i: number): HouseStyle {
+  if (town.tier === 'city' && i % 2 === 0) return 'apartment';
+  return STYLE_OF_CULTURE[cultureAt(ISLAND_BY_ID.get(town.island) ?? ISLANDS[0])];
+}
+export function houseHeight(town: TownPlace, i: number): number {
+  const style = houseStyle(town, i);
+  return style === 'apartment' ? STYLE_HEIGHT.apartment + (i % 3) * 2.5 : STYLE_HEIGHT[style];
+}
 export const PIER_DECK = SEA_LEVEL + 1.1;
 const STALL_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
 
@@ -33,12 +44,27 @@ export function layoutOf(town: TownPlace): Feature[] {
   // the middle
   if (town.tier === 'city') {
     add({ kind: 'fountain', x: town.x, z: town.z, yaw: 0, w: 4.4, d: 4.4, h: 0.9, solid: true });
-    const o = at(4.2, 2.3);
-    add({ kind: 'obelisk', x: o.x, z: o.z, yaw: 0, w: 1.2, d: 1.2, h: 6, solid: true });
+    const o = at(5.5, 2.3);
+    add({ kind: 'clocktower', x: o.x, z: o.z, yaw: 2.3, w: 3.2, d: 3.2, h: 16, solid: true });
+    // a ring road between the market and the houses
+    add({ kind: 'road', x: town.x, z: town.z, yaw: 0, w: info.ring - 3.2, d: info.ring - 5.4, h: 0.06 });
+    for (let i = 0; i < 3; i++) {
+      const b = at(info.ring + 3.6, (i / 3) * Math.PI * 2 + 1.1);
+      add({ kind: 'billboard', x: b.x, z: b.z, yaw: -((i / 3) * Math.PI * 2 + 1.1), w: 0.3, d: 4, h: 4.2, color: ['#f472b6', '#38bdf8', '#facc15'][i] });
+    }
+    for (let i = 0; i < 4; i++) {
+      const b = at(info.npcRing + 2.2, (i / 4) * Math.PI * 2 + 0.9);
+      add({ kind: 'bench', x: b.x, z: b.z, yaw: -((i / 4) * Math.PI * 2 + 0.9), w: 0.6, d: 2, h: 0.5 });
+    }
   } else if (town.tier === 'town') {
     add({ kind: 'firepit', x: town.x, z: town.z, yaw: 0, w: 2, d: 2, h: 0.4, solid: true });
     const w = at(3.6, 2.6);
     add({ kind: 'well', x: w.x, z: w.z, yaw: 0, w: 2, d: 2, h: 1.1, solid: true });
+    // a windmill on the farmland islands, a water tower elsewhere
+    const culture = cultureAt(ISLAND_BY_ID.get(town.island) ?? ISLANDS[0]);
+    const m = at(info.ring + 4.2, 4.1);
+    if (culture === 'meadow' || culture === 'savanna') add({ kind: 'windmill', x: m.x, z: m.z, yaw: 4.1, w: 3, d: 3, h: 9, solid: true });
+    else add({ kind: 'watertower', x: m.x, z: m.z, yaw: 0, w: 3, d: 3, h: 8, solid: true });
   } else {
     add({ kind: 'firepit', x: town.x, z: town.z, yaw: 0, w: 2, d: 2, h: 0.4, solid: true });
   }

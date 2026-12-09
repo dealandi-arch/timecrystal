@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
-import { requireSession } from '../../../../lib/collectionServer';
-import { loadWorld, levelOfWorld } from '../../../../lib/worldServer';
+import { loadWorld, levelOfWorld, requireWorld } from '../../../../lib/worldServer';
 import { HOUSE_BY_ID } from '../../../../components/world/atlas';
 
 export const dynamic = 'force-dynamic';
@@ -21,14 +20,14 @@ async function everyone(me: string) {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const out = await everyone(auth.profileId);
   return out ? NextResponse.json(out) : notReady();
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);

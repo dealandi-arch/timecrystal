@@ -145,7 +145,24 @@ export const SECRET_ISLAND: Island = (() => {
 })();
 export const SECRET_MIST = SECRET_ISLAND.r * 1.7; // the mist that keeps you out
 export const SECRET_SHRINE = { x: SECRET_ISLAND.x, z: SECRET_ISLAND.z + SECRET_ISLAND.r * 0.35 };
-export const ALL_ISLANDS: Island[] = [...ISLANDS, SECRET_ISLAND];
+// ----- built islands: an island with strange rules, a floating island in the sky and a dome under the sea -----
+function openSea(seed: number, r: number, avoid: { x: number; z: number; r: number }[]): { x: number; z: number } {
+  const random = rngFrom(seed);
+  for (let k = 0; k < 4000; k++) {
+    const x = Math.round((random() * 2 - 1) * (WORLD_HALF - r - 250));
+    const z = Math.round((random() * 2 - 1) * (WORLD_HALF - r - 250));
+    if ([...ISLANDS, SECRET_ISLAND, ...avoid].every((o) => Math.hypot(o.x - x, o.z - z) > (o.r + r) * 1.3 + 220)) return { x, z };
+  }
+  return { x: 0, z: WORLD_HALF - 300 };
+}
+export const BOUNCE_ISLAND: Island = { id: 'bouncia', name: 'Bouncia', ...openSea(31, 72, []), r: 72, size: 'medium', core: 'meadow', mid: 'cherry', profile: 'hills', amp: 2.5, seed: 120, blurb: 'Low gravity, bounce pads and speed tiles: nothing here follows the rules.' };
+export const SKY_ISLAND = { id: 'aetheria', name: 'Aetheria', ...openSea(57, 60, [BOUNCE_ISLAND]), r: 46, top: 58, blurb: 'An island floating high in the sky. Fly up, or find the portal.' };
+export const DOME = { id: 'abyssia', name: 'Abyssia', ...openSea(83, 50, [BOUNCE_ISLAND, { ...SKY_ISLAND, r: 60 }]), r: 40, floor: -14, blurb: 'A city under the sea, inside a glass dome. Dive in.' };
+export const inDome = (x: number, z: number) => Math.hypot(x - DOME.x, z - DOME.z) < DOME.r;
+export const onSkyIsland = (x: number, z: number) => Math.hypot(x - SKY_ISLAND.x, z - SKY_ISLAND.z) < SKY_ISLAND.r;
+// what's strange about where you stand: low gravity on Bouncia
+export const gravityAt = (x: number, z: number) => (Math.hypot(x - BOUNCE_ISLAND.x, z - BOUNCE_ISLAND.z) < BOUNCE_ISLAND.r * 1.05 ? 0.35 : 1);
+export const ALL_ISLANDS: Island[] = [...ISLANDS, SECRET_ISLAND, BOUNCE_ISLAND];
 // The three relics, hidden on three islands. They only glow when you're close.
 export const RELICS = [
   { id: 'ember', name: 'Ember Relic', island: 'emberpeak' },
@@ -325,7 +342,11 @@ function landmarkSpot(i: Island) {
 }
 export function groundHeight(x: number, z: number): number {
   const spot = islandAt(x, z);
-  if (!spot) return -3;
+  if (!spot) {
+    // the bowl of sea floor inside the dome
+    const d = Math.hypot(x - DOME.x, z - DOME.z);
+    return d < DOME.r ? DOME.floor + (-3 - DOME.floor) * smooth(DOME.r - 8, DOME.r, d) : -3;
+  }
   let h = rawHeight(x, z, spot);
   const { island } = spot;
   if (island.landmark && spot.t < 1) {
@@ -386,7 +407,7 @@ function rawHeight(x: number, z: number, spot: { island: Island; t: number }): n
 
 export function biomeAt(x: number, z: number): BiomeId | null {
   const spot = islandAt(x, z);
-  if (!spot || spot.t >= 1.02) return null;
+  if (!spot || spot.t >= 1.02) return inDome(x, z) ? 'reef' : null;
   const { island, t } = spot;
   if (island.profile === 'atoll') return t < 0.6 ? 'reef' : t > 0.9 ? 'beach' : 'reef';
   if (t > 0.86) return 'beach';
@@ -505,7 +526,35 @@ export const NPC_INFO: Record<NpcKind, { title: string; icon: string; names: str
   sky: { title: 'Sky Trainer', icon: '🪽', names: ['Aero', 'Skye', 'Gale', 'Zephyr'], color: '#7dd3fc', line: 'Want to fly further and faster? I can train your Flight skill.' },
   harbor: { title: 'Harbor Master', icon: '⚓', names: ['Morgan', 'Drake', 'Coral', 'Marlo'], color: '#0369a1', line: 'Ships in, ships out. Need a boat? I sell them too, for the same eye-watering price.' },
 };
-export const NPC_KINDS = (Object.keys(NPC_INFO) as NpcKind[]).filter((k) => k !== 'harbor'); // in every town
+export const NPC_KINDS = (Object.keys(NPC_INFO) as NpcKind[]).filter((k) => k !== 'harbor');
+// Not every place has every kind of townsperson: cities have them all, towns most, villages only the basics.
+export function kindsFor(town: TownPlace): NpcKind[] {
+  if (town.tier === 'city') return NPC_KINDS;
+  if (town.tier === 'village') return ['shop', 'healer', 'guide', 'bounty', 'sky'];
+  const extra: NpcKind[] = town.name.length % 2 ? ['tailor'] : ['cards'];
+  return ['shop', 'navigator', 'healer', 'smith', 'bounty', 'guide', 'sky', ...extra];
+}
+// Each island has its own culture, and its people have names to match.
+export type Culture = 'desert' | 'north' | 'jungle' | 'blossom' | 'savanna' | 'reef' | 'fire' | 'meadow';
+export const CULTURE_OF: Record<BiomeId, Culture> = { desert: 'desert', badlands: 'desert', snow: 'north', mountain: 'north', jungle: 'jungle', swamp: 'jungle', cherry: 'blossom', savanna: 'savanna', reef: 'reef', beach: 'reef', volcano: 'fire', plains: 'meadow', meadow: 'meadow', forest: 'meadow' };
+export const CULTURE_NAMES: Record<Culture, { first: string[]; last: string[] }> = {
+  desert: { first: 'Amir Layla Karim Nadia Samir Yasmin Tariq Zahra Omar Farah Rami Salma Idris Noor Hakim Leila Faris Rania Malik Dalia Yusuf Amira Zaid Huda'.split(' '), last: 'Haddad Nasser Saleh Farouk Rahman Aziz Khalil Mansour Qasim Sabri Darwish Jabari'.split(' ') },
+  north: { first: 'Bjorn Astrid Leif Sigrid Ingrid Erik Freya Ragnar Solveig Torvald Hilde Gunnar Liv Ylva Halvard Runa Sten Elin Arvid Dagny Knut Saga Odd Tove'.split(' '), last: 'Frostvik Halvorsen Lund Berg Strand Dahl Eklund Moen Sjoberg Vik Holm Nygard'.split(' ') },
+  jungle: { first: 'Kai Moana Tama Leilani Koa Malia Ikaika Nalani Kofi Ama Ayo Zola Tane Hina Rua Ari Oba Nia Tavi Sefa Iolo Kamea Pele Mahina'.split(' '), last: 'Vaimoana Tavita Nakoa Okafor Mensah Kealoha Ruatahi Adeyemi Mahoe Tapu Boateng Kanoa'.split(' ') },
+  blossom: { first: 'Haru Sakura Ren Yui Sora Hina Kaito Aiko Takumi Mei Daichi Emi Kenji Yuna Riku Nanami Sho Akane Itsuki Koharu Hayato Rin Yuto Mio'.split(' '), last: 'Tanaka Hoshino Mori Sato Kimura Aoki Fujita Nakamura Ishida Kato Ono Sakai'.split(' ') },
+  savanna: { first: 'Amani Baraka Imani Jabari Neema Zawadi Juma Asha Bakari Eshe Kito Nuru Rehema Tumaini Zuri Jelani Halima Kamau Wanjiru Musa Faraji Saida Hodari Ayana'.split(' '), last: 'Mwangi Otieno Kamau Wanjiku Ndege Simba Mutua Achieng Kibet Njoroge Omondi Chege'.split(' ') },
+  reef: { first: 'Kalani Makoa Noelani Keoni Pua Kekoa Lani Malu Ikaika Mele Nohea Iolana Kanani Alika Ola Kiele Palila Kahiau Liko Nani Akoni Hoku Maile Lokelani'.split(' '), last: 'Kahale Nakamura Pahia Kealoha Makani Akana Kaleo Mahelona Kalua Nohea Palakiko Kauhane'.split(' ') },
+  fire: { first: 'Ignacio Rosa Mateo Lucia Diego Carmen Rafael Elena Joaquin Inez Marco Valentina Pablo Ines Tomas Alba Bruno Sol Hector Lola Dario Esme Luca Noa'.split(' '), last: 'Fuego Brasa Ceniza Volcan Ardiente Llamas Roca Carbon Ascua Torres Montes Rojas'.split(' ') },
+  meadow: { first: 'Rowan Ellis Bram Ivy Hazel Finn Orla Callum Briar Wren Alder Maeve Tobin Clover Hollis Rosalind Emrys Juniper Bryn Sorrel Gideon Fern Ansel Posy'.split(' '), last: 'Ashdown Thornfield Brookes Meadows Oakley Hale Fairweather Greenwood Kettle Larkspur Millbrook Whitlow'.split(' ') },
+};
+export const cultureAt = (island: Island): Culture => CULTURE_OF[island.core] ?? 'meadow';
+const cultureCounters: Partial<Record<Culture, number>> = {};
+// the next unused name in a culture (first and last names cycle at different rates, so they don't repeat)
+export function nextCultureName(culture: Culture): string {
+  const pool = CULTURE_NAMES[culture];
+  const i = (cultureCounters[culture] = (cultureCounters[culture] ?? -1) + 1);
+  return `${pool.first[i % pool.first.length]} ${pool.last[(i + Math.floor(i / pool.first.length)) % pool.last.length]}`;
+}
 // So many people that nobody shares a name.
 export const FIRST_NAMES = 'Ada Alba Alder Amos Anouk Arlo Aster Aurel Ayla Bastian Bea Bellamy Birch Blair Bodhi Bram Briar Bryn Cael Calla Cato Cedar Cleo Clem Cora Cosmo Dahlia Dane Darcy Delphine Dex Dima Dorian Eden Edda Elio Elsa Ember Emrys Enzo Esme Ezra Faye Felix Fen Fern Finch Flint Flora Florin Gaia Garnet Gideon Gil Greer Gwen Hale Halia Hazel Heath Hollis Hugo Idris Ilse Indigo Inez Iris Isak Ivo Jade Jarrah Jasper Jem Jett Jora Juniper Kael Kai Kalina Keir Kestrel Kira Kit Koa Lark Lazlo Leif Lenna Leo Liesel Linden Lior Lisette Locke Lorcan Lotte Luca Lumi Lyra Mabel Magnus Maia Malo Marek Margo Mateo Merrin Mika Milo Mina Mira Moss Nadia Nell Nico Nikita Nils Nova Nyx Oak Odile Olan Olive Onyx Orla Oro Otto Paz Pearl Perrin Petra Pia Pike Poppy Quill Quinn Rafe Raina Rhea Rio Robin Romy Rook Rosalind Rowan Rune Saffi Sage Sasha Scout Sela Seren Silas Sorrel Stellan Sunny Sven Tamsin Tarn Teo Thea Thorne Tilda Timo Tova Tully Uma Una Valen Vesna Vida Viggo Wilder Willa Wren Xan Yara Yuki Yves Zadie Zara Zeke Zinnia Zola Abel Bianca Cyrus Dolly Elian Freya Gus Harlow Imogen Jonas Kaya Linus Marlowe Nina Osric Penny Quentin Rosa Talia Ulric Vera Wes Ximena Yorick Zelda'.split(' ').filter((n, i, all) => all.indexOf(n) === i);
 export interface Npc {
@@ -516,18 +565,16 @@ export interface Npc {
   x: number;
   z: number;
 }
-let nameAt = 0;
-// a step that shares no factor with the list size, so every name comes up once before any repeats
-const NAME_STEP = [101, 103, 107, 109, 113].find((p) => FIRST_NAMES.length % p !== 0) ?? 1;
-const nextName = () => FIRST_NAMES[(nameAt++ * NAME_STEP) % FIRST_NAMES.length];
 export const NPCS: Npc[] = TOWNS.flatMap((town) => {
   const ring = TIER_INFO[town.tier].npcRing;
-  const list: Npc[] = NPC_KINDS.map((kind, i) => {
-    const a = (i / NPC_KINDS.length) * Math.PI * 2 + 0.2;
-    return { id: `${town.id}:${kind}`, kind, name: `${nextName()} the ${NPC_INFO[kind].title}`, town: town.id, x: town.x + Math.cos(a) * ring, z: town.z + Math.sin(a) * ring };
+  const culture = cultureAt(ISLAND_BY_ID.get(town.island) ?? ISLANDS[0]);
+  const kinds = kindsFor(town);
+  const list: Npc[] = kinds.map((kind, i) => {
+    const a = (i / kinds.length) * Math.PI * 2 + 0.2;
+    return { id: `${town.id}:${kind}`, kind, name: `${nextCultureName(culture)} the ${NPC_INFO[kind].title}`, town: town.id, x: town.x + Math.cos(a) * ring, z: town.z + Math.sin(a) * ring };
   });
   const port = portOf(town);
-  if (port) list.push({ id: `${town.id}:harbor`, kind: 'harbor', name: `${nextName()} the ${NPC_INFO.harbor.title}`, town: town.id, x: port.x - Math.sin(port.yaw) * 3 + Math.cos(port.yaw) * 3, z: port.z - Math.cos(port.yaw) * 3 - Math.sin(port.yaw) * 3 });
+  if (port) list.push({ id: `${town.id}:harbor`, kind: 'harbor', name: `${nextCultureName(culture)} the ${NPC_INFO.harbor.title}`, town: town.id, x: port.x - Math.sin(port.yaw) * 3 + Math.cos(port.yaw) * 3, z: port.z - Math.cos(port.yaw) * 3 - Math.sin(port.yaw) * 3 });
   return list;
 });
 export const NPC_REACH = 5;

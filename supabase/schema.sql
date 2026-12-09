@@ -511,3 +511,63 @@ create table if not exists world_raids (
   damage jsonb not null default '{}'::jsonb
 );
 alter table world_raids enable row level security;
+
+-- Update 33: the Island is invite-only, Teams Battle, guestbooks (safe to re-run).
+create table if not exists world_access (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  granted_by text,
+  at timestamptz not null default now()
+);
+create table if not exists world_settings (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb
+);
+create table if not exists world_teams (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  team text not null,
+  points int not null default 0,
+  season int not null default 1,
+  name text not null default ''
+);
+create table if not exists world_visits (
+  sign_id text not null,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  name text not null default '',
+  at timestamptz not null default now(),
+  primary key (sign_id, profile_id)
+);
+alter table world_access enable row level security;
+alter table world_settings enable row level security;
+alter table world_teams enable row level security;
+alter table world_visits enable row level security;
+
+-- Nations: a shared map game.
+create table if not exists nations_players (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  name text not null default '',
+  nation text not null,
+  day int not null default 0,
+  used int not null default 0,
+  deeds int not null default 0,
+  festival_day int not null default -1,
+  joined_at timestamptz not null default now(),
+  last_seen timestamptz not null default now()
+);
+create table if not exists nations_state (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  v int not null default 1
+);
+create table if not exists nations_feed (
+  id bigserial primary key,
+  profile_id text,
+  name text not null default '',
+  nation text not null default '',
+  kind text not null default '',
+  text text not null,
+  at timestamptz not null default now()
+);
+create index if not exists nations_feed_recent on nations_feed (id desc);
+alter table nations_players enable row level security;
+alter table nations_state enable row level security;
+alter table nations_feed enable row level security;

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
-import { requireSession } from '../../../../lib/collectionServer';
-import { type Effects, loadWorld, saveWorld } from '../../../../lib/worldServer';
+import { type Effects, loadWorld, saveWorld, requireWorld } from '../../../../lib/worldServer';
 import { HOUSE_BY_ID, TOWNS, cellOf, decodeSeen, isSeen } from '../../../../components/world/atlas';
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, SPAWN_LIFE_MS, SPAWN_TARGET, type Spawned, pickItem, randomSpot, usesOf } from '../../../../components/world/items';
 
@@ -75,7 +74,7 @@ async function keepSpawns(all: Owner[]): Promise<SpawnRow[] | null> {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const all = await owners();
   if (!all) return notReady();
@@ -91,7 +90,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);

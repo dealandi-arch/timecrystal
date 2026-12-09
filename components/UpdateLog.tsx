@@ -5,12 +5,42 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
-export const CURRENT_UPDATE = '32';
+export const CURRENT_UPDATE = '33';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string }[] = [
   // Newest first. Every update gets an entry here and a bump of CURRENT_UPDATE above.
+  {
+    icon: '🗺',
+    title: 'New game: Nations',
+    text: 'One shared map for everyone, live. Join Konavolo, Nakinea, Halvah, Yore or East Yre and do your deeds each day: build cities, trade with neighbours, defend, explore and throw festivals. In Konavolo, trading from Okofaar in the south and defending Rahafaar in the north count double. Everyone’s exploring adds up and uncovers the map, and at 300 the storms round the island of Shravea clear. A live feed shows what everyone is doing, and you get a notification when your city grows.',
+    href: '/nations',
+  },
+  {
+    icon: '🏆',
+    title: 'Teams Battle, and an invite-only Island',
+    text: 'The Island is now invite-only: admins can let players in, and you get a notification when they do. The Island’s first event is Teams Battle: next time you come in, pick Crimson Phoenix, Azure Tide, Emerald Grove or Golden Sun. Beating monsters, raid bosses, other teams, jobs, relics and secrets all score for your team, and everyone’s name tag shows their team’s colour.',
+    href: '/world',
+  },
+  {
+    icon: '🏙',
+    title: 'Towns that fit their islands, and stranger islands',
+    text: 'Towns are built in their island’s style: adobe in the desert, log cabins in the snow, stilt huts in the jungle, pagodas among the blossoms, round huts on the savanna, beach bungalows on the reefs. Cities have apartment blocks, ring roads, clock towers and billboards, and towns windmills or water towers. Townspeople are real people with names from their island’s culture. Visit Aetheria, floating in the sky; Abyssia, a city in a dome under the sea; and Bouncia, with low gravity, bounce pads and speed tiles. Find portals, secret places, and guestbook signs that show who was there, and press 🏠 to go home.',
+    href: '/world',
+  },
+  {
+    icon: '🗣',
+    title: 'Islanders with things to do',
+    text: 'Talking to an islander now gives you choices: take their daily job, buy food that heals or boosts you, ask for secrets or directions, have a bard play you a song, or pay a guard to find you a fighter to duel. Out in the wild, thieves, pirates, mercenaries, rogue knights and cultists live in camps, each with their own name.',
+    href: '/world',
+  },
+  {
+    icon: '🐉',
+    title: 'Every raid boss fights its own way, and fixes',
+    text: 'The Magma Colossus leaves lava pools and calls meteors, the Frost Wyrm breathes ice that slows you, the Sand Pharaoh teleports behind you and pulls you into sandstorms, the Jungle Titan sends shockwaves you must jump and vines that root you, and the Storm Roc calls lightning and blows you away. Fixed: flying no longer drops you suddenly (you glide down gently when you run out, and can climb again sooner), other players move smoothly, and bosses no longer misbehave after you leave. Things shatter into spinning, bouncing shards, and the chat scrolls back through older messages.',
+    href: '/world',
+  },
   {
     icon: '🐉',
     title: 'Boss raids',

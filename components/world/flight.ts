@@ -87,3 +87,26 @@ export function flightFor(heroId: string, flightXp = 0, agility = 0): FlightStyl
   const b = flightBoost(level);
   return { ...s, level, speed: s.speed * b.speed, stamina: Math.round(s.stamina * b.stamina) + Math.min(100, agility * 2), climb: s.climb * b.climb };
 }
+
+// ----- one frame of flying, as a pure function (so it can be tested) -----
+// Hold jump: go up. Hold drop: come down fast. Neither: fly straight on (and hover). Up and straight use stamina at
+// the same rate; dropping gives it back. Running out doesn't make you plummet: you glide down gently, getting
+// stamina back, and can climb again once you have a good part of it back.
+export const GLIDE_SPEED = 4; // how fast you sink when out of stamina
+export const RESUME_SHARE = 0.4; // out of stamina, you can climb again with this much of it back
+export const TAKEOFF_SHARE = 0.25; // you need this much to take off
+export const SKY_CEILING = 140; // the highest anyone can fly, the same everywhere
+export interface FlightState {
+  energy: number;
+  vy: number;
+  outOfStamina: boolean;
+}
+export function stepFlight(s: FlightState, input: { up: boolean; down: boolean }, dt: number, climb: number, max: number): FlightState & { mode: FlightMode } {
+  let out = s.outOfStamina;
+  if (s.energy <= 0) out = true;
+  if (out && s.energy >= max * RESUME_SHARE) out = false;
+  const mode: FlightMode = out || input.down ? 'down' : input.up ? 'up' : 'straight';
+  const vy = mode === 'up' ? climb : mode === 'down' ? (input.down ? -DROP_SPEED : -GLIDE_SPEED) : s.vy * Math.max(0, 1 - dt * 8);
+  return { energy: flightStep(s.energy, max, mode, dt), vy, outOfStamina: out, mode };
+}
+export const canTakeOff = (energy: number, max: number) => energy >= Math.max(START_COST, max * TAKEOFF_SHARE);

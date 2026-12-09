@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { CHARACTERS, type Appearance, getCharacterLook } from '../rpg/pixelArt';
-import { ALL_ISLANDS, BIOMES, type BiomeId, ISLANDS, type LandmarkPlace, SEA_LEVEL, TOWNS, type TownPlace, biomeAt, groundHeight, islandAt, rngFrom, type GroundStyle } from './atlas';
+import { ALL_ISLANDS, BIOMES, type BiomeId, ISLANDS, type LandmarkPlace, SEA_LEVEL, TOWNS, type TownPlace, biomeAt, groundHeight, islandAt, rngFrom, type GroundStyle, type Island, DOME } from './atlas';
 import type { Monster } from './monsters';
 import { CLIMB_BLOCKS } from './solids';
-import { HOUSE_HEIGHT, layoutOf } from './townLayout';
+import { type HouseStyle, houseHeight, houseStyle, layoutOf } from './townLayout';
 import type { Gear } from './flight';
-import { COLORS, type Look, SKINS } from './look';
+import { COLORS, type Look, SKINS, randomLook } from './look';
 
 // Everything the world draws: terrain chunks, trees, towns, landmarks, monsters, players and name tags.
 
@@ -56,7 +56,7 @@ export function buildTerrain(cx: number, cz: number): THREE.Mesh | null {
   const x0 = cx * CHUNK;
   const z0 = cz * CHUNK;
   const mid = { x: x0 + CHUNK / 2, z: z0 + CHUNK / 2 };
-  if (!ALL_ISLANDS.some((i) => Math.hypot(i.x - mid.x, i.z - mid.z) < i.r * 1.45 + CHUNK * 0.75)) return null;
+  if (!ALL_ISLANDS.some((i) => Math.hypot(i.x - mid.x, i.z - mid.z) < i.r * 1.45 + CHUNK * 0.75) && Math.hypot(DOME.x - mid.x, DOME.z - mid.z) > DOME.r + CHUNK) return null;
   const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, SEGS, SEGS);
   geo.rotateX(-Math.PI / 2);
   geo.translate(mid.x, 0, mid.z);
@@ -78,6 +78,15 @@ export function buildTerrain(cx: number, cz: number): THREE.Mesh | null {
     }
     if (biome === 'volcano' && h > 12) tint.set(grain > 0.5 ? '#ea580c' : '#44403c');
     tint.offsetHSL(0, 0, (grain - 0.5) * 0.05);
+    const spot = islandAt(x, z);
+    if (spot && h > SEA_LEVEL + 0.25) {
+      const own = islandGround(spot.island);
+      tint.offsetHSL(own.hue, own.sat, own.light);
+      if (own.pattern === 'patches' && Math.sin(x * 0.09 + own.hue * 50) * Math.cos(z * 0.08) > 0.35) tint.offsetHSL(0, 0.05, -0.06);
+      if (own.pattern === 'ripples' && Math.sin((x + z) * 0.35) > 0.7) tint.offsetHSL(0, -0.05, 0.05);
+      if (own.pattern === 'flowers' && Math.sin(x * 2.1) * Math.sin(z * 1.9) > 0.93) tint.set(own.speck);
+      if (own.pattern === 'checker' && (Math.floor(x / 6) + Math.floor(z / 6)) % 2 === 0) tint.set(own.speck);
+    }
     colors.set([tint.r, tint.g, tint.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -212,22 +221,12 @@ export function buildTown(town: TownPlace): THREE.Group {
   light.position.set(town.x, y + 3, town.z);
   g.add(light);
   // houses: cities have tall ones
-  const tall = HOUSE_HEIGHT[town.tier];
   town.houses.forEach((h, i) => {
     const hy = groundHeight(h.x, h.z);
-    const house = new THREE.Group();
+    const wall = ['#e7e5e4', '#d6d3d1', '#cbd5e1', '#fde68a', '#fecaca'][i % 5];
+    const house = buildHouseStyle(houseStyle(town, i), houseHeight(town, i), wall, town.roofs[i % town.roofs.length]);
     house.position.set(h.x, hy, h.z);
     house.rotation.y = h.yaw;
-    const wall = town.tier === 'city' ? (i % 2 ? '#e7e5e4' : '#d6d3d1') : town.ground.name === 'Snow Brick' ? '#f1f5f9' : '#d6b98c';
-    house.add(box(5, tall, 5, wall, tall / 2));
-    if (town.tier === 'city') house.add(box(5.2, 0.2, 5.2, '#78716c', 3));
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.4, 4), mat(town.roofs[i % town.roofs.length]));
-    roof.position.y = tall + 1.2;
-    roof.rotation.y = Math.PI / 4;
-    roof.castShadow = true;
-    house.add(roof);
-    house.add(box(1.1, 1.9, 0.12, '#422006', 0.95, 0, 2.55), box(0.9, 0.9, 0.12, '#7dd3fc', 1.9, 1.6, 2.53));
-    if (town.tier === 'city') house.add(box(0.9, 0.9, 0.12, '#7dd3fc', 4.2, -1.4, 2.53), box(0.9, 0.9, 0.12, '#7dd3fc', 4.2, 1.4, 2.53));
     g.add(house);
   });
   // everything else
@@ -303,6 +302,59 @@ export function buildTown(town: TownPlace): THREE.Group {
       case 'boat': {
         const b = buildBoat();
         piece.add(b);
+        break;
+      }
+      case 'clocktower': {
+        piece.add(box(f.w, f.h, f.d, '#a8a29e', f.h / 2), box(f.w + 0.4, 0.4, f.d + 0.4, '#57534e', f.h));
+        const face = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), mat('#fef3c7', { emissive: '#fde68a', emissiveIntensity: 0.4 }));
+        face.position.set(0, f.h - 2.4, f.d / 2 + 0.02);
+        const hand = box(0.12, 0.9, 0.05, '#1c1917', f.h - 2.1, 0, f.d / 2 + 0.06);
+        hand.name = 'hand';
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(f.w * 0.75, 3.4, 4), mat('#1e3a8a'));
+        spire.position.y = f.h + 1.9;
+        spire.rotation.y = Math.PI / 4;
+        piece.add(face, hand, spire);
+        break;
+      }
+      case 'billboard':
+        piece.add(box(0.2, 2.6, 0.2, '#334155', 1.3, 0, -1.6), box(0.2, 2.6, 0.2, '#334155', 1.3, 0, 1.6), box(0.25, 1.8, f.d, f.color ?? '#38bdf8', 3.3, 0, 0, { emissive: f.color ?? '#38bdf8', emissiveIntensity: 0.45 }));
+        break;
+      case 'bench':
+        piece.add(box(f.w, 0.12, f.d, '#92400e', 0.5), box(0.12, 0.6, f.d, '#92400e', 0.8, -0.25), box(0.5, 0.5, 0.12, '#1f2937', 0.25, 0, -f.d / 2 + 0.1), box(0.5, 0.5, 0.12, '#1f2937', 0.25, 0, f.d / 2 - 0.1));
+        break;
+      case 'road': {
+        const road = new THREE.Mesh(new THREE.RingGeometry(f.d, f.w, 48), new THREE.MeshStandardMaterial({ color: '#374151', roughness: 1 }));
+        road.rotation.x = -Math.PI / 2;
+        road.position.y = 0.09;
+        const line = new THREE.Mesh(new THREE.RingGeometry((f.w + f.d) / 2 - 0.08, (f.w + f.d) / 2 + 0.08, 48), new THREE.MeshBasicMaterial({ color: '#fde047' }));
+        line.rotation.x = -Math.PI / 2;
+        line.position.y = 0.1;
+        piece.add(road, line);
+        break;
+      }
+      case 'windmill': {
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.5, f.h, 8), mat('#f5f5f4'));
+        tower.position.y = f.h / 2;
+        const sails = new THREE.Group();
+        for (let k = 0; k < 4; k++) {
+          const sail = box(0.5, 4, 0.1, '#e7e5e4', 2, 0, 0);
+          const arm = new THREE.Group();
+          arm.add(sail);
+          arm.rotation.z = (k * Math.PI) / 2;
+          sails.add(arm);
+        }
+        sails.position.set(0, f.h - 0.6, 1.6);
+        sails.name = 'sails';
+        piece.add(tower, sails);
+        break;
+      }
+      case 'watertower': {
+        for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) piece.add(box(0.2, 5, 0.2, '#57534e', 2.5, px, pz));
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.6, 14), mat('#0ea5e9'));
+        tank.position.y = 6.3;
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1, 14), mat('#1e3a8a'));
+        top.position.y = 8.1;
+        piece.add(tank, top);
         break;
       }
       case 'lighthouse': {
@@ -464,7 +516,8 @@ export interface MonsterRig {
   legs: THREE.Object3D[];
   height: number;
 }
-export function buildMonster(m: Monster): MonsterRig {
+export function buildMonster(m: Monster, seed = ''): MonsterRig {
+  if (m.shape === 'human') return buildHumanFoe(m, seed || m.id);
   const s = m.size;
   const group = new THREE.Group();
   const legs: THREE.Object3D[] = [];
@@ -785,6 +838,16 @@ export function buildHabitat(kind: string, color: string): THREE.Group {
     case 'ruin': for (const [x, z, h] of [[-3, -2, 4], [3, -2, 2.5], [-2.5, 2.5, 3], [2, 3, 1.5]]) add(box(1.2, h, 1.2, '#a8a29e', h / 2, x, z)); add(box(6, 0.5, 1.4, '#78716c', 4.2, 0, -2)); break;
     case 'ice': for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.5 + (i % 3), 6), new THREE.MeshStandardMaterial({ color: '#bae6fd', transparent: true, opacity: 0.85, emissive: '#7dd3fc', emissiveIntensity: 0.2 })); c.position.set(Math.cos(i) * 3, 1.2, Math.sin(i) * 3); add(c); } break;
     case 'lava': { const m = new THREE.Mesh(new THREE.CircleGeometry(3, 20), new THREE.MeshStandardMaterial({ color: '#f97316', emissive: '#ea580c', emissiveIntensity: 0.9 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.1; add(m); for (let i = 0; i < 6; i++) add(box(1.2, 1.4, 1.2, '#1c1917', 0.6, Math.cos(i) * 3.6, Math.sin(i) * 3.6)); break; }
+    case 'camp':
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const tent = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.4, 4), mat(['#b45309', '#7f1d1d', '#365314'][i]));
+        tent.position.set(Math.cos(a) * 4, 1.2, Math.sin(a) * 4);
+        tent.rotation.y = Math.PI / 4;
+        add(tent);
+      }
+      add(box(1.2, 0.4, 1.2, '#57534e', 0.2), box(0.5, 0.8, 0.5, '#f97316', 0.7, 0, 0, { emissive: '#f97316' }), box(0.15, 2.4, 0.15, '#422006', 1.2, 2, 0), box(1.2, 0.7, 0.05, '#ef4444', 2.1, 2.6, 0));
+      break;
     case 'grove': for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(box(1, 6, 1, '#3f2a14', 3, Math.cos(a) * 4, Math.sin(a) * 4), box(4, 3, 4, '#166534', 7, Math.cos(a) * 4, Math.sin(a) * 4)); } break;
   }
   void color;
@@ -948,4 +1011,274 @@ export function buildRaidBoss(boss: Monster) {
   crown.position.y = rig.height + 0.2;
   rig.group.add(crown);
   return rig;
+}
+
+// ===== houses in the style of the island =====
+function buildHouseStyle(style: HouseStyle, height: number, wall: string, roofColor: string): THREE.Group {
+  const h = new THREE.Group();
+  const door = () => h.add(box(1.1, 1.9, 0.12, '#422006', 0.95, 0, 2.55));
+  const win = (y: number, x: number) => h.add(box(0.9, 0.9, 0.12, '#7dd3fc', y, x, 2.53, { emissive: '#bae6fd', emissiveIntensity: 0.15 }));
+  switch (style) {
+    case 'apartment': {
+      h.add(box(5, height, 5, wall, height / 2), box(5.3, 0.3, 5.3, '#475569', height + 0.15));
+      for (let y = 2.2; y < height - 0.6; y += 2.4) for (const x of [-1.5, 0, 1.5]) if (!(y < 3 && x === 0)) win(y, x);
+      for (let y = 2.2; y < height - 0.6; y += 2.4) for (const z of [-1.5, 0, 1.5]) h.add(box(0.12, 0.9, 0.9, '#7dd3fc', y, 2.53, z, { emissive: '#bae6fd', emissiveIntensity: 0.15 }));
+      h.add(box(1.2, 1.2, 1.2, '#64748b', height + 0.9, 1.4, -1.2)); // water tank on the roof
+      door();
+      break;
+    }
+    case 'adobe':
+      h.add(box(5, height, 5, '#e2b77c', height / 2), box(5.2, 0.35, 5.2, '#c49a5a', height + 0.1));
+      h.add(new THREE.Mesh(new THREE.SphereGeometry(1.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f1d3a4')));
+      h.children[h.children.length - 1].position.y = height + 0.2;
+      for (const x of [-2, -0.7, 0.7, 2]) h.add(box(0.25, 0.25, 0.6, '#78350f', height - 0.4, x, 2.7)); // roof beams
+      win(1.9, 1.6);
+      door();
+      break;
+    case 'cabin': {
+      for (let y = 0.25; y < height; y += 0.5) h.add(box(5.1, 0.45, 5.1, y % 1 < 0.5 ? '#78350f' : '#92400e', y));
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 3.2, 4), mat('#1e293b'));
+      roof.position.y = height + 1.6;
+      roof.rotation.y = Math.PI / 4;
+      h.add(roof, box(0.7, 2, 0.7, '#57534e', height + 1.6, 1.4, -1), box(4.4, 0.3, 4.4, '#f8fafc', height + 0.2)); // chimney and snow
+      win(1.9, 1.6);
+      door();
+      break;
+    }
+    case 'stilt': {
+      for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) h.add(box(0.3, 1.6, 0.3, '#5b3a1a', 0.8, x, z));
+      h.add(box(5, 0.25, 5, '#92400e', 1.7), box(4.6, height - 1.8, 4.6, '#a16207', 1.7 + (height - 1.8) / 2));
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.3, 2.4, 4), mat('#ca8a04'));
+      roof.position.y = height + 1.1;
+      roof.rotation.y = Math.PI / 4;
+      h.add(roof, box(1.2, 0.2, 2.4, '#78350f', 0.9, 0, 3.4)); // a ramp up
+      h.add(box(1, 1.6, 0.12, '#422006', 2.6, 0, 2.35));
+      break;
+    }
+    case 'pagoda':
+      h.add(box(4.6, height - 1, 4.6, '#fef3c7', (height - 1) / 2));
+      for (const [y, s] of [[height - 0.8, 3.6], [height + 0.6, 2.6]] as const) {
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(s, 1.2, 4), mat(roofColor));
+        roof.position.y = y;
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(1.3, 1, 1.3);
+        h.add(roof);
+      }
+      h.add(box(0.2, 0.8, 0.2, '#fde047', height + 1.6), box(1.1, 1.9, 0.12, '#b91c1c', 0.95, 0, 2.35));
+      break;
+    case 'hut': {
+      const wallC = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, height, 14), mat('#c2884a'));
+      wallC.position.y = height / 2;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.6, 14), mat('#ca8a04'));
+      roof.position.y = height + 1.2;
+      h.add(wallC, roof, box(1, 1.8, 0.12, '#422006', 0.9, 0, 2.45));
+      break;
+    }
+    case 'bungalow':
+      h.add(box(5, height, 5, '#f0f9ff', height / 2), box(5.6, 0.25, 6, '#0ea5e9', height + 0.1));
+      for (let i = 0; i < 6; i++) h.add(box(0.9, 0.12, 1.6, i % 2 ? '#f8fafc' : roofColor, 2.6, -2.25 + i * 0.9, 3)); // a striped awning
+      win(1.6, 1.6);
+      door();
+      break;
+    case 'stone': {
+      h.add(box(5, height, 5, '#57534e', height / 2));
+      for (let i = 0; i < 8; i++) h.add(box(0.6, 0.6, 0.6, '#44403c', height + 0.3, -2.2 + (i % 4) * 1.47, i < 4 ? -2.2 : 2.2)); // battlements
+      h.add(box(0.9, 0.9, 0.12, '#f97316', 1.9, 1.6, 2.53, { emissive: '#f97316', emissiveIntensity: 0.6 }));
+      door();
+      break;
+    }
+    default: {
+      // a cottage with a timber frame
+      h.add(box(5, height, 5, wall, height / 2));
+      for (const x of [-2.4, 2.4]) h.add(box(0.2, height, 0.2, '#5b3a1a', height / 2, x, 2.5));
+      h.add(box(5, 0.2, 0.2, '#5b3a1a', height - 0.1, 0, 2.5));
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.4, 4), mat(roofColor));
+      roof.position.y = height + 1.2;
+      roof.rotation.y = Math.PI / 4;
+      h.add(roof);
+      win(1.9, 1.6);
+      door();
+    }
+  }
+  h.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  return h;
+}
+
+// ===== people who fight =====
+function hashOf(text: string) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+export function buildHumanFoe(m: Monster, seed: string): MonsterRig {
+  const look = randomLook(rngFrom(hashOf(seed) || 1));
+  const av = buildAvatarFromLook(look, { colors: COLORS, skins: SKINS });
+  // their colours: a sash and a weapon, so you can tell who's who
+  const sash = box(1.15, 0.35, 0.65, m.color, 2.2);
+  sash.material = (sash.material as THREE.MeshStandardMaterial).clone();
+  av.group.add(sash);
+  const blade = m.id === 'cultist' ? box(0.15, 2.6, 0.15, '#3b0764', 1.6, 1.1, 0.4) : m.id === 'pirate' ? box(0.12, 0.3, 1.2, '#1c1917', 1.4, 1.05, 0.6) : box(0.12, 1.8, 0.12, '#cbd5e1', 1.8, 1.05, 0.5, { metalness: 0.7 });
+  av.group.add(blade);
+  if (m.id === 'knight') av.group.add(box(0.15, 1.2, 1, '#64748b', 1.9, -1.05, 0.2, { metalness: 0.6 }));
+  if (m.id === 'cultist') av.group.add(glow(box(0.4, 0.4, 0.4, '#f97316', 3, 1.1, 0.4), '#f97316'));
+  av.group.scale.setScalar(m.size);
+  return { group: av.group, body: sash, legs: [av.legL, av.legR], height: 4.2 * m.size };
+}
+
+// ===== a townsperson: a real person in their work clothes =====
+export function buildTownsperson(id: string, color: string, icon: string, name: string, hat = 0) {
+  const look = { ...randomLook(rngFrom(hashOf(id) || 1)), hat, hatColor: 4 };
+  const av = buildAvatarFromLook(look, { colors: COLORS, skins: SKINS });
+  av.group.add(box(1.16, 1.1, 0.66, color, 1.75), box(1.18, 0.2, 0.68, darker(color, 0.5), 2.35)); // a uniform and a belt
+  const tag = makeTag(name, `${icon} press E`, 1, '#fde68a');
+  tag.sprite.position.y = 5;
+  av.group.add(tag.sprite);
+  return av.group;
+}
+
+// ===== the built islands =====
+export function buildSkyIsland(r: number, top: number): THREE.Group {
+  const g = new THREE.Group();
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.96, 1.2, 40), mat('#86efac'));
+  grass.position.y = top - 0.6;
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(r * 0.96, r * 0.9, 24), mat('#78716c', { flatShading: true }));
+  rock.rotation.x = Math.PI;
+  rock.position.y = top - 1.2 - r * 0.45;
+  g.add(grass, rock);
+  const random = rngFrom(4242);
+  for (let i = 0; i < 9; i++) {
+    const a = random() * Math.PI * 2;
+    const d = r + 8 + random() * 20;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(2 + random() * 3, 0), mat('#a8a29e', { flatShading: true }));
+    stone.position.set(Math.cos(a) * d, top - 6 - random() * 20, Math.sin(a) * d);
+    stone.name = 'floating';
+    g.add(stone);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const cloud = new THREE.Mesh(new THREE.SphereGeometry(4 + (i % 3), 10, 8), new THREE.MeshStandardMaterial({ color: '#f8fafc', transparent: true, opacity: 0.85 }));
+    cloud.scale.y = 0.5;
+    cloud.position.set(Math.cos(a) * (r + 3), top - 3, Math.sin(a) * (r + 3));
+    g.add(cloud);
+  }
+  // a waterfall pouring off the edge, and some trees
+  const fall = new THREE.Mesh(new THREE.BoxGeometry(3, 40, 0.5), new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.3 }));
+  fall.position.set(r - 0.5, top - 20, 0);
+  g.add(fall);
+  for (let i = 0; i < 10; i++) {
+    const a = random() * Math.PI * 2;
+    const d = random() * r * 0.8;
+    if (d < 14) continue;
+    g.add(box(0.6, 2.4, 0.6, '#7c4a21', top + 1.2, Math.cos(a) * d, Math.sin(a) * d), box(2.6, 2.4, 2.6, '#f0abfc', top + 3.4, Math.cos(a) * d, Math.sin(a) * d));
+  }
+  return g;
+}
+export function buildDome(r: number, floor: number): THREE.Group {
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a5f3fc', transparent: true, opacity: 0.22, side: THREE.DoubleSide, metalness: 0.3, roughness: 0.05, depthWrite: false }));
+  glass.position.y = floor;
+  const frame = new THREE.Mesh(new THREE.SphereGeometry(r + 0.05, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#67e8f9', wireframe: true, transparent: true, opacity: 0.5 }));
+  frame.position.y = floor;
+  const light = new THREE.PointLight('#67e8f9', 2.5, r * 2.2);
+  light.position.y = floor + 12;
+  g.add(glass, frame, light);
+  const random = rngFrom(777);
+  for (let i = 0; i < 26; i++) {
+    const a = random() * Math.PI * 2;
+    const d = 6 + random() * (r - 12);
+    const c = ['#fb7185', '#f472b6', '#fdba74', '#a78bfa', '#2dd4bf'][i % 5];
+    const coral = new THREE.Mesh(new THREE.ConeGeometry(0.6 + random(), 2 + random() * 3, 6), mat(c, { emissive: c, emissiveIntensity: 0.25 }));
+    coral.position.set(Math.cos(a) * d, floor + 1.2, Math.sin(a) * d);
+    g.add(coral);
+  }
+  // little houses of the dome-dwellers, with round windows
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#0e7490'));
+    pod.position.set(Math.cos(a) * (r * 0.62), floor, Math.sin(a) * (r * 0.62));
+    g.add(pod);
+  }
+  return g;
+}
+export function buildPortal(color: string, name: string): THREE.Group {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2, 0.25, 10, 36), mat(color, { emissive: color, emissiveIntensity: 0.9 }));
+  ring.position.y = 2.3;
+  const swirl = new THREE.Mesh(new THREE.CircleGeometry(1.8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+  swirl.position.y = 2.3;
+  swirl.name = 'swirl';
+  g.add(ring, swirl, box(4.6, 0.3, 1.2, '#334155', 0.15));
+  const tag = makeTag(name, '🌀 step in', 1, color);
+  tag.sprite.position.y = 5.4;
+  g.add(tag.sprite);
+  return g;
+}
+export function buildSign(name: string): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(0.25, 2.2, 0.25, '#5b3a1a', 1.1), box(2.6, 1.3, 0.15, '#a16207', 2.3), box(2.3, 1, 0.05, '#fef3c7', 2.3, 0, 0.09));
+  const tag = makeTag(`📜 ${name}`, 'guestbook · press E', 1, '#fde68a');
+  tag.sprite.position.y = 4;
+  tag.sprite.scale.set(4.4, 1.4, 1);
+  g.add(tag.sprite);
+  return g;
+}
+export function buildSparkle(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), mat('#fde047', { emissive: '#facc15', emissiveIntensity: 1 }));
+    s.position.set(Math.cos(i * 1.57) * 0.8, 1 + i * 0.3, Math.sin(i * 1.57) * 0.8);
+    g.add(s);
+  }
+  g.add(box(1.2, 0.8, 0.8, '#92400e', 0.4), box(1.25, 0.15, 0.85, '#fbbf24', 0.75)); // a little chest
+  g.name = 'sparkle';
+  return g;
+}
+export function buildPad(): THREE.Group {
+  const g = new THREE.Group();
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.4, 20), mat('#a855f7', { emissive: '#c084fc', emissiveIntensity: 0.6 }));
+  pad.position.y = 0.2;
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1, 4), mat('#fde047', { emissive: '#facc15', emissiveIntensity: 0.8 }));
+  arrow.position.y = 1.2;
+  arrow.name = 'bob';
+  g.add(pad, arrow);
+  return g;
+}
+export function buildSpeedTile(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(2.4, 0.12, 4, '#22d3ee', 0.06, 0, 0, { emissive: '#06b6d4', emissiveIntensity: 0.7 }));
+  for (let i = 0; i < 3; i++) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.8, 3), mat('#f8fafc', { emissive: '#ffffff', emissiveIntensity: 0.6 }));
+    c.rotation.x = Math.PI / 2;
+    c.position.set(0, 0.2, -1.2 + i * 1.2);
+    g.add(c);
+  }
+  return g;
+}
+export function buildUpdraft(r: number): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.12, 6, 32), new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.7 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = i * 6;
+    g.add(ring);
+  }
+  g.name = 'updraft';
+  return g;
+}
+
+// ===== each island's own kind of ground =====
+type IslandGround = { hue: number; sat: number; light: number; pattern: 'plain' | 'patches' | 'ripples' | 'flowers' | 'checker'; speck: string };
+const groundCache = new Map<string, IslandGround>();
+export function islandGround(island: Island): IslandGround {
+  const have = groundCache.get(island.id);
+  if (have) return have;
+  const made = makeIslandGround(island);
+  groundCache.set(island.id, made);
+  return made;
+}
+function makeIslandGround(island: Island): IslandGround {
+  const r = rngFrom(island.seed * 977 + 13);
+  if (island.id === 'bouncia') return { hue: 0.08, sat: 0.1, light: 0.02, pattern: 'checker', speck: '#f0abfc' };
+  const patterns = ['plain', 'patches', 'ripples', 'flowers'] as const;
+  return { hue: (r() - 0.5) * 0.08, sat: (r() - 0.5) * 0.2, light: (r() - 0.5) * 0.08, pattern: patterns[Math.floor(r() * patterns.length)], speck: ['#fde047', '#f472b6', '#f8fafc', '#a78bfa', '#fb923c'][Math.floor(r() * 5)] };
 }

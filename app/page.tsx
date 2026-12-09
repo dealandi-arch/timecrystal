@@ -5,7 +5,8 @@ import { WhatsNewButton } from '../components/UpdateLog';
 // Every place to go, as buttons on the first screen (no scrolling needed).
 const BUTTONS = [
   { href: '/play', icon: '⚔️', label: 'Play', main: true },
-  { href: '/world', icon: '🏝', label: 'The Island (3D world, new)' },
+  { href: '/nations', icon: '🗺', label: 'Nations (new: a shared map game)' },
+  { href: '/world', icon: '🏝', label: 'The Island (invite-only 3D world)' },
   { href: '/stack', icon: '💎', label: 'Crystal Stack (new game)' },
   { href: '/quests', icon: '📜', label: 'Rank quests' },
   { href: '/rift', icon: '🌀', label: 'Rift Run (new mode)' },

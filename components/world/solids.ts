@@ -1,5 +1,6 @@
-import { LANDMARKS, TOWNS, groundHeight } from './atlas';
-import { HOUSE_HEIGHT, layoutOf } from './townLayout';
+import { LANDMARKS, SKY_ISLAND, TOWNS, groundHeight } from './atlas';
+import { SKY_FLOOR, SKY_TILE } from './specials';
+import { houseHeight, layoutOf } from './townLayout';
 
 // Things in the world you can bump into, jump onto and climb: houses, the landmarks (pyramid steps, temple, baobab,
 // lighthouse…) and town fire pits. Each is a box. Walking into one stops you unless you're high enough to step on it,
@@ -50,13 +51,15 @@ for (const [kind, extra] of Object.entries(CLIMB_BLOCKS)) {
 function build(): Solid[] {
   const out: Solid[] = [];
   for (const t of TOWNS) {
-    for (const h of t.houses) {
+    t.houses.forEach((h, i) => {
       const hy = groundHeight(h.x, h.z);
-      out.push({ x: h.x, z: h.z, hw: 2.5, hd: 2.5, yaw: h.yaw, bottom: hy - 1, top: hy + HOUSE_HEIGHT[t.tier] });
-    }
+      out.push({ x: h.x, z: h.z, hw: 2.5, hd: 2.5, yaw: h.yaw, bottom: hy - 1, top: hy + houseHeight(t, i) });
+    });
     // the town's fountain, well, walls, pier, lighthouse…
-    for (const f of layoutOf(t)) if (f.solid) out.push({ x: f.x, z: f.z, hw: f.w / 2, hd: f.d / 2, yaw: f.yaw, bottom: f.kind === 'pier' ? f.y - 3 : f.y - 1, top: f.y + f.h });
+    for (const f of layoutOf(t)) if (f.solid && f.kind !== 'road') out.push({ x: f.x, z: f.z, hw: f.w / 2, hd: f.d / 2, yaw: f.yaw, bottom: f.kind === 'pier' ? f.y - 3 : f.y - 1, top: f.y + f.h });
   }
+  // the floating island: a floor of solid blocks high in the sky
+  for (const tile of SKY_FLOOR) out.push({ x: tile.x, z: tile.z, hw: SKY_TILE / 2 + 0.05, hd: SKY_TILE / 2 + 0.05, yaw: 0, bottom: SKY_ISLAND.top - 5, top: SKY_ISLAND.top });
   for (const l of LANDMARKS) {
     const y = groundHeight(l.x, l.z);
     for (const [w, hgt, d, cy, ox = 0, oz = 0] of LANDMARK_BOXES[l.kind] ?? []) {
@@ -126,7 +129,7 @@ export interface Body {
   buffer: number; // seconds a jump press waits for you to land
 }
 export const newBody = (x: number, z: number): Body => ({ x, z, y: floorAt(x, z, 999), vy: 0, grounded: true, coyote: 0, buffer: 0 });
-export function stepBody(b: Body, dx: number, dz: number, jumpPressed: boolean, dt: number, opts: { jumpSpeed?: number; minFloor?: number } = {}): { jumped: boolean; bumped: boolean } {
+export function stepBody(b: Body, dx: number, dz: number, jumpPressed: boolean, dt: number, opts: { jumpSpeed?: number; minFloor?: number; gravity?: number } = {}): { jumped: boolean; bumped: boolean } {
   const moved = slide(b.x, b.z, b.y, dx, dz);
   b.x = moved.x;
   b.z = moved.z;
@@ -142,7 +145,7 @@ export function stepBody(b: Body, dx: number, dz: number, jumpPressed: boolean, 
   b.buffer -= dt;
   b.coyote -= dt;
   const before = b.y;
-  b.vy -= GRAVITY * dt;
+  b.vy -= GRAVITY * (opts.gravity ?? 1) * dt;
   b.y += b.vy * dt;
   if (b.vy > 0) {
     const roof = headroom(b.x, b.z, before);

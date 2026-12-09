@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
-import { requireSession } from '../../../../lib/collectionServer';
-import { addProficiency, crystalsOf, loadWorld, saveWorld } from '../../../../lib/worldServer';
+import { addProficiency, addTeamPoints, crystalsOf, loadWorld, saveWorld, requireWorld } from '../../../../lib/worldServer';
+import { TEAM_POINTS } from '../../../../components/world/teams';
 import { RAIDS, RAID_BY_ID, RAID_DPS_CAP, RAID_REACH, RAID_RESPAWN_MS, RAID_REWARD, earnedShare } from '../../../../components/world/raids';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +60,7 @@ const view = (r: Row, me: string, claimed: string[]) => {
 };
 
 export async function GET(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const list = await rows();
   if (!list) return notReady();
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);
@@ -99,7 +99,10 @@ export async function POST(req: NextRequest) {
       const damage = { ...(r.damage ?? {}), [me]: { d: (mine?.d ?? 0) + counted, at: now } };
       const next = { hp, damage, ...(hp <= 0 ? { defeated_at: new Date(now).toISOString() } : {}) };
       const { data: done } = await supabase.from('world_raids').update(next).eq('id', r.id).eq('round', r.round).eq('hp', r.hp).select('*');
-      if (done?.length) return NextResponse.json({ raid: view(done[0] as Row, me, world.raidsClaimed ?? []), counted, beaten: hp <= 0 });
+      if (done?.length) {
+        if (counted >= TEAM_POINTS.raidDamage) await addTeamPoints(me, Math.floor(counted / TEAM_POINTS.raidDamage));
+        return NextResponse.json({ raid: view(done[0] as Row, me, world.raidsClaimed ?? []), counted, beaten: hp <= 0 });
+      }
     }
     return bad('Busy. Try again.', 409);
   }

@@ -2,7 +2,7 @@ import { type BiomeId, ISLANDS, SECRET_ISLAND, TOWNS, biomeAt, groundHeight, isL
 
 // The 45 monsters, their habitats (where they live, in groups), and what they look like.
 
-export type Shape = 'blob' | 'quad' | 'biped' | 'snake' | 'spider' | 'floater' | 'golem' | 'dragon' | 'bird';
+export type Shape = 'blob' | 'quad' | 'biped' | 'snake' | 'spider' | 'floater' | 'golem' | 'dragon' | 'bird' | 'human';
 export interface Monster {
   id: string;
   name: string;
@@ -59,7 +59,7 @@ export const MONSTERS: Monster[] = [
   { id: 'treant', name: 'Old Treant', level: 16, hp: 900, damage: 28, speed: 2, size: 2.2, shape: 'golem', color: '#3f6212', accent: '#65a30d', eye: '#fde047', biomes: ['forest', 'jungle'], xp: 160, blurb: 'A tree that has had enough.', drop: 'Living bark' },
   { id: 'eagle', name: 'Sky Eagle', level: 17, hp: 480, damage: 30, speed: 6, size: 1.4, shape: 'bird', color: '#7c2d12', accent: '#f8fafc', eye: '#facc15', biomes: ['mountain', 'snow'], xp: 140, blurb: 'Rules the peaks from above.', drop: 'Golden feather' },
   { id: 'frog', name: 'Dart Frog', level: 18, hp: 400, damage: 32, speed: 4.6, size: 0.9, shape: 'blob', color: '#2563eb', accent: '#facc15', eye: '#111827', biomes: ['jungle'], xp: 150, ranged: 8, blurb: 'Tiny, bright and very poisonous.', drop: 'Poison dart' },
-  { id: 'bandit', name: 'Mesa Bandit', level: 19, hp: 640, damage: 32, speed: 4.2, size: 1.2, shape: 'biped', color: '#9a3412', accent: '#1c1917', eye: '#fde047', biomes: ['badlands'], xp: 168, ranged: 12, blurb: 'Fires from behind the red rocks.', drop: 'Stolen coin' },
+  { id: 'bandit', name: 'Mesa Bandit', level: 19, hp: 640, damage: 32, speed: 4.2, size: 1.2, shape: 'human', color: '#9a3412', accent: '#1c1917', eye: '#fde047', biomes: ['badlands'], xp: 168, ranged: 12, blurb: 'Fires from behind the red rocks.', drop: 'Stolen coin' },
   { id: 'cobra', name: 'King Cobra', level: 20, hp: 620, damage: 36, speed: 4.8, size: 1.2, shape: 'snake', color: '#365314', accent: '#facc15', eye: '#ef4444', biomes: ['jungle'], xp: 180, blurb: 'Rears up taller than you.', drop: 'Cobra fang' },
   { id: 'croc', name: 'Bog Croc', level: 21, hp: 820, damage: 40, speed: 3.4, size: 1.6, shape: 'snake', color: '#3f6212', accent: '#a3e635', eye: '#fbbf24', biomes: ['swamp'], xp: 200, blurb: 'Looks like a log. Isn’t.', drop: 'Croc scale' },
   { id: 'worm', name: 'Sand Worm', level: 22, hp: 1100, damage: 44, speed: 3.2, size: 2, shape: 'snake', color: '#d6a23a', accent: '#7c2d12', eye: '#111827', biomes: ['desert'], xp: 230, blurb: 'The dunes move when it’s hungry.', drop: 'Worm tooth' },
@@ -67,11 +67,17 @@ export const MONSTERS: Monster[] = [
   { id: 'witch', name: 'Swamp Hag', level: 25, hp: 900, damage: 46, speed: 3, size: 1.3, shape: 'biped', color: '#14532d', accent: '#a855f7', eye: '#a3e635', biomes: ['swamp'], ranged: 12, xp: 270, blurb: 'Throws bubbling potions.', drop: 'Witch brew' },
   { id: 'mammoth', name: 'Woolly Mammoth', level: 32, hp: 3000, damage: 70, speed: 2.8, size: 2.8, shape: 'quad', color: '#78350f', accent: '#f8fafc', eye: '#111827', biomes: ['snow'], xp: 520, blurb: 'A walking hill of fur and tusks.', drop: 'Mammoth tusk' },
   { id: 'salamander', name: 'Fire Salamander', level: 34, hp: 1600, damage: 66, speed: 4.8, size: 1.4, shape: 'snake', color: '#ea580c', accent: '#fde047', eye: '#111827', biomes: ['volcano'], xp: 480, blurb: 'Swims through lava like water.', drop: 'Fire scale' },
+  // people who fight: each one has their own name (see humanName)
+  { id: 'thief', name: 'Forest Thief', level: 9, hp: 260, damage: 14, speed: 4.6, size: 1, shape: 'human', color: '#166534', accent: '#1c1917', eye: '#ffffff', biomes: ['forest', 'meadow', 'cherry'], xp: 70, blurb: 'Quick hands, quicker feet. Wants your coins.', drop: 'Stolen trinkets' },
+  { id: 'pirate', name: 'Pirate Raider', level: 13, hp: 430, damage: 22, speed: 4, size: 1.05, shape: 'human', color: '#7f1d1d', accent: '#fde047', eye: '#ffffff', biomes: ['beach', 'reef'], xp: 115, ranged: 11, blurb: 'Comes ashore for plunder, and shoots first.', drop: 'Doubloons' },
+  { id: 'mercenary', name: 'Sand Mercenary', level: 24, hp: 900, damage: 40, speed: 3.8, size: 1.1, shape: 'human', color: '#a16207', accent: '#57534e', eye: '#ffffff', biomes: ['desert', 'savanna'], xp: 230, blurb: 'Fights for whoever pays. Nobody is paying them to like you.', drop: 'A notched blade' },
+  { id: 'knight', name: 'Rogue Knight', level: 30, hp: 1500, damage: 55, speed: 3.2, size: 1.2, shape: 'human', color: '#94a3b8', accent: '#1e293b', eye: '#ffffff', biomes: ['plains', 'mountain', 'forest'], xp: 360, blurb: 'Once sworn to a kingdom that no longer exists.', drop: 'A cracked shield' },
+  { id: 'cultist', name: 'Ash Cultist', level: 38, hp: 2200, damage: 70, speed: 3.4, size: 1.1, shape: 'human', color: '#3b0764', accent: '#f97316', eye: '#f97316', biomes: ['volcano', 'swamp'], xp: 520, ranged: 13, blurb: 'Chants to the volcano. Throws fire at strangers.', drop: 'A charred scroll' },
   { id: 'obsidian', name: 'Obsidian Golem', level: 42, hp: 3800, damage: 90, speed: 2.4, size: 2.7, shape: 'golem', color: '#1c1917', accent: '#7c3aed', eye: '#f97316', biomes: ['volcano', 'badlands'], xp: 760, blurb: 'Glass-black and almost unbreakable.', drop: 'Obsidian heart' },
 ];
 
 // ----- habitats: every kind of monster lives in its own kind of home, in a group -----
-export type Habitat = 'burrow' | 'nest' | 'den' | 'web' | 'pond' | 'hive' | 'ruin' | 'ice' | 'lava' | 'grove';
+export type Habitat = 'burrow' | 'nest' | 'den' | 'web' | 'pond' | 'hive' | 'ruin' | 'ice' | 'lava' | 'grove' | 'camp';
 export const HABITAT_INFO: Record<Habitat, { name: string; color: string }> = {
   burrow: { name: 'Burrows', color: '#a16207' },
   nest: { name: 'Nest', color: '#92400e' },
@@ -83,6 +89,7 @@ export const HABITAT_INFO: Record<Habitat, { name: string; color: string }> = {
   ice: { name: 'Ice cave', color: '#bae6fd' },
   lava: { name: 'Lava vent', color: '#f97316' },
   grove: { name: 'Old grove', color: '#3f6212' },
+  camp: { name: 'Camp', color: '#b45309' },
 };
 const HABITAT_OF: Record<string, Habitat> = {
   crab: 'burrow', rabbit: 'burrow', worm: 'burrow', snake: 'burrow',
@@ -91,7 +98,7 @@ const HABITAT_OF: Record<string, Habitat> = {
   spider: 'web', scorpion: 'web',
   slime: 'pond', toad: 'pond', frog: 'pond', croc: 'pond', jelly: 'pond',
   bee: 'hive', sprite: 'hive',
-  mummy: 'ruin', wraith: 'ruin', golem: 'ruin', bandit: 'ruin', witch: 'ruin', ape: 'ruin', cobra: 'ruin',
+  mummy: 'ruin', wraith: 'ruin', golem: 'ruin', bandit: 'camp', thief: 'camp', pirate: 'camp', mercenary: 'camp', knight: 'camp', cultist: 'camp', witch: 'ruin', ape: 'ruin', cobra: 'ruin',
   yeti: 'ice', wisp: 'ice', frostgolem: 'ice', penguin: 'ice', mammoth: 'ice',
   magmagolem: 'lava', salamander: 'lava', obsidian: 'lava', whelp: 'lava',
   treant: 'grove', warden: 'ruin',
@@ -120,6 +127,8 @@ export interface HabitatSite {
 }
 // One habitat per patch of an island, each home to a group of one kind of monster (bigger monsters, smaller groups).
 // Stronger kinds live nearer the middle of an island. The same for everyone.
+const START_ID = ISLANDS[0].id;
+const GENTLE_LEVEL = 12;
 export const { HABITATS, SPAWNS } = (() => {
   const sites: HabitatSite[] = [];
   const out: Spawn[] = [];
@@ -138,7 +147,8 @@ export const { HABITATS, SPAWNS } = (() => {
       if (mine.some((s) => Math.hypot(s.x - x, s.z - z) < 22)) continue;
       const biome = biomeAt(x, z);
       if (!biome) continue;
-      const choices = MONSTERS.filter((m) => m.biomes.includes(biome));
+      // the starting island stays gentle
+      const choices = MONSTERS.filter((m) => m.biomes.includes(biome) && (island.id !== START_ID || m.level <= GENTLE_LEVEL));
       if (!choices.length) continue;
       const sorted = [...choices].sort((p, q) => p.level - q.level);
       const pick = sorted[Math.min(sorted.length - 1, Math.floor(Math.pow(rng(), 0.6 + spot.t) * sorted.length))];
@@ -162,7 +172,7 @@ export const { HABITATS, SPAWNS } = (() => {
     if (sites.some((s) => s.kind === m.id)) continue;
     const counts = new Map<string, number>();
     for (const s of sites) counts.set(s.kind, (counts.get(s.kind) ?? 0) + 1);
-    const site = sites.find((s) => (counts.get(s.kind) ?? 0) > 2 && m.biomes.includes(biomeAt(s.x, s.z) as BiomeId));
+    const site = sites.find((s) => (counts.get(s.kind) ?? 0) > 2 && m.biomes.includes(biomeAt(s.x, s.z) as BiomeId) && (s.island !== START_ID || m.level <= GENTLE_LEVEL));
     if (!site) continue;
     site.kind = m.id;
     site.habitat = habitatOf(m.id);
@@ -171,3 +181,14 @@ export const { HABITATS, SPAWNS } = (() => {
   out.push({ id: 'secret:warden', kind: 'warden', x: SECRET_ISLAND.x, z: SECRET_ISLAND.z - 10, island: 'secret' });
   return { HABITATS: sites, SPAWNS: out };
 })();
+
+// ----- people who fight -----
+export const isHuman = (m: Monster) => m.shape === 'human';
+// Every human foe has their own name, from the culture of the island they live on (the same for everyone).
+const HUMAN_FIRST = ['Rufus', 'Mara', 'Silas', 'Vex', 'Dorian', 'Kestra', 'Brann', 'Talia', 'Gorran', 'Isolde', 'Varek', 'Lyssa', 'Corvin', 'Rhea', 'Draven', 'Nyx', 'Hollis', 'Seren', 'Garrick', 'Mirela'];
+const HUMAN_LAST = ['Blackwood', 'Ironhand', 'Grimm', 'Ashford', 'Thorne', 'Vane', 'Redcliff', 'Crowe', 'Stark', 'Holloway', 'Rook', 'Marsh'];
+export function humanName(spawnId: string): string {
+  let h = 0;
+  for (let i = 0; i < spawnId.length; i++) h = (h * 31 + spawnId.charCodeAt(i)) >>> 0;
+  return `${HUMAN_FIRST[h % HUMAN_FIRST.length]} ${HUMAN_LAST[Math.floor(h / HUMAN_FIRST.length) % HUMAN_LAST.length]}`;
+}

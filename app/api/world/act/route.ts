@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../../lib/supabase';
-import { requireSession } from '../../../../lib/collectionServer';
-import { type WorldSave, addProficiency, crystalsOf, levelOfWorld, loadWorld, saveWorld } from '../../../../lib/worldServer';
+import { type WorldSave, addProficiency, addTeamPoints, crystalsOf, levelOfWorld, loadWorld, saveWorld, requireWorld } from '../../../../lib/worldServer';
 import { godlyOwned, hasEverything } from '../../../../lib/maxedAccounts';
 import { rarityOf } from '../../../../components/rpg/gacha';
 import { CHARACTERS } from '../../../../components/rpg/pixelArt';
-import { NPCS, RELICS, RELIC_REACH, SECRET_SHRINE, TOWNS, npcNear } from '../../../../components/world/atlas';
+import { HOUSE_BY_ID, NPCS, RELICS, RELIC_REACH, SECRET_SHRINE, START_TOWN, TOWNS, npcNear } from '../../../../components/world/atlas';
 import { ART_BY_ID, MAX_SMITH, PROFICIENCY, PROFICIENCY_FOR, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, pointsFor, totalKills, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
 import { cleanLook } from '../../../../components/world/look';
 import { FLIGHT_LEVELS, MAX_FLIGHT, flightLevel, trainCost } from '../../../../components/world/flight';
-import { MASTER_REWARD, PERSON_BY_ID } from '../../../../components/world/people';
+import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PERSON_BY_ID, SPAR_PRICE, SPAR_ROLES, jobFor } from '../../../../components/world/people';
+import { PORTAL_BY_ID, PORTAL_REACH, SECRET_BY_ID, SECRET_REACH, SECRET_REWARD as SPOT_REWARD } from '../../../../components/world/specials';
+import { TEAM_POINTS } from '../../../../components/world/teams';
+import { MONSTER_BY_ID } from '../../../../components/world/monsters';
 import { ITEM_BY_ID, usesOf } from '../../../../components/world/items';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +40,7 @@ async function ownsHero(me: string, hero: string) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireSession(req);
+  const auth = await requireWorld(req);
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);
@@ -51,6 +53,8 @@ export async function POST(req: NextRequest) {
     const crystals = crystalsOf(w);
     const now = Date.now();
     let reply: Record<string, unknown> = {};
+    let moved: { x: number; z: number } | null = null; // the server moved you (a portal, going home)
+    let teamPts = 0; // points for your team in Teams Battle
 
     if (action === 'buy') {
       const ware = WARE_BY_ID.get(body?.ware);
@@ -97,6 +101,7 @@ export async function POST(req: NextRequest) {
       w.crystals = crystals + b.crystals;
       w.xp = (w.xp ?? 0) + b.xp;
       w.bountyDone = [...(w.bountyDone ?? []).slice(-40), `${b.town}:${b.day}`];
+      teamPts += TEAM_POINTS.bounty;
       w.bounty = null;
       const prof = addProficiency(w, w.hero, PROFICIENCY_FOR.bounty(b.xp));
       reply = { message: `Bounty done! 🪙${b.coins}, 💠${b.crystals}, ${b.xp} XP${prof ? ` and +${prof} ✦ proficiency` : ''}.`, proficiency: prof };
@@ -131,6 +136,94 @@ export async function POST(req: NextRequest) {
       }
       w.hero = hero;
       reply = { message: 'Ready.' };
+    } else if (action === 'portal') {
+      // step into a portal, come out of its partner
+      const portal = PORTAL_BY_ID.get(String(body?.portal ?? ''));
+      const exit = portal ? PORTAL_BY_ID.get(portal.to) : null;
+      const at = await wherePlayerIs(me);
+      if (!portal || !exit || !at || Math.hypot(at.x - portal.x, at.z - portal.z) > PORTAL_REACH + 10) return bad('Step into the portal first.');
+      const x = exit.x + 5;
+      const z = exit.z;
+      w.pos = { x, z, at: now };
+      w.portalAt = now;
+      moved = { x, z };
+      reply = { message: `🌀 ${exit.name}`, warp: { x, z, y: exit.y, name: exit.name } };
+    } else if (action === 'recall') {
+      // home: your house if you have one, or the starting village
+      const wait = 60_000 - (now - (w.recallAt ?? 0));
+      if (wait > 0) return bad(`Going home is ready again in ${Math.ceil(wait / 1000)}s.`);
+      const { data: h } = await getSupabase().from('world_houses').select('house_id').eq('profile_id', me).maybeSingle();
+      const house = h ? HOUSE_BY_ID.get((h as { house_id: string }).house_id) : null;
+      const x = house ? house.house.x + Math.sin(house.house.yaw) * 4.5 : START_TOWN.x;
+      const z = house ? house.house.z + Math.cos(house.house.yaw) * 4.5 : START_TOWN.z + 3;
+      w.pos = { x, z, at: now };
+      w.recallAt = now;
+      moved = { x, z };
+      reply = { message: house ? '🏠 Home sweet home.' : `🏝 Back to ${START_TOWN.name}.`, warp: { x, z, name: house ? 'home' : START_TOWN.name } };
+    } else if (action === 'usePass') {
+      if ((w.secretPasses ?? 0) < 1) return bad('You don’t have a Secret Isle pass.');
+      w.secretPasses = (w.secretPasses ?? 0) - 1;
+      w.secretUntil = now + 2 * 3600_000;
+      const x = SECRET_SHRINE.x;
+      const z = SECRET_SHRINE.z + 6;
+      w.pos = { x, z, at: now };
+      moved = { x, z };
+      reply = { message: '✨ The mist parts for you: welcome to the Secret Isle (for the next 2 hours).', warp: { x, z, name: 'The Secret Isle' } };
+    } else if (action === 'secretSpot') {
+      const spot = SECRET_BY_ID.get(String(body?.spot ?? ''));
+      const at = await wherePlayerIs(me);
+      if (!spot || !at || Math.hypot(at.x - spot.x, at.z - spot.z) > SECRET_REACH + 8) return bad('There’s nothing here.');
+      if ((w.found ?? []).includes(spot.id)) return bad('You’ve already found this one.');
+      w.found = [...(w.found ?? []), spot.id];
+      w.coins = coins + SPOT_REWARD.coins;
+      w.crystals = crystals + SPOT_REWARD.crystals;
+      addProficiency(w, w.hero, SPOT_REWARD.proficiency);
+      teamPts += 15;
+      reply = { message: `🗝 Secret found: ${spot.name}! 🪙${SPOT_REWARD.coins}, 💠${SPOT_REWARD.crystals} and +${SPOT_REWARD.proficiency} ✦` };
+    } else if (action === 'jobTake' || action === 'jobClaim') {
+      const person = PERSON_BY_ID.get(String(body?.person ?? ''));
+      const at = await wherePlayerIs(me);
+      if (!person || !at || Math.hypot(at.x - person.x, at.z - person.z) > 16) return bad('Walk up to them first.');
+      const day = dayOf(now);
+      const job = jobFor(person, day);
+      if (!job) return bad('They don’t have any work today.');
+      const key = `${person.id}:${day}`;
+      if ((w.questsDone ?? []).includes(key)) return bad('You’ve already done their job today. Come back tomorrow.');
+      if (action === 'jobTake') {
+        w.quests = { ...(w.quests ?? {}), [person.id]: { monster: job.monster, need: job.need, base: w.monsters?.[job.monster] ?? 0, day } };
+        reply = { message: `Job taken: beat ${job.need} × ${MONSTER_BY_ID.get(job.monster)?.name ?? job.monster}.` };
+      } else {
+        const q = w.quests?.[person.id];
+        if (!q || q.day !== day) return bad('Take the job first.');
+        const done = (w.monsters?.[q.monster] ?? 0) - q.base;
+        if (done < q.need) return bad(`${done}/${q.need} so far. (Kills save every few seconds.)`);
+        const rest = { ...(w.quests ?? {}) };
+        delete rest[person.id];
+        w.quests = rest;
+        w.questsDone = [...(w.questsDone ?? []).slice(-80), key];
+        w.coins = coins + job.coins;
+        w.xp = (w.xp ?? 0) + job.xp;
+        addProficiency(w, w.hero, job.proficiency);
+        teamPts += 10;
+        reply = { message: `${person.icon} ${person.name}: “Thank you!” 🪙${job.coins}, ${job.xp} XP and +${job.proficiency} ✦` };
+      }
+    } else if (action === 'food') {
+      const person = PERSON_BY_ID.get(String(body?.person ?? ''));
+      const food = FOODS[String(body?.food ?? '')];
+      const at = await wherePlayerIs(me);
+      if (!person || !food || person.role === 'master' || !(FOODS_BY_ROLE[person.role] ?? []).includes(food.id)) return bad('They don’t sell that.');
+      if (!at || Math.hypot(at.x - person.x, at.z - person.z) > 16) return bad('Walk up to them first.');
+      if (coins < food.price) return bad(`That costs 🪙${food.price}. You have 🪙${coins}.`);
+      w.coins = coins - food.price;
+      reply = { message: `${food.icon} ${food.name}! ${food.blurb}`, food: food.id };
+    } else if (action === 'spar') {
+      const person = PERSON_BY_ID.get(String(body?.person ?? ''));
+      const at = await wherePlayerIs(me);
+      if (!person || person.role === 'master' || !SPAR_ROLES.includes(person.role)) return bad('Ask a guard or a hunter.');
+      if (!at || Math.hypot(at.x - person.x, at.z - person.z) > 16) return bad('Walk up to them first.');
+      if (coins < SPAR_PRICE) return bad(`A fighter costs 🪙${SPAR_PRICE}. You have 🪙${coins}.`);
+      w.coins = coins - SPAR_PRICE;
+      reply = { message: '⚔ A fighter steps up. Good luck!', fighter: { level: levelOfWorld(w), seed: `${me}:${now}` } };
     } else if (action === 'meet') {
       // meeting a master for the first time is worth a reward
       const person = PERSON_BY_ID.get(String(body?.person ?? ''));
@@ -139,6 +232,7 @@ export async function POST(req: NextRequest) {
       if (!at || Math.hypot(at.x - person.x, at.z - person.z) > 12) return bad('Walk up to them first.');
       if ((w.met ?? []).includes(person.id)) return bad('You’ve already met them.');
       w.met = [...(w.met ?? []), person.id];
+      teamPts += TEAM_POINTS.master;
       w.coins = coins + MASTER_REWARD.coins;
       addProficiency(w, w.hero, MASTER_REWARD.proficiency);
       reply = { message: `${person.icon} You met ${person.name}! 🪙${MASTER_REWARD.coins} and +${MASTER_REWARD.proficiency} ✦` };
@@ -165,6 +259,7 @@ export async function POST(req: NextRequest) {
       if (!relic || !at || Math.hypot(relic.x - at.x, relic.z - at.z) > RELIC_REACH + 4) return bad('There’s nothing here.');
       if ((w.relics ?? []).includes(relic.id)) return bad('You already have it.');
       w.relics = [...(w.relics ?? []), relic.id];
+      teamPts += TEAM_POINTS.relic;
       addProficiency(w, w.hero, PROFICIENCY_FOR.relic);
       reply = { message: w.relics.length === RELICS.length ? '✨ All three relics! The mist round the Secret Isle has lifted.' : `Found the ${relic.name} (${w.relics.length}/${RELICS.length}).` };
     } else if (action === 'secret') {
@@ -184,6 +279,8 @@ export async function POST(req: NextRequest) {
     } else return bad('Unknown action.');
 
     if (await saveWorld(me, w)) {
+      if (moved) await getSupabase().from('world_players').update({ x: moved.x, z: moved.z }).eq('profile_id', me);
+      if (teamPts) await addTeamPoints(me, teamPts);
       return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {}, flight: w.flight ?? { level: 0, xp: 0 }, bonusPoints: w.bonusPoints ?? 0, met: w.met ?? [] });
     }
   }
