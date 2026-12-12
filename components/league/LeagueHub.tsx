@@ -35,6 +35,9 @@ interface TieView {
   bName: string;
   winner: string | null;
   legs: { a: number; b: number } | null;
+  ways: { name: string; way: string; a: number | null; b: number | null; won: 'a' | 'b' | null }[] | null;
+  aSkipped: boolean;
+  bSkipped: boolean;
   times: { a: (number | null)[]; b: (number | null)[] } | null;
   mine: boolean;
 }
@@ -56,6 +59,7 @@ interface View {
   tier: { tier: number; rows: Row[] } | null;
   finals: FinalsView | null;
   moreFinals: FinalsView[];
+  history?: { season: number; champion: string | null; runnerUp: string | null; semifinalists: string[] }[];
   message?: string;
 }
 
@@ -85,21 +89,35 @@ function Track({ levelId, onBack }: { levelId: number; onBack: () => void }) {
   );
 }
 
-function FinalsBox({ f, onRace }: { f: FinalsView; onRace: (level: number) => void }) {
+// where to play each way of a finals tie
+const WAY_LINK: Record<string, string> = { rift: '/rift', stack: '/stack', regnum: '/regnum', fight: '/pvp' };
+const wayValue = (way: string, v: number | null) => (v === null ? '–' : way.startsWith('race') ? time(v) : way === 'rift' ? `floor ${v}` : String(v));
+
+function FinalsBox({ f, me, onRace, onSkip, busy }: { f: FinalsView; me: string; onRace: (level: number) => void; onSkip: () => void; busy: boolean }) {
   const tie = (t: TieView, key: string) => (
     <li key={key} className={t.mine ? 'on' : ''}>
       <span>
-        <b className={t.winner === t.a ? 'won' : ''}>{t.aName}</b> {t.legs ? `${t.legs.a}–${t.legs.b}` : 'v'} <b className={t.winner === t.b ? 'won' : ''}>{t.bName}</b>
-        {t.times && (
-          <small>
-            {' '}
-            · {t.times.a.map(time).join(' / ')} v {t.times.b.map(time).join(' / ')}
-          </small>
-        )}
+        <b className={t.winner === t.a ? 'won' : ''}>{t.aName}</b>
+        {t.aSkipped && <small> (skipped, out)</small>} {t.legs ? `${t.legs.a}–${t.legs.b}` : 'v'} <b className={t.winner === t.b ? 'won' : ''}>{t.bName}</b>
+        {t.bSkipped && <small> (skipped, out)</small>}
       </span>
+      {t.mine && t.ways && (
+        <table className="finals-ways">
+          <tbody>
+            {t.ways.map((w, i) => (
+              <tr key={w.way + i}>
+                <td>{WAY_LINK[w.way] ? <Link href={WAY_LINK[w.way]}>{w.name}</Link> : w.name}</td>
+                <td className={w.won === 'a' ? 'won' : ''}>{w.way === 'fight' ? (w.won === 'a' ? 'won' : 'lost') : wayValue(w.way, w.a)}</td>
+                <td className={w.won === 'b' ? 'won' : ''}>{w.way === 'fight' ? (w.won === 'b' ? 'won' : 'lost') : wayValue(w.way, w.b)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </li>
   );
-  const mine = f.ties.some((t) => t.mine) && f.stage !== 'done';
+  const myTie = f.stage !== 'done' ? f.ties.find((t) => t.mine) : undefined;
+  const iSkipped = !!myTie && ((myTie.a === me && myTie.aSkipped) || (myTie.b === me && myTie.bSkipped));
   return (
     <section className="kdv-tournament">
       <h3>
@@ -112,19 +130,73 @@ function FinalsBox({ f, onRace }: { f: FinalsView; onRace: (level: number) => vo
       )}
       {f.semis.length > 0 && <ul className="pvp-list">{f.semis.map((t, i) => tie(t, `semi${i}`))}</ul>}
       <ul className="pvp-list">{f.ties.map((t, i) => tie(t, `tie${i}`))}</ul>
-      {mine && f.levels && (
-        <p>
-          Your race legs:{' '}
-          {f.levels.map((l, i) => (
-            <button key={l.id + '-' + i} className="ability-btn" onClick={() => onRace(l.id)}>
-              🏁 Leg {i + 1}: {l.name}
+      {iSkipped && <p className="event-error">You skipped this tie, so you’re out of the finals.</p>}
+      {myTie && f.levels && !iSkipped && (
+        <div>
+          <p>
+            <b>Play your tie now.</b> Only what you play during this round counts. Win more ways than your opponent to go through:
+          </p>
+          <p>
+            {f.levels.map((l, i) => (
+              <button key={l.id + '-' + i} className="ability-btn" onClick={() => onRace(l.id)}>
+                🏁 Race leg {i + 1}: {l.name}
+              </button>
+            ))}{' '}
+            <Link className="ability-btn story-skip" href="/rift">
+              🌀 Rift
+            </Link>{' '}
+            <Link className="ability-btn story-skip" href="/stack">
+              💎 Crystal Stack
+            </Link>{' '}
+            <Link className="ability-btn story-skip" href="/regnum">
+              👑 Regnum
+            </Link>{' '}
+            <Link className="ability-btn story-skip" href="/pvp">
+              ⚔ Player Fight
+            </Link>
+          </p>
+          <p>
+            <button
+              className="ability-btn finals-skip"
+              disabled={busy}
+              onClick={() => window.confirm('Skip your finals tie? You’ll be eliminated, and your opponent goes through.') && onSkip()}
+            >
+              ⏭ Skip (you’ll be eliminated)
             </button>
-          ))}{' '}
-          <small>
-            Player Fights between you two in <Link href="/pvp">PvP</Link> count too.
-          </small>
-        </p>
+          </p>
+        </div>
       )}
+    </section>
+  );
+}
+
+function WinnersHistory({ rows }: { rows: NonNullable<View['history']> }) {
+  if (!rows.length) return null;
+  return (
+    <section className="kdv-tournament">
+      <h3>📜 Winners history</h3>
+      <table className="finals-history">
+        <thead>
+          <tr>
+            <th>Season</th>
+            <th>👑 Champion</th>
+            <th>🥈 Runner-up</th>
+            <th>Semi-finalists</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((h) => (
+            <tr key={h.season}>
+              <td>{h.season}</td>
+              <td>
+                <b>{h.champion ?? '–'}</b>
+              </td>
+              <td>{h.runnerUp ?? '–'}</td>
+              <td>{h.semifinalists.join(', ') || '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -202,10 +274,11 @@ export default function LeagueHub() {
             💎 <b>Crystal Stack (pure skill).</b> Everyone in your division with a tower of {STACK_MIN_SCORE} or more is placed by their best tower this season, with the same points as a race track. <Link href="/stack">Play Crystal Stack</Link>.
           </li>
           <li>
-            At the end of the season, Division 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: {FINALS_ROUND_DAYS} days a round, two race legs plus any Player Fights between the pair). The champion wins 💎 {CHAMPION_SHARDS} and the runner-up
+            At the end of the season, Division 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: {FINALS_ROUND_DAYS} days a round. A tie is won in many ways, played only during the round: two race legs, the deepest Rift run, the tallest Crystal Stack, the most Regnum Glory and up to two Player Fights. Pressing Skip puts you out). The champion wins 💎 {CHAMPION_SHARDS} and the runner-up
             💎 {RUNNER_UP_SHARDS}.
           </li>
-          <li>The bottom 3 of each division (18th to 20th when it’s full) go down, and the top 3 of the division below come up. You have to have scored to go up.</li>
+          <li>The bottom 3 of each division (18th to 20th when it’s full) go down, and the top 3 of the division below come up.</li>
+          <li>You have to have scored to go up. If someone in the top 3 has 0 points, they stay where they are, and the 1st place of the division below jumps straight up two divisions in their place. Divisions stay the same size: the bottom of the table goes down.</li>
         </ul>
       </details>
 
@@ -218,10 +291,11 @@ export default function LeagueHub() {
         <p>The first season is starting. Reload in a moment.</p>
       )}
 
-      {view.finals && <FinalsBox f={view.finals} onRace={setTrack} />}
+      {view.finals && <FinalsBox f={view.finals} me={view.me} onRace={setTrack} onSkip={() => act({ action: 'skipFinals' })} busy={busy} />}
       {view.moreFinals.map((f) => (
-        <FinalsBox key={f.season} f={f} onRace={setTrack} />
+        <FinalsBox key={f.season} f={f} me={view.me} onRace={setTrack} onSkip={() => act({ action: 'skipFinals' })} busy={busy} />
       ))}
+      {view.history && <WinnersHistory rows={view.history} />}
 
       {shown && (
         <>

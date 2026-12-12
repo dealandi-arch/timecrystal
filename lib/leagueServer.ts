@@ -9,6 +9,7 @@ import {
   CHAMPION_SHARDS,
   type Fight,
   type Finals,
+  type FinalsExtra,
   LEAGUE_SIZE,
   RUNNER_UP_SHARDS,
   SEASON_DAYS,
@@ -126,6 +127,13 @@ async function regnumInWindow(from: string, to: string): Promise<Record<string, 
   const sum: Record<string, number> = {};
   for (const r of rows) sum[r.profile_id] = (sum[r.profile_id] ?? 0) + r.glory;
   return sum;
+}
+
+// Rift, Crystal Stack and Regnum results inside a finals round (only what's played in the finals period counts).
+export async function finalsExtra(finals: Finals, now = new Date()): Promise<FinalsExtra> {
+  const to = new Date(Math.min(now.getTime(), new Date(finals.deadline).getTime())).toISOString();
+  const [rift, stack, regnum] = await Promise.all([riftInWindow(finals.startedAt, to).catch(() => ({})), stackInWindow(finals.startedAt, to), regnumInWindow(finals.startedAt, to)]);
+  return { rift, stack, regnum };
 }
 
 // The tables of one season, Division 1 first.
@@ -282,6 +290,7 @@ export async function endSeason(season: Season, now = new Date()): Promise<boole
   // Only the request that closes the season goes on to open the next one.
   if (!(await claim(season, { status: finals.stage === 'done' ? 'done' : 'finals', finals, ends_at: ends }))) return false;
   if (finals.stage === 'done') await crownLeague(season, finals);
+  else await tellFinalists(season, finals, true);
   const next = rollover(tables.map((t) => t.rows));
   if (!next.length) return true;
   const created = await startSeason(season.number + 1, season, now, true); // (everyone is told about moves below, so no second announcement)
@@ -294,7 +303,7 @@ export async function endSeason(season: Season, now = new Date()): Promise<boole
     for (const id of ids) {
       const before = was.get(id) ?? tier;
       const moved = tier < before ? `⬆️ You’ve been promoted to Division ${tier}!` : tier > before ? `⬇️ You’ve been relegated to Division ${tier}` : `🏅 Season ${season.number + 1} has started`;
-      await addNotification(id, 'info', moved, `Season ${season.number + 1} is on. Open Divisions to see your table.${finalists.has(id) ? ' You’re also in last season’s finals: you have 3 days for your first tie.' : ''}`);
+      await addNotification(id, 'info', moved, `Season ${season.number + 1} is on. Open Divisions to see your table.${finalists.has(id) ? ' You’re also in last season’s finals: play them in Divisions before the round ends.' : ''}`);
     }
   }
   return true;
@@ -308,12 +317,57 @@ export async function advanceFinals(season: Season, now = new Date()): Promise<b
   const times = await timesOf(season.id, stage);
   const players = finals.ties.flatMap((t) => [t.a, t.b]);
   const fights = await fightsBetween(players, finals.startedAt, new Date(Math.min(now.getTime(), new Date(finals.deadline).getTime())).toISOString());
-  const winners = finals.ties.map((t) => tieWinner(t, times, levelsFor(season, stage), fights));
+  const extra = await finalsExtra(finals, now);
+  const winners = finals.ties.map((t) => tieWinner(t, times, levelsFor(season, stage), fights, extra, finals.skipped ?? []));
   const after = nextFinals(finals, winners, now);
   if (!(await claim(season, { finals: after, status: after.stage === 'done' ? 'done' : 'finals' }))) return false;
   if (after.stage === 'done') await crownLeague(season, after);
-  else for (const id of winners) await addNotification(id, 'info', '🏆 You’re in the Division 1 final!', 'Open Divisions. You have 3 days for your two legs.');
+  else await tellFinalists(season, after, false);
   return true;
+}
+
+// The players of a finals round are told to play it, and how.
+async function tellFinalists(season: Season, finals: Finals, first: boolean) {
+  const ends = new Date(finals.deadline).toUTCString().slice(0, 22);
+  for (const t of finals.ties)
+    for (const id of [t.a, t.b]) {
+      if ((finals.skipped ?? []).includes(id)) continue;
+      await addNotification(
+        id,
+        'info',
+        finals.stage === 'final' ? '🏆 You’re in the Division 1 final!' : first ? `🏆 You’re in the season ${season.number} finals!` : '🏆 Your finals round has started',
+        `Play your tie in Divisions before ${ends} UTC: the 2 race legs, your deepest Rift run, your tallest Crystal Stack, your Regnum Glory and Player Fights against your opponent all count, but only what you play during the finals. Don’t press Skip: it puts you out.`
+      );
+    }
+}
+
+// Pressing Skip: you're out of the finals, and your opponent goes through.
+export async function skipFinals(season: Season, profileId: string, now = new Date()): Promise<'ok' | 'notIn' | 'busy'> {
+  const finals = season.finals;
+  if (season.status !== 'finals' || !finals || finals.stage === 'done') return 'notIn';
+  const tie = finals.ties.find((t) => t.a === profileId || t.b === profileId);
+  if (!tie || (finals.skipped ?? []).includes(profileId)) return 'notIn';
+  const after: Finals = { ...finals, skipped: [...(finals.skipped ?? []), profileId] };
+  if (!(await claim(season, { finals: after }))) return 'busy';
+  const other = tie.a === profileId ? tie.b : tie.a;
+  await addNotification(other, 'info', '🏆 Your finals opponent skipped', 'They pressed Skip, so you go through to the next round.');
+  // every tie of the round has been skipped: no need to wait for the deadline
+  const fresh = (await latestSeasons()).past.find((x) => x.id === season.id);
+  if (fresh?.finals && fresh.finals.ties.every((t) => (fresh.finals!.skipped ?? []).some((id) => id === t.a || id === t.b))) await advanceFinals(fresh, now);
+  return 'ok';
+}
+
+// Champions and runners-up of every finished finals, newest first.
+export async function winnersHistory(): Promise<{ season: number; champion: string | null; runnerUp: string | null; semifinalists: string[] }[]> {
+  const { data, error } = await getSupabase().from('league_seasons').select('number, finals').not('finals', 'is', null).order('number', { ascending: false }).limit(100);
+  if (error) return [];
+  return ((data ?? []) as { number: number; finals: Finals | null }[])
+    .filter((x) => x.finals?.stage === 'done' && x.finals.champion)
+    .map((x) => {
+      const f = x.finals!;
+      const top2 = [f.champion, f.runnerUp];
+      return { season: x.number, champion: f.champion, runnerUp: f.runnerUp, semifinalists: [...new Set(f.semis.flatMap((t) => [t.a, t.b]))].filter((id) => !top2.includes(id)) };
+    });
 }
 
 // Does whatever is due.
@@ -322,6 +376,15 @@ export async function tickLeague(now = new Date()): Promise<void> {
   if (!state.ready) return;
   let { running } = state;
   for (const season of state.past) if (season.status === 'finals' && season.finals && new Date(season.finals.deadline) <= now) await advanceFinals(season, now);
+  // less than a day left in a finals round: one reminder to everyone still in it
+  for (const season of state.past) {
+    const f = season.finals;
+    if (season.status !== 'finals' || !f || f.stage === 'done' || f.reminded || new Date(f.deadline).getTime() - now.getTime() > 86400000 || new Date(f.deadline) <= now) continue;
+    if (!(await claim(season, { finals: { ...f, reminded: true } }))) continue;
+    for (const t of f.ties)
+      for (const id of [t.a, t.b])
+        if (!(f.skipped ?? []).includes(id)) await addNotification(id, 'info', '⏰ Less than a day left in your finals round', 'Open Divisions and play your tie now: only what you play before the round ends counts.');
+  }
   // An old-style league (race or PvP) is closed, and divisions start from everyone's record.
   if (running && running.system !== 2) {
     if (await claim(running, { status: 'done' })) running = null;

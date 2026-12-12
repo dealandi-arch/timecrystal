@@ -73,7 +73,10 @@ export const GUIDE_GROUPS: GuideGroup[] = [
           'Everyone is in a division. New players start in the lowest one.',
           'Score points five ways: race tracks, Player Fights, the Rift, Crystal Stack and Regnum Glory.',
           'A season lasts 14 days. Finish near the top to go up a division, and stay out of the bottom to avoid the drop.',
+          'You need points to go up. If someone in the top 3 has 0 points, the 1st place of the division below jumps up two divisions in their place.',
           'Open Divisions to see your table and how many points you have from each way.',
+          'Division 1’s top 4 play the finals. A tie is won in many ways: 2 race legs, the deepest Rift run, the tallest Crystal Stack, the most Regnum Glory and Player Fights. Only what you play during the finals counts. You’re told when to play. Don’t press Skip: it puts you out.',
+          'The Winners history on the Divisions page lists every season’s champion and runner-up.',
         ],
       },
       {

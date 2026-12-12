@@ -15,6 +15,27 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
   {
     update: '19.6.0',
+    icon: '🏆',
+    title: 'Finals won in many ways, and a winners history',
+    text: 'A finals tie is now won in many ways: 2 race legs, the deepest Rift run, the tallest Crystal Stack, the most Regnum Glory and up to 2 Player Fights. Only what you play during the finals round counts. Finalists are told when to play, and reminded when less than a day is left. Pressing Skip puts you out, and your opponent goes through. The Divisions page now shows every season’s champion and runner-up.',
+    href: '/league',
+  },
+  {
+    update: '19.6.0',
+    icon: '🏅',
+    title: 'Jump up two divisions',
+    text: 'If someone in a division’s promotion zone has 0 points at the end of the season, they stay where they are, and the 1st place of the division below jumps straight up two divisions in their place. Every division stays the same size, so the bottom of the table goes down as usual.',
+    href: '/league',
+  },
+  {
+    update: '19.6.0',
+    icon: '💎',
+    title: 'Crystal Stack towers always save',
+    text: 'Every tower you finish now goes straight onto the Crystal Stack world rank. No more runs turned away. If the connection drops, your tower is kept and saved the next time you open Crystal Stack.',
+    href: '/stack',
+  },
+  {
+    update: '19.6.0',
     icon: '🏠',
     title: 'A tidier home page, and tutorials',
     text: 'Your account is now at the top of the home page: sign up, log in, My profile, Chat, Admin and log out, without opening a level first. Everything else is in groups (Compete, Events, Worlds & kingdoms, More ways to play, Heroes & money, Community), with a big Divisions button that tells you how to score. Every group has a 📘 How it works link, and the new Tutorials page explains everything in a few steps each.',

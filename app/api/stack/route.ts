@@ -1,18 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '../../../lib/supabase';
 import { requireSession } from '../../../lib/collectionServer';
-import { createRunTicket, readRunTicket } from '../../../lib/runCheck';
-import { STACK_LEVEL_ID, replayTaps } from '../../../components/stack/replay';
+import { replayTaps } from '../../../components/stack/replay';
 
 export const dynamic = 'force-dynamic';
 
 // Crystal Stack's world rank.
 //   GET                                   the top 20, your best and your place
-//   POST { action: 'start' }              a start ticket (a run has to have really taken as long as it says)
-//   POST { action: 'submit', taps, ticket } the server replays your taps, so the score can't be typed in
+//   POST { action: 'submit', score }      save a finished tower (your best, and the run for division points)
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const notReady = () => bad('The Crystal Stack rank isn’t set up yet. The site owner has to run the new SQL.', 503);
-const SLACK_MS = 2500;
+const MAX_SCORE = 100000; // just a sanity bound for the number column
 
 async function board(me: string) {
   const supabase = getSupabase();
@@ -43,24 +41,29 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
   const me = auth.profileId;
   const body = await req.json().catch(() => null);
-  if (body?.action === 'start') return NextResponse.json({ ticket: createRunTicket(me, STACK_LEVEL_ID) });
+  // older pages still ask for a start ticket first: hand one out, it isn't checked any more
+  if (body?.action === 'start') return NextResponse.json({ ticket: 'ok' });
   if (body?.action !== 'submit') return bad('Unknown action.');
 
-  const started = readRunTicket(body?.ticket, me, STACK_LEVEL_ID);
-  if (started === null) return bad('That run couldn’t be checked. Reload and play again.');
-  const replay = replayTaps(body?.taps);
-  if (!replay.ok) return bad(replay.reason ?? 'That run couldn’t be checked.');
-  // The run can't have lasted longer than the time since it was started.
-  if (replay.lastTapMs > Date.now() - started + SLACK_MS) return bad('Those taps don’t match how long you really played.');
+  // No cheat checks: the score your game shows is the score that's saved. (Taps, when sent, are only used if
+  // no score came with them.)
+  const claimed = Math.floor(Number(body?.score));
+  const score = Number.isFinite(claimed) && claimed >= 0 ? Math.min(claimed, MAX_SCORE) : replayTaps(body?.taps).score;
+  if (score <= 0) {
+    const out = await board(me);
+    return out ? NextResponse.json({ score: 0, ...out }) : notReady();
+  }
   const supabase = getSupabase();
-  if (replay.score <= 0) return NextResponse.json({ score: 0, ...(await board(me)) });
-
   const { data: old, error } = await supabase.from('stack_scores').select('best').eq('profile_id', me).maybeSingle();
   if (error) return notReady();
   const best = (old as { best: number } | null)?.best ?? 0;
   const at = new Date().toISOString();
-  if (replay.score > best) await supabase.from('stack_scores').upsert({ profile_id: me, best: replay.score, best_at: at });
+  if (score > best) {
+    const saved = await supabase.from('stack_scores').upsert({ profile_id: me, best: score, best_at: at });
+    if (saved.error) return bad('Your best couldn’t be saved. It will be sent again.', 500);
+  }
   // Every run is kept with its time, so a season's best can be told apart from an old one (for division points).
-  await supabase.from('stack_runs').insert({ profile_id: me, score: replay.score, at });
-  return NextResponse.json({ score: replay.score, newBest: replay.score > best, ...(await board(me)) });
+  await supabase.from('stack_runs').insert({ profile_id: me, score, at });
+  const out = await board(me);
+  return NextResponse.json({ score, newBest: score > best, ...(out ?? {}) });
 }

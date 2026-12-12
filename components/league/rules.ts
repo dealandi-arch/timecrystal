@@ -116,9 +116,8 @@ export function divisionStandings(members: string[], times: Times, levels: [numb
 }
 
 // How many swap places between a division and the one below it.
-function swaps(upper: Standing[], lower: Standing[], lowerIsBottom: boolean): number {
-  const active = lower.filter((r) => r.active).length; // you have to have played to go up
-  return Math.max(0, Math.min(MOVES, Math.floor(upper.length / 2), active, lowerIsBottom ? lower.length : Math.floor(lower.length / 2)));
+function swaps(upper: Pick<Standing, 'id'>[], lower: Pick<Standing, 'id'>[], lowerIsBottom: boolean): number {
+  return Math.max(0, Math.min(MOVES, Math.floor(upper.length / 2), lowerIsBottom ? lower.length : Math.floor(lower.length / 2)));
 }
 
 export type Zone = 'finals' | 'up' | 'down' | null;
@@ -132,17 +131,40 @@ export function zoneOf(position: number, size: number, tier: number, tiers: numb
 }
 
 // Next season's divisions, from this season's final tables (each in finishing order, Division 1 first).
+// The promotion zone of each division goes up one. Someone in a promotion zone with 0 points doesn't: their place
+// goes to the best player (with points) of the division below, who jumps straight up two divisions (or further down,
+// if that division has nobody with points either). The 0-point player stays where they are.
 export function rollover(tables: Pick<Standing, 'id' | 'active'>[][]): string[][] {
   const count = tables.length;
-  const moved = tables.slice(1).map((lower, i) => swaps(tables[i] as Standing[], lower as Standing[], i + 2 === count));
+  const slots = tables.slice(1).map((lower, i) => swaps(tables[i], lower, i + 2 === count)); // slots[i]: between i and i+1
+  const skipped = new Set<string>(); // jumped up past their own division's zone
+  const ups: string[][] = tables.map(() => []); // ups[i]: who goes into division i-1
+  for (let i = 1; i < count; i++) {
+    const zone = tables[i].slice(0, slots[i - 1]).filter((r) => !skipped.has(r.id));
+    const up = zone.filter((r) => r.active).map((r) => r.id);
+    let gaps = zone.filter((r) => !r.active).length;
+    for (let j = i + 1; j < count && gaps > 0; j++)
+      for (const r of tables[j]) {
+        if (gaps <= 0) break;
+        if (!r.active || skipped.has(r.id)) continue;
+        up.push(r.id);
+        skipped.add(r.id);
+        gaps--;
+      }
+    ups[i] = up;
+  }
+  const leaving = new Set([...ups.flat(), ...skipped]);
+  // Divisions stay the same size: each one sends down from the bottom of its table as many as it needs to, to make
+  // room for who comes in (relegated from above, promoted from below) after who left (promoted, or jumped up).
+  let fromAbove = 0;
   const next = tables.map((table, i) => {
-    const up = i > 0 ? moved[i - 1] : 0;
-    const down = i < count - 1 ? moved[i] : 0;
-    const goingUp = new Set(table.filter((r) => r.active).slice(0, up).map((r) => r.id));
-    const rest = table.filter((r) => !goingUp.has(r.id)).map((r) => r.id);
-    return { goingUp: [...goingUp], stay: rest.slice(0, rest.length - down), goingDown: rest.slice(rest.length - down) };
+    const rest = table.filter((r) => !leaving.has(r.id)).map((r) => r.id);
+    const left = table.length - rest.length;
+    const down = i < count - 1 ? Math.max(0, Math.min(rest.length, fromAbove + ups[i + 1].length - left)) : 0;
+    fromAbove = down;
+    return { stay: rest.slice(0, rest.length - down), goingDown: rest.slice(rest.length - down) };
   });
-  const leagues = next.map((t, i) => [...(i > 0 ? next[i - 1].goingDown : []), ...t.stay, ...(i < count - 1 ? next[i + 1].goingUp : [])]);
+  const leagues = next.map((t, i) => [...(i > 0 ? next[i - 1].goingDown : []), ...t.stay, ...(i < count - 1 ? ups[i + 1] : [])]);
   // If people left, fill the gaps from below, and close any division that emptied.
   for (let i = 0; i < leagues.length; i++) {
     while (leagues[i].length < LEAGUE_SIZE) {
@@ -182,6 +204,8 @@ export interface Finals {
   semis: Tie[]; // once decided
   champion: string | null;
   runnerUp: string | null;
+  skipped?: string[]; // pressed Skip: out of the finals
+  reminded?: boolean; // the players of this round got their last-day reminder
 }
 
 const roundEnd = (from: Date) => new Date(from.getTime() + FINALS_ROUND_DAYS * 86400000).toISOString();
@@ -201,28 +225,54 @@ export function startFinals(table: Standing[], now: Date): Finals {
   };
 }
 
-// A tie is two legs on the round's two tracks (the faster time wins a leg; a time beats none) plus any Player Fights the
-// pair play in the window (the first two count). Whoever wins more of those decides it. Level: the faster total on
-// the tracks, if both raced both. Still level: the higher division finisher.
-export function tieScore(tie: Tie, times: Times, levels: [number, number], fights: Fight[]): { a: number; b: number } {
-  let a = 0;
-  let b = 0;
-  for (const l of levels) {
+// A tie is won in many ways, all played inside the round's window: two race legs on the round's tracks (the faster
+// time wins; a time beats none), the deeper Rift run, the taller Crystal Stack tower, the more Regnum Glory, and any
+// Player Fights the pair play (the first two count). Whoever wins more of those goes through. Level: the faster total
+// on the tracks, if both raced both. Still level: the higher division finisher. Pressing Skip puts you out.
+export interface FinalsExtra {
+  rift: Record<string, number>;
+  stack: Record<string, number>;
+  regnum: Record<string, number>;
+}
+export type LegWay = 'race1' | 'race2' | 'rift' | 'stack' | 'regnum' | 'fight';
+export interface Leg {
+  way: LegWay;
+  a: number | null;
+  b: number | null;
+  won: 'a' | 'b' | null;
+}
+export const LEG_NAMES: Record<LegWay, string> = { race1: '🏁 Race leg 1', race2: '🏁 Race leg 2', rift: '🌀 Deepest Rift run', stack: '💎 Tallest Crystal Stack', regnum: '👑 Most Regnum Glory', fight: '⚔ Player Fight' };
+const higher = (x: number | null, y: number | null): 'a' | 'b' | null => {
+  const p = x ?? 0;
+  const q = y ?? 0;
+  return p === q ? null : p > q ? 'a' : 'b';
+};
+export function tieLegs(tie: Tie, times: Times, levels: [number, number], fights: Fight[], extra?: FinalsExtra): Leg[] {
+  const legs: Leg[] = levels.map((l, i) => {
     const x = times[tie.a]?.[l] ?? null;
     const y = times[tie.b]?.[l] ?? null;
-    if (x === null && y === null) continue;
-    if (y === null || (x !== null && x < y)) a++;
-    else if (x === null || y < x) b++;
-  }
-  for (const f of countingFights([tie.a, tie.b], fights)) {
-    if (f.winner === tie.a) a++;
-    else b++;
-  }
-  return { a, b };
+    const won = x === null && y === null ? null : y === null || (x !== null && x < y) ? 'a' : x === null || y < x ? 'b' : null;
+    return { way: i === 0 ? 'race1' : 'race2', a: x, b: y, won } as Leg;
+  });
+  if (extra)
+    for (const way of ['rift', 'stack', 'regnum'] as const) {
+      const x = extra[way][tie.a] ?? null;
+      const y = extra[way][tie.b] ?? null;
+      legs.push({ way, a: x, b: y, won: higher(x, y) });
+    }
+  for (const f of countingFights([tie.a, tie.b], fights)) legs.push({ way: 'fight', a: null, b: null, won: f.winner === tie.a ? 'a' : 'b' });
+  return legs;
+}
+export function tieScore(tie: Tie, times: Times, levels: [number, number], fights: Fight[], extra?: FinalsExtra): { a: number; b: number } {
+  const legs = tieLegs(tie, times, levels, fights, extra);
+  return { a: legs.filter((l) => l.won === 'a').length, b: legs.filter((l) => l.won === 'b').length };
 }
 
-export function tieWinner(tie: Tie, times: Times, levels: [number, number], fights: Fight[]): string {
-  const { a, b } = tieScore(tie, times, levels, fights);
+export function tieWinner(tie: Tie, times: Times, levels: [number, number], fights: Fight[], extra?: FinalsExtra, skipped: string[] = []): string {
+  const outA = skipped.includes(tie.a);
+  const outB = skipped.includes(tie.b);
+  if (outA !== outB) return outA ? tie.b : tie.a;
+  const { a, b } = tieScore(tie, times, levels, fights, extra);
   if (a !== b) return a > b ? tie.a : tie.b;
   const mine = levels.map((l) => times[tie.a]?.[l] ?? null);
   const theirs = levels.map((l) => times[tie.b]?.[l] ?? null);
@@ -237,7 +287,7 @@ export function tieWinner(tie: Tie, times: Times, levels: [number, number], figh
 export function nextFinals(finals: Finals, winners: string[], now: Date): Finals {
   const ties = finals.ties.map((t, i) => ({ ...t, winner: winners[i] }));
   if (finals.stage === 'semi') {
-    return { ...finals, stage: 'final', semis: ties, ties: [{ a: winners[0], b: winners[1], winner: null }], startedAt: now.toISOString(), deadline: roundEnd(now) };
+    return { ...finals, stage: 'final', semis: ties, ties: [{ a: winners[0], b: winners[1], winner: null }], startedAt: now.toISOString(), deadline: roundEnd(now), reminded: false };
   }
   const last = ties[0];
   return { ...finals, stage: 'done', ties, champion: last.winner, runnerUp: last.winner === last.a ? last.b : last.a };

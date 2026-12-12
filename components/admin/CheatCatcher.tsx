@@ -27,6 +27,7 @@ export default function CheatCatcher() {
   const [notReady, setNotReady] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/admin/reports?status=${tab}`, { cache: 'no-store' });
@@ -50,6 +51,17 @@ export default function CheatCatcher() {
     load();
   }
 
+  async function allClear() {
+    if (!window.confirm('Mark every report waiting for review as No cheat? Held-back runs will count and the players are told.')) return;
+    setClearing(true);
+    setMessage(null);
+    const res = await fetch('/api/admin/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'allClear' }) });
+    const data = await res.json().catch(() => ({}));
+    setClearing(false);
+    setMessage(data?.message ?? data?.error ?? (res.ok ? 'All clear.' : 'That didn’t work.'));
+    load();
+  }
+
   return (
     <section className="cheat-catcher">
       <h2>🚨 Cheat catcher</h2>
@@ -67,6 +79,11 @@ export default function CheatCatcher() {
         <button className="ability-btn" onClick={scan} disabled={scanning}>
           {scanning ? 'Scanning…' : '🔎 Scan all records'}
         </button>
+        {tab === 'todo' && !!reports?.length && (
+          <button className="ability-btn" onClick={allClear} disabled={clearing}>
+            {clearing ? 'Clearing…' : '✅ All clear'}
+          </button>
+        )}
       </div>
       {message && <p className="event-ok">{message}</p>}
       {notReady && <p className="event-error">The Cheat catcher isn’t set up yet. Run the latest supabase/schema.sql.</p>}

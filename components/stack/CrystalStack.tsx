@@ -7,10 +7,12 @@ import { initialStack, dropBlock, slidePosition, type Stack } from './rules';
 
 // Crystal Stack: tap (or press Space) as the sliding slab passes over the tower. Whatever hangs over is cut off, so the
 // tower gets narrower. Land one dead centre and it stays full width (and after a few in a row, it grows back).
-// Every tenth slab is a crystal. How high can you go? The world rank is checked by the server, which replays your taps.
+// Every tenth slab is a crystal. How high can you go? Every finished tower is saved to the world rank; one that
+// couldn't be sent is kept in this browser and sent again later.
 // Your best is also kept in this browser, and it counts towards your division's points.
 
 const BEST_KEY = 'timeCrystalStackBest';
+const PENDING_KEY = 'timeCrystalStackPending'; // the best tower that hasn't reached the server yet
 const W = 360;
 const H = 560;
 const HUES = [265, 290, 320, 350, 20, 45, 90, 150, 190, 220];
@@ -44,7 +46,6 @@ export default function CrystalStack() {
   const game = useRef<Stack>(initialStack());
   const taps = useRef<number[]>([]);
   const origin = useRef(0);
-  const ticket = useRef<string | null>(null);
   const [score, setScore] = useState(0);
   const [best, setBest] = useState(0);
   const [over, setOver] = useState(false);
@@ -61,14 +62,46 @@ export default function CrystalStack() {
       /* offline */
     }
   }, []);
-  const getTicket = useCallback(async () => {
-    ticket.current = null;
+  const pending = () => {
     try {
-      const r = await fetch('/api/stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start' }) });
-      if (r.ok) ticket.current = (await r.json()).ticket ?? null;
+      return Number(window.localStorage.getItem(PENDING_KEY)) || 0;
     } catch {
-      /* no ticket: the run just won't reach the world rank */
+      return 0;
     }
+  };
+  const setPending = (n: number) => {
+    try {
+      if (n > 0) window.localStorage.setItem(PENDING_KEY, String(n));
+      else window.localStorage.removeItem(PENDING_KEY);
+    } catch {
+      /* no storage */
+    }
+  };
+  // send a finished tower; if it doesn't get through, keep it (the higher one) and try again later
+  const send = useCallback(async (score: number): Promise<boolean> => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch('/api/stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'submit', score }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          if (d?.top) setWorld(d);
+          if (pending() <= score) setPending(0);
+          setStatus(d.newBest ? `🌍 New world rank best! You’re #${d.place}.` : `Saved. You’re #${d.place ?? '–'} in the world.`);
+          return true;
+        }
+        if (r.status === 401) {
+          setStatus('Sign in to save your towers.');
+          return false;
+        }
+        setStatus(d?.error ?? 'Not saved yet, trying again…');
+      } catch {
+        setStatus('No connection. Trying again…');
+      }
+      await new Promise((ok) => setTimeout(ok, 1500 * (attempt + 1)));
+    }
+    setPending(Math.max(pending(), score));
+    setStatus('Couldn’t reach the server. Your tower is kept and will be saved next time.');
+    return false;
   }, []);
 
   useEffect(() => {
@@ -82,24 +115,19 @@ export default function CrystalStack() {
   useEffect(() => {
     if (!profile) return;
     loadBoard();
-    getTicket();
-  }, [profile, loadBoard, getTicket]);
+    // a tower that didn't get through last time
+    const waiting = pending();
+    if (waiting > 0) void send(waiting);
+  }, [profile, loadBoard, send]);
 
-  async function submit() {
-    if (!profile || !ticket.current || taps.current.length < 2) return;
-    setStatus('Checking your run…');
-    try {
-      const r = await fetch('/api/stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'submit', taps: taps.current, ticket: ticket.current }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) setStatus(d?.error ?? 'Your run wasn’t counted.');
-      else {
-        setWorld(d);
-        setStatus(d.newBest ? `🌍 New world rank best! You’re #${d.place}.` : `Counted. You’re #${d.place ?? '–'} in the world.`);
-      }
-    } catch {
-      setStatus('Your run couldn’t be sent.');
+  async function submit(final: number) {
+    if (final <= 0) return;
+    if (!profile) {
+      setPending(Math.max(pending(), final));
+      return;
     }
-    getTicket();
+    setStatus('Saving your tower…');
+    await send(final);
   }
 
   function tap() {
@@ -131,7 +159,7 @@ export default function CrystalStack() {
           /* not saved */
         }
       }
-      void submit();
+      void submit(g.score);
     }
   }
 
@@ -237,7 +265,7 @@ export default function CrystalStack() {
             </tbody>
           </table>
         )}
-        <p className="gacha-fine">Scores are checked by replaying your taps on the server. Your best this season also scores points in your division.</p>
+        <p className="gacha-fine">Every tower you finish is saved to the world rank (if it can’t be sent, it’s kept and sent next time). Your best this season also scores points in your division.</p>
       </section>
     </div>
   );
