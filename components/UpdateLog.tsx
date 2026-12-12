@@ -7,12 +7,44 @@ import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
 // Versions are humble and follow how big an update is: X.Y.Z, where a fix or small change adds to Z (19.5.1 → 19.5.2),
 // a normal update adds to Y (19.5 → 19.6), and only a huge one adds to X (19 → 20).
-export const CURRENT_UPDATE = '19.5.1';
+export const CURRENT_UPDATE = '19.6.0';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string; update?: string }[] = [
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
+  {
+    update: '19.6.0',
+    icon: '🍄',
+    title: 'Every island is strange now',
+    text: 'Every island on The Island has its own quirk, shown when you land and on the map: low gravity, slippery ice, deep mud, great winds, healing springs, gold rush (50% more coins), hunting grounds, an endless storm with lightning, slow time, giant or tiny monsters, eternal night, hot ground, buried treasure to dig up once a day, geysers, floating rocks to climb, giant mushrooms and speedways. Four new islands are strange all over: Giant’s Garden, Glacia, Clockwork Isle and Candy Cove, each with its own keeper.',
+    href: '/world',
+  },
+  {
+    update: '19.6.0',
+    icon: '💬',
+    title: 'Islanders do different things',
+    text: 'Every kind of islander does you a different favour once a day: go fishing, help with the harvest, get a song about your deeds, learn the guard’s stance, trade coins for a crystal, copy an explorer’s map, take a lesson, eat the chef’s special, play tag, get a blessing, dig for ore, plant a healing flower, learn the tides, sit for a portrait, track a monster you’ve never beaten, meditate, hear about a far island, try a gadget or dance. You can also ask them about themselves, their island, rumours, jokes and what they love most.',
+    href: '/world',
+  },
+  {
+    update: '19.6.0',
+    icon: '🔒',
+    title: 'Safer passwords',
+    text: 'Passwords are stored more strongly, and 5 wrong tries lock that nickname for 15 minutes. New passwords need 8 or more characters (spaces are fine) and show how strong they are. Tap the 👁 eye to see what you typed. Old passwords still work.',
+  },
+  {
+    update: '19.6.0',
+    icon: '⚔',
+    title: 'Speciality and special weapon on from the start',
+    text: 'Your hero’s speciality and special weapon are now on by default in every level. You can still turn either off in Settings.',
+  },
+  {
+    update: '19.6.0',
+    icon: '🔎',
+    title: 'Every page has its own name',
+    text: 'Browser tabs and search results now show the page you’re on, like “Players” or “The Politics Path”, not just “Time Crystal”. Player pages say “Initial ID” instead of #.',
+  },
   {
     update: '19.5.1',
     icon: '👑',

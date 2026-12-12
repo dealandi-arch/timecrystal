@@ -1,4 +1,4 @@
-import { type BiomeId, ISLANDS, SECRET_ISLAND, TOWNS, biomeAt, groundHeight, isLand, islandAt, rngFrom } from './atlas';
+import { BUILT_ISLANDS, type BiomeId, ISLANDS, SECRET_ISLAND, TOWNS, biomeAt, groundHeight, isLand, islandAt, rngFrom } from './atlas';
 
 // The 45 monsters, their habitats (where they live, in groups), and what they look like.
 
@@ -132,7 +132,7 @@ const GENTLE_LEVEL = 12;
 export const { HABITATS, SPAWNS } = (() => {
   const sites: HabitatSite[] = [];
   const out: Spawn[] = [];
-  for (const island of ISLANDS) {
+  for (const island of [...ISLANDS, ...BUILT_ISLANDS]) {
     const rng = rngFrom(island.seed * 7919);
     const count = Math.max(1, Math.round((Math.PI * island.r * island.r) / 4200));
     const mine: HabitatSite[] = [];

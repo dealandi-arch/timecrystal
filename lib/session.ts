@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 export interface SessionPayload {
   id: string;
   nickname: string;
+  exp?: number; // when the session ends (ms); older sessions without one end with their cookie
 }
 
 const COOKIE_NAME = 'tc_session';
@@ -23,7 +24,7 @@ function sign(data: string): string {
 }
 
 export function createSessionToken(payload: SessionPayload): string {
-  const body = base64url(JSON.stringify(payload));
+  const body = base64url(JSON.stringify({ id: payload.id, nickname: payload.nickname, exp: Date.now() + MAX_AGE_S * 1000 }));
   return `${body}.${sign(body)}`;
 }
 
@@ -43,7 +44,9 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload;
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SessionPayload;
+    if (typeof payload.exp === 'number' && payload.exp < Date.now()) return null;
+    return payload;
   } catch {
     return null;
   }

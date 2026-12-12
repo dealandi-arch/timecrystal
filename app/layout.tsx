@@ -11,7 +11,7 @@ import ChallengeWatcher from '../components/pvp/ChallengeWatcher';
 const font = Space_Grotesk({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 
 export const metadata: Metadata = {
-  title: 'Time Crystal',
+  title: { default: 'Time Crystal', template: '%s · Time Crystal' },
   description: 'Time Crystal: a pixel-art adventure across shattered timelines. Collect heroes, climb the world rankings and build your own levels.'
 };
 

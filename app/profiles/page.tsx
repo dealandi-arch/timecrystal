@@ -74,7 +74,7 @@ export default function PlayersPage() {
           {p.displayName && p.displayName !== p.nickname && <span className="profile-username">@{p.nickname}</span>}
           <RankBadge rank={p.rank ?? 0} />
           <span className="player-seen">{seen(p.lastSeenAt)}</span>
-          <span style={{ opacity: 0.6, marginLeft: 'auto' }}>#{p.id}</span>
+          <span style={{ opacity: 0.6, marginLeft: 'auto' }}>Initial ID {p.id}</span>
         </Link>
       ))}
     </main>

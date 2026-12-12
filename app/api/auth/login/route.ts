@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
+import { checkPassword, hashPassword, ipOf, likeExact, lockedFor, loginPassword, needsRehash, noteFailure, noteSuccess } from '../../../../lib/passwords';
 import { getSupabase, isBackendConfigured } from '../../../../lib/supabase';
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_S } from '../../../../lib/session';
-import { validateNickname, validatePassword } from '../../../../lib/profileValidation';
 import { selectWithFallback } from '../../../../lib/profileFields';
 import { adminTierOf } from '../../../../lib/admin';
 
@@ -12,15 +11,16 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => null);
-  const nickname = validateNickname(body?.nickname);
-  const password = validatePassword(body?.password);
-  if (!nickname || !password) {
-    return NextResponse.json({ error: 'Invalid nickname or password.' }, { status: 400 });
-  }
+  const nickname = typeof body?.nickname === 'string' ? body.nickname.trim().slice(0, 40) : '';
+  const password = loginPassword(body?.password);
+  if (!nickname || !password) return NextResponse.json({ error: 'Enter your nickname and password.' }, { status: 400 });
+  const ip = ipOf(req.headers);
+  const wait = await lockedFor(nickname, ip);
+  if (wait > 0) return NextResponse.json({ error: `Too many wrong tries. Wait ${Math.ceil(wait / 60000)} min and try again.` }, { status: 429 });
 
   const supabase = getSupabase();
   const { data, upToDate } = await selectWithFallback(
-    (columns) => supabase.from('profiles').select(columns).ilike('nickname', nickname).maybeSingle(),
+    (columns) => supabase.from('profiles').select(columns).ilike('nickname', likeExact(nickname)).maybeSingle(),
     'id, nickname, password_hash, avatar_color, avatar_pixels, last_seen_at, display_name, display_name_changed_at, is_admin, email',
     'id, nickname, password_hash, avatar_color, avatar_pixels, last_seen_at, display_name, display_name_changed_at, is_admin',
     'id, nickname, password_hash, avatar_color, avatar_pixels, last_seen_at, display_name, display_name_changed_at',
@@ -29,10 +29,14 @@ export async function POST(req: NextRequest) {
   );
   const profile = data as unknown as { id: string; nickname: string; is_admin?: boolean; email?: string | null; display_name?: string | null; display_name_changed_at?: string | null; password_hash: string; avatar_color: string; avatar_pixels?: string | null } | null;
 
-  if (!profile) return NextResponse.json({ error: 'Nickname or password is incorrect.' }, { status: 401 });
-
-  const ok = await bcrypt.compare(password, profile.password_hash);
-  if (!ok) return NextResponse.json({ error: 'Nickname or password is incorrect.' }, { status: 401 });
+  const ok = await checkPassword(password, profile?.password_hash);
+  if (!profile || !ok) {
+    await noteFailure(nickname, ip);
+    return NextResponse.json({ error: 'Nickname or password is incorrect.' }, { status: 401 });
+  }
+  await noteSuccess(nickname);
+  // older accounts get the stronger hash the next time they log in
+  if (needsRehash(profile.password_hash)) await supabase.from('profiles').update({ password_hash: await hashPassword(password) }).eq('id', profile.id);
 
   if (upToDate || (profile && 'last_seen_at' in profile)) await supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', profile.id);
 

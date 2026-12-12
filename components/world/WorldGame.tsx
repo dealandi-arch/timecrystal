@@ -16,6 +16,7 @@ import { GRAPHIC_HEROES } from '../rpg/spectacle';
 import {
   BIOMES,
   DOME,
+  type Island,
   SKY_ISLAND,
   gravityAt,
   inDome,
@@ -49,13 +50,14 @@ import { HABITATS, MONSTER_BY_ID, type Monster, SPAWNS, type Spawn, humanName, i
 import { ITEM_BY_ID, ITEMS, PICKUP_REACH, RARITY, type Spawned } from './items';
 import { ARTS, type ArtId, BOAT_SPEED, FLIGHT, MASTERY_LEVELS, MAX_SMITH, POINTS_PER_LEVEL, SHOP_WARES, STATS, SWITCH_COST, WARE_BY_ID, type Stats, bountyFor, dayOf, emptyStats, masteryLevel, PROFICIENCY, PROFICIENCY_FOR, PROFICIENCY_ICON, pointsFor, totalKills, KILLS_PER_POINT, proficiencyBonus, smithBonus, smithCost, spent, statBonus } from './economy';
 import { COLORS, type Look, SKINS } from './look';
-import { type FlightGear, buildDome, buildFlightGear, buildPad, buildPerson, buildPortal, buildRaidBoss, buildSign, buildSkyIsland, buildSparkle, buildSpeedTile, buildTownsperson, buildUpdraft } from './builders';
+import { type FlightGear, buildDigSpot, buildQuirkBlock, buildQuirkPad, buildQuirkTile, buildSpring, buildDome, buildFlightGear, buildPad, buildPerson, buildPortal, buildRaidBoss, buildSign, buildSkyIsland, buildSparkle, buildSpeedTile, buildTownsperson, buildUpdraft } from './builders';
 import { CHUNK, buildAvatar, buildAvatarFromLook, buildBoat, buildHabitat, buildItemModel, buildLandmark, buildMonster, buildNpc, buildScenery, buildTerrain, buildTown, disposeShared, makeBubble, makeTag, type Tag } from './builders';
 import { WorldCombat, specialCooldown, specialScale, type Target } from './combat3d';
 import { type LiveTrack, type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, addLiveSample, openLive, sampleAt } from './realtime';
 import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
 import { SKY_CEILING, canTakeOff, stepFlight, FLIGHT_LEVELS, GROUND_REFILL, MAX_FLIGHT, START_COST, flightFor, flightLevel, flightOf, flightStep, trainCost } from './flight';
-import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PEOPLE, PERSON_REACH, type Person, SPAR_PRICE, SPAR_ROLES, jobFor, personY } from './people';
+import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PEOPLE, PERSON_REACH, type Person, SPAR_PRICE, SPAR_ROLES, favouriteOf, jobFor, jokeOf, personY, serviceKey, serviceOf, storyOf } from './people';
+import { DIG_REACH, DIG_SPOTS, QUIRK_BLOCKS, QUIRK_PADS, QUIRK_SPRINGS, QUIRK_TILES, QUIRK_XP, type QuirkId, describeIsland, farIslandFor, quirkOf, windOf } from './quirks';
 import { PADS, PAD_LAUNCH, PAD_REACH, PORTALS, PORTAL_REACH, SECRETS, SECRET_REACH, SECRET_SHOW, SIGNS, SIGN_REACH, SPEED_TILES, UPDRAFTS } from './specials';
 import { TEAMS, TEAM_BY_ID } from './teams';
 import { type AdminTier, atLeast } from '../admin/tiers';
@@ -100,6 +102,8 @@ interface Prog {
   found: string[];
   quests: Record<string, { monster: string; need: number; base: number; day: number }>;
   questsDone: string[];
+  served: string[];
+  dug: string[];
 }
 interface Hud {
   hp: number;
@@ -148,6 +152,17 @@ interface Ctl {
   saveLook: (look: Look) => Promise<string | null>;
   chat: (text: string) => Promise<string | null>;
   state: () => { x: number; z: number; seen: Uint8Array; others: MapMarker[]; house: { x: number; z: number } | null };
+}
+// giants, tiny folk and slow time change the monsters of an island; some islands give more XP
+function quirkMonster(m: Monster, island: string): Monster {
+  const q = quirkOf(island)?.id;
+  if (!q || m.id === 'warden') return m;
+  let out = m;
+  if (q === 'giants') out = { ...m, hp: m.hp * 2, damage: Math.round(m.damage * 1.3), size: m.size * 1.7, name: `Giant ${m.name}` };
+  if (q === 'tiny') out = { ...m, hp: Math.max(1, Math.round(m.hp * 0.6)), damage: Math.max(1, Math.round(m.damage * 0.7)), size: m.size * 0.55, speed: m.speed * 1.5, name: `Tiny ${m.name}` };
+  if (q === 'slowtime') out = { ...m, speed: m.speed * 0.5 };
+  const xp = QUIRK_XP[q];
+  return xp ? { ...out, xp: Math.round(out.xp * xp) } : out;
 }
 interface Foe {
   spawn: Spawn;
@@ -203,7 +218,7 @@ const CHAT = 'world';
 const MAX_LIVE_FOES = 60;
 const SLOTS = 5;
 const barOf = (a: string[]) => Array.from({ length: SLOTS }, (_, i) => a[i] ?? '');
-const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null, flight: { level: 0, xp: 0 }, bonusPoints: 0, met: [], tier: null, secretPasses: 0, secretUntil: 0, found: [], quests: {}, questsDone: [] };
+const EMPTY_PROG: Prog = { xp: 0, coins: 0, crystals: 5, inv: {}, smith: 0, stats: {}, mastery: {}, arts: {}, look: null, bounty: null, bountyDone: [], relics: [], secretDone: false, owned: [], kills: {}, house: null, flight: { level: 0, xp: 0 }, bonusPoints: 0, met: [], tier: null, secretPasses: 0, secretUntil: 0, found: [], quests: {}, questsDone: [], served: [], dug: [] };
 
 function floating(text: string, color: string) {
   const canvas = document.createElement('canvas');
@@ -349,7 +364,8 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     scene.background = new THREE.Color('#7dd3fc');
     scene.fog = new THREE.Fog('#bae6fd', 90, 260);
     const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 600);
-    scene.add(new THREE.HemisphereLight('#e0f2fe', '#3f6212', 0.95));
+    const hemi = new THREE.HemisphereLight('#e0f2fe', '#3f6212', 0.95);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight('#fff7ed', 1.35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -573,6 +589,45 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           return g;
         })
       );
+      QUIRK_BLOCKS.forEach((b, i) =>
+        showWithin(`qb:${i}`, b.x, b.z, 170, () => {
+          const g = buildQuirkBlock(b);
+          g.position.set(b.x, b.bottom, b.z);
+          return g;
+        })
+      );
+      QUIRK_PADS.forEach((q, i) =>
+        showWithin(`qp:${i}`, q.x, q.z, 160, () => {
+          const g = buildQuirkPad(q.kind);
+          g.position.set(q.x, q.y, q.z);
+          return g;
+        })
+      );
+      QUIRK_TILES.forEach((q, i) =>
+        showWithin(`qt:${i}`, q.x, q.z, 160, () => {
+          const g = buildQuirkTile(q.kind);
+          g.position.set(q.x, q.y + 0.02, q.z);
+          g.rotation.y = q.yaw;
+          return g;
+        })
+      );
+      QUIRK_SPRINGS.forEach((q, i) =>
+        showWithin(`qs:${i}`, q.x, q.z, 160, () => {
+          const g = buildSpring(q.r);
+          g.position.set(q.x, q.y, q.z);
+          return g;
+        })
+      );
+      const today = dayOf(Date.now());
+      for (const d of DIG_SPOTS) {
+        if (P.dug.includes(`${d.id}:${today}`)) drop(`dig:${d.id}`);
+        else
+          showWithin(`dig:${d.id}`, d.x, d.z, 120, () => {
+            const g = buildDigSpot();
+            g.position.set(d.x, d.y, d.z);
+            return g;
+          });
+      }
       UPDRAFTS.forEach((u, i) =>
         showWithin(`updraft:${i}`, u.x, u.z, 300, () => {
           const g = buildUpdraft(u.r);
@@ -642,13 +697,13 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     const level = () => levelFromXp(P.xp);
     const bonus = () => statBonus(P.stats);
     const arts = () => P.arts[heroId] ?? [];
-    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0, slow: 0, root: 0, heal: 0, healX: 0, healZ: 0, healRate: 0, decoy: 0, decoyX: 0, decoyZ: 0 };
+    const effects = { speed: 0, speedMult: 1, dmg: 0, dmgMult: 1, jump: 0, jumpMult: 1, xp: 0, xpMult: 1, magnet: 0, magnetR: 0, ghost: 0, maxHp: 0, maxMult: 1, guard: 0, guardMult: 1, shield: 0, shieldUntil: 0, slow: 0, root: 0, heal: 0, healX: 0, healZ: 0, healRate: 0, decoy: 0, decoyX: 0, decoyZ: 0, swim: 0, regen: 0 };
     const HEAL_REACH = 8;
     const DECOY_REACH = 30;
     const cdUntil: Record<string, number> = {};
     const maxHpNow = () => Math.round((playerMaxHp(level()) + bonus().hp) * (effects.maxHp > Date.now() ? effects.maxMult : 1));
     const merge = (d: Record<string, unknown>) => {
-      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery', 'flight', 'bonusPoints', 'met', 'tier', 'secretPasses', 'secretUntil', 'found', 'quests', 'questsDone'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
+      for (const k of ['coins', 'crystals', 'inv', 'smith', 'stats', 'arts', 'look', 'bounty', 'bountyDone', 'relics', 'secretDone', 'xp', 'mastery', 'flight', 'bonusPoints', 'met', 'tier', 'secretPasses', 'secretUntil', 'found', 'quests', 'questsDone', 'served', 'dug'] as const) if (k in d && d[k] !== undefined && d[k] !== null) (P as unknown as Record<string, unknown>)[k] = d[k];
       if ('look' in d && d.look === null) P.look = null;
       if ('bounty' in d && d.bounty === null) P.bounty = null;
     };
@@ -772,8 +827,9 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         .sort((a, b) => a.d - b.d)
         .slice(0, MAX_LIVE_FOES - foes.size);
       for (const { s } of wanted) {
-        const m = MONSTER_BY_ID.get(s.kind);
-        if (!m) continue;
+        const base = MONSTER_BY_ID.get(s.kind);
+        if (!base) continue;
+        const m = quirkMonster(base, s.island);
         const rig = buildMonster(m, s.id);
         const tag = makeTag(isHuman(m) ? `${humanName(s.id)} · ${m.name}` : m.name, `Lv ${m.level}`, 1, '#ffffff');
         tag.sprite.position.y = rig.height + 1.6;
@@ -1767,6 +1823,26 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       }
       return best?.f ?? null;
     };
+    function applyService(effect: string, d: Record<string, unknown>) {
+      const now = Date.now();
+      if (effect === 'heal') player.hp = Math.min(player.max, player.hp + player.max * 0.3);
+      if (effect === 'fullheal') {
+        player.hp = player.max;
+        Object.assign(effects, { dmg: now + 60000, dmgMult: 1.15 });
+      }
+      if (effect === 'power') Object.assign(effects, { dmg: now + 90000, dmgMult: 1.25 });
+      if (effect === 'guard') Object.assign(effects, { guard: now + 120000, guardMult: 0.7 });
+      if (effect === 'speed') Object.assign(effects, { speed: now + 90000, speedMult: 1.4 });
+      if (effect === 'jump') Object.assign(effects, { jump: now + 120000, jumpMult: 2.2 });
+      if (effect === 'luck') Object.assign(effects, { xp: now + 120000, xpMult: 1.3 });
+      if (effect === 'regen') effects.regen = now + 120000;
+      if (effect === 'swim') effects.swim = now + 180000;
+      if (effect === 'stamina') player.energy = staminaMax();
+      if (effect === 'totem') Object.assign(effects, { heal: now + 60000, healX: player.x, healZ: player.z, healRate: 0.06 });
+      const shown = (d.reveal ?? d.mark) as { x: number; z: number; r?: number } | undefined;
+      if (shown) reveal(seen, shown.x, shown.z, shown.r ?? 30);
+      shatter(player.x, player.y + 2.5, player.z, 16, '#a7f3d0', '#fde047');
+    }
     async function talkTo(f: NonNullable<ReturnType<typeof nearestPerson>>) {
       const line = f.p.lines[f.line++ % f.p.lines.length];
       if (f.bubble) f.av.group.remove(f.bubble);
@@ -1896,7 +1972,10 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           const food = String(d.food ?? '');
           if (food === 'bread') player.hp = Math.min(player.max, player.hp + player.max * 0.4);
           if (food === 'apples') player.hp = Math.min(player.max, player.hp + player.max * 0.25);
-          if (food === 'fish') player.hp = Math.min(player.max, player.hp + player.max * 0.35);
+          if (food === 'fish') {
+            player.hp = Math.min(player.max, player.hp + player.max * 0.35);
+            effects.swim = Date.now() + 60000;
+          }
           if (food === 'stew') Object.assign(effects, { dmg: Date.now() + 60000, dmgMult: 1.25 });
           if (food === 'charm') Object.assign(effects, { xp: Date.now() + 60000, xpMult: 1.3 });
           if (food === 'tea') player.energy = staminaMax();
@@ -1920,6 +1999,22 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
           const portal = PORTALS.slice().sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
           return `The nearest raid boss is the ${raid.name}, ${Math.round(Math.hypot(raid.x - player.x, raid.z - player.z))} m away. The nearest portal, the ${portal.name}, is ${Math.round(Math.hypot(portal.x - player.x, portal.z - player.z))} m away.`;
         }
+        if (what === 'service') {
+          const d = await actData({ action: 'service', person: person.id });
+          applyService(String(d.effect ?? ''), d);
+          publish();
+          return String(d.message ?? 'Thank you!');
+        }
+        if (what === 'about') return storyOf(person);
+        if (what === 'favourite') return favouriteOf(person);
+        if (what === 'joke') return jokeOf(person, day);
+        if (what === 'island') {
+          const isl = islandAt(person.x, person.z)?.island;
+          const q = isl ? quirkOf(isl.id) : null;
+          if (!isl) return 'We’re out at sea, friend!';
+          return q ? `This is ${isl.name}. ${q.icon} ${q.name}: ${q.blurb}` : `This is ${isl.name}. Nothing strange here… that I know of.`;
+        }
+        if (what === 'rumour') return `I heard about ${describeIsland(farIslandFor(`${person.id}:rumour`, day, player.x, player.z), player.x, player.z)}`;
         if (what === 'song') {
           Object.assign(effects, { xp: Date.now() + 90000, xpMult: 1.2 });
           shatter(player.x, player.y + 3, player.z, 12, '#f0abfc', '#fde047');
@@ -2081,6 +2176,15 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
     let exploreAt = 0;
     let sentAt = 0;
     let where = '';
+    let hereQuirk: QuirkId | null = null; // the quirk of the island you're on
+    let hereIsland: Island | null = null;
+    let iceVX = 0;
+    let iceVZ = 0;
+    let stormAt = 0;
+    let storm: { x: number; z: number; at: number } | null = null;
+    let lavaWarned = 0;
+    let skyMode = 'day';
+    const digging = new Set<string>();
     let mistWarned = 0;
     let lowStaminaWarned = 0;
     let wasUnderSea = false;
@@ -2144,7 +2248,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         let speed = baseSpeed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
         if (player.boat) speed = BOAT_SPEED;
         else if (player.flying) speed = fly().speed * bonus().speed * (effects.speed > wall ? effects.speedMult : 1);
-        else if (player.swim) speed *= 0.62;
+        else if (player.swim) speed *= 0.62 * (effects.swim > wall ? 1.8 : 1);
         if (effects.slow > wall) speed *= 0.5;
         let dx = 0;
         let dz = 0;
@@ -2165,6 +2269,36 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             dz += ((sandstorm.z - player.z) / sd) * 7 * dt;
           }
         }
+        // the island's quirk changes how you move: mud slows, wind pushes, ice slides, conveyors carry
+        if (hereQuirk && hereIsland && !player.boat) {
+          if (hereQuirk === 'mud' && player.grounded && !player.swim) {
+            dx *= 0.6;
+            dz *= 0.6;
+          }
+          if (hereQuirk === 'winds') {
+            const w = windOf(hereIsland);
+            const k = player.flying ? 1.2 : player.grounded ? 0.35 : 0.8;
+            dx += w.x * k * dt;
+            dz += w.z * k * dt;
+          }
+          if (hereQuirk === 'ice' && player.grounded && !player.swim && dt > 0) {
+            const grip = Math.min(1, dt * 1.8);
+            iceVX += (dx / dt - iceVX) * grip;
+            iceVZ += (dz / dt - iceVZ) * grip;
+            dx = iceVX * dt;
+            dz = iceVZ * dt;
+          } else if (dt > 0) {
+            iceVX = dx / dt;
+            iceVZ = dz / dt;
+          }
+        }
+        if (player.grounded && !player.flying)
+          for (const tile of QUIRK_TILES)
+            if (tile.kind === 'conveyor' && Math.abs(tile.x - player.x) < 1.6 && Math.abs(tile.z - player.z) < 2.2 && Math.abs(tile.y - player.y) < 1.5) {
+              dx += Math.sin(tile.yaw) * 9 * dt;
+              dz += Math.cos(tile.yaw) * 9 * dt;
+              break;
+            }
         const fromX = player.x;
         const fromZ = player.z;
         if (player.boat) {
@@ -2205,7 +2339,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             player.vy = 0;
           }
         } else {
-          stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: inDome(player.x, player.z) ? -Infinity : SEA_LEVEL - 0.4, gravity: gravityAt(player.x, player.z) });
+          stepBody(player, dx, dz, jumpPressed, dt, { jumpSpeed: JUMP_SPEED * (effects.jump > wall ? Math.sqrt(effects.jumpMult) : 1), minFloor: inDome(player.x, player.z) ? -Infinity : SEA_LEVEL - 0.4, gravity: hereQuirk === 'lowgrav' ? 0.35 : gravityAt(player.x, player.z) });
           // Bouncia: purple pads throw you into the air, blue tiles make you zoom
           if (player.grounded) {
             for (const p of PADS)
@@ -2218,6 +2352,19 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             for (const s of SPEED_TILES)
               if (Math.abs(s.x - player.x) < 1.6 && Math.abs(s.z - player.z) < 2.2 && effects.speed < wall + 2500) {
                 Object.assign(effects, { speed: wall + 3000, speedMult: 2.2 });
+                break;
+              }
+            // geysers, mushroom caps, gumdrops and steam vents throw you up; sugar and speed tiles make you zoom
+            for (const q of QUIRK_PADS)
+              if (Math.abs(q.x - player.x) < PAD_REACH && Math.abs(q.z - player.z) < PAD_REACH && Math.abs(q.y - player.y) < 1.5) {
+                player.vy = q.launch;
+                player.grounded = false;
+                combat.ring(q.x, q.z, 3, q.kind === 'geyser' ? '#bae6fd' : q.kind === 'vent' ? '#f5f5f4' : q.kind === 'gumdrop' ? '#f472b6' : '#fde047', 0.4);
+                break;
+              }
+            for (const q of QUIRK_TILES)
+              if (q.kind !== 'conveyor' && Math.abs(q.x - player.x) < 1.6 && Math.abs(q.z - player.z) < 2.2 && Math.abs(q.y - player.y) < 1.5 && effects.speed < wall + 2500) {
+                Object.assign(effects, { speed: wall + 3000, speedMult: q.kind === 'sugar' ? 1.9 : 2.2 });
                 break;
               }
           }
@@ -2254,6 +2401,40 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         if (player.hp < player.max && player.regen > 5) player.hp = Math.min(player.max, player.hp + player.max * 0.03 * dt);
         if (effects.heal > wall && Math.hypot(player.x - effects.healX, player.z - effects.healZ) < HEAL_REACH) player.hp = Math.min(player.max, player.hp + player.max * effects.healRate * dt);
         if (inTown) player.hp = Math.min(player.max, player.hp + player.max * 0.12 * dt);
+        if (effects.regen > wall) player.hp = Math.min(player.max, player.hp + player.max * 0.02 * dt);
+        for (const sp of QUIRK_SPRINGS)
+          if (Math.hypot(sp.x - player.x, sp.z - player.z) < sp.r && Math.abs(sp.y - player.y) < 2) {
+            player.hp = Math.min(player.max, player.hp + player.max * 0.15 * dt);
+            break;
+          }
+        // hot ground burns if you stand still (never below 1 HP)
+        if (hereQuirk === 'lava' && player.grounded && !inTown && !player.swim && player.dead <= 0 && Math.hypot(player.vx, player.vz) < 1) {
+          player.hp = Math.max(1, player.hp - player.max * 0.04 * dt);
+          player.regen = 0;
+          if (wall - lavaWarned > 6000) {
+            lavaWarned = wall;
+            say('🔥 The ground is hot! Keep moving, or fly.');
+          }
+        }
+        // the endless storm: a warning ring, then lightning
+        if (hereQuirk === 'storm' && !inTown && player.dead <= 0) {
+          if (!storm && wall > stormAt) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * 7;
+            storm = { x: player.x + Math.cos(a) * r, z: player.z + Math.sin(a) * r, at: wall + 1300 };
+            combat.ring(storm.x, storm.z, 3.5, '#fde047', 1.3);
+          }
+          if (storm && wall >= storm.at) {
+            shatter(storm.x, groundHeight(storm.x, storm.z) + 1, storm.z, 14, '#fde047', '#ffffff');
+            if (flashRef.current) {
+              flashRef.current.style.background = '#fef9c3';
+              flashRef.current.style.opacity = '0.35';
+            }
+            if (Math.hypot(storm.x - player.x, storm.z - player.z) < 3.5 && !player.flying) hurtMe(player.max * 0.12);
+            storm = null;
+            stormAt = wall + 4000 + Math.random() * 4000;
+          }
+        } else storm = null;
       }
       avatar.group.position.set(player.x, player.boat ? SEA_LEVEL + 0.7 : player.swim ? player.y - 0.9 + Math.sin(t * 3) * 0.1 : player.y, player.z);
       avatar.group.rotation.y = player.yaw;
@@ -2288,11 +2469,14 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         const spot = islandAt(player.x, player.z);
         const biome = biomeAt(player.x, player.z);
         const onLand = spot && spot.t < 1;
-        const label = townAt(player.x, player.z)?.name ?? (onLand ? `${spot.island.id === 'secret' ? '✨ ' : ''}${spot.island.name}${biome ? ` · ${BIOMES[biome].name}` : ''}` : player.boat ? '⛵ At sea' : player.flying ? '🕊 Flying over the sea' : '🌊 Open sea');
+        const nowQuirk = onLand ? quirkOf(spot.island.id) : null;
+        hereQuirk = nowQuirk?.id ?? null;
+        hereIsland = onLand ? spot.island : null;
+        const label = townAt(player.x, player.z)?.name ?? (onLand ? `${spot.island.id === 'secret' ? '✨ ' : ''}${spot.island.name}${nowQuirk ? ` ${nowQuirk.icon}` : ''}${biome ? ` · ${BIOMES[biome].name}` : ''}` : player.boat ? '⛵ At sea' : player.flying ? '🕊 Flying over the sea' : '🌊 Open sea');
         if (label !== where) {
           const islandBefore = where.split(' · ')[0];
           where = label;
-          if (onLand && islandBefore !== label.split(' · ')[0] && !townAt(player.x, player.z)) say(`🏝 ${spot.island.name}`);
+          if (onLand && islandBefore !== label.split(' · ')[0] && !townAt(player.x, player.z)) say(`🏝 ${spot.island.name}${nowQuirk ? ` · ${nowQuirk.icon} ${nowQuirk.name}: ${nowQuirk.blurb}` : ''}`);
         }
         for (const r of RELICS) {
           if (P.relics.includes(r.id) || !signedIn || Math.hypot(r.x - player.x, r.z - player.z) > RELIC_REACH) continue;
@@ -2332,6 +2516,21 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
             })
             .catch((e) => say(e instanceof Error ? e.message : 'Try again.'))
             .finally(() => finding.delete(s.id));
+        }
+        // buried treasure: walk onto the X
+        for (const d of DIG_SPOTS) {
+          const key = `${d.id}:${dayOf(wall)}`;
+          if (!signedIn || digging.has(d.id) || P.dug.includes(key) || Math.hypot(d.x - player.x, d.z - player.z) > DIG_REACH || Math.abs(d.y - player.y) > 3) continue;
+          digging.add(d.id);
+          actData({ action: 'dig', spot: d.id })
+            .then((r) => {
+              say(String(r.message ?? '🗺 Treasure!'));
+              shatter(d.x, d.y + 1, d.z, 30, '#fbbf24', '#ffffff');
+              syncNearby();
+              publish();
+            })
+            .catch((e) => say(e instanceof Error ? e.message : 'Try again.'))
+            .finally(() => digging.delete(d.id));
         }
         for (const s of SIGNS)
           if (signedIn && !signed.has(s.id) && Math.hypot(s.x - player.x, s.z - player.z) < SIGN_REACH) {
@@ -2549,6 +2748,10 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       }
       for (const o of near.values()) {
         const fire = o.getObjectByName('fire');
+        const bobber = o.getObjectByName('bob');
+        if (bobber) bobber.position.y = 1.4 + Math.sin(t * 3) * 0.3;
+        const spin = o.getObjectByName('spin');
+        if (spin) spin.rotation.y += dt * 0.6;
         if (fire) fire.scale.y = 0.9 + Math.sin(t * 9) * 0.2;
       }
       if (flashRef.current && Number(flashRef.current.style.opacity) > 0) flashRef.current.style.opacity = String(Math.max(0, Number(flashRef.current.style.opacity) - dt * 1.4));
@@ -2557,11 +2760,16 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
       tmp.set(player.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist, player.y + 2.5 + Math.sin(camPitch) * camDist, player.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist);
       const underSea = inDome(player.x, player.z) && player.y < SEA_LEVEL - 1;
       tmp.y = Math.max(tmp.y, groundHeight(tmp.x, tmp.z) + 1.2, underSea ? -Infinity : SEA_LEVEL + 1);
-      if (underSea !== wasUnderSea) {
+      const mode = underSea ? 'sea' : hereQuirk === 'night' ? 'night' : hereQuirk === 'storm' ? 'storm' : 'day';
+      if (mode !== skyMode) {
+        skyMode = mode;
         wasUnderSea = underSea;
-        (scene.background as THREE.Color).set(underSea ? '#0c4a6e' : '#7dd3fc');
-        (scene.fog as THREE.Fog).color.set(underSea ? '#155e75' : '#bae6fd');
-        (scene.fog as THREE.Fog).far = underSea ? 120 : 260;
+        const [bg, fog, far, sunI, hemiI] = ({ sea: ['#0c4a6e', '#155e75', 120, 1.35, 0.95], night: ['#0b1026', '#111827', 200, 0.25, 0.4], storm: ['#64748b', '#94a3b8', 190, 0.7, 0.7], day: ['#7dd3fc', '#bae6fd', 260, 1.35, 0.95] } as Record<string, [string, string, number, number, number]>)[mode];
+        (scene.background as THREE.Color).set(bg);
+        (scene.fog as THREE.Fog).color.set(fog);
+        (scene.fog as THREE.Fog).far = far;
+        sun.intensity = sunI;
+        hemi.intensity = hemiI;
       }
       camera.position.lerp(tmp, Math.min(1, dt * 10));
       if (shakeAmt > 0.01) {
@@ -3093,6 +3301,31 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
                       🎻 Play me a song
                     </button>
                   )}
+                  {(() => {
+                    const svc = serviceOf(talk);
+                    if (!svc) return null;
+                    if (prog.served.includes(serviceKey(talk.id, day))) return <small>✔ {talk.name.split(' ')[0]} already helped you today.</small>;
+                    return (
+                      <button className="ability-btn" disabled={!me || prog.coins < svc.price} onClick={() => go('service')}>
+                        {svc.label}
+                      </button>
+                    );
+                  })()}
+                  <button className="ability-btn story-skip" onClick={() => go('about')}>
+                    🙂 Tell me about yourself
+                  </button>
+                  <button className="ability-btn story-skip" onClick={() => go('island')}>
+                    🏝 What’s special about this island?
+                  </button>
+                  <button className="ability-btn story-skip" onClick={() => go('rumour')}>
+                    👂 Heard any rumours?
+                  </button>
+                  <button className="ability-btn story-skip" onClick={() => go('joke')}>
+                    😄 Tell me a joke
+                  </button>
+                  <button className="ability-btn story-skip" onClick={() => go('favourite')}>
+                    ❤️ What do you love most?
+                  </button>
                 </>
               );
             })()}

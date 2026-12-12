@@ -162,7 +162,29 @@ export const inDome = (x: number, z: number) => Math.hypot(x - DOME.x, z - DOME.
 export const onSkyIsland = (x: number, z: number) => Math.hypot(x - SKY_ISLAND.x, z - SKY_ISLAND.z) < SKY_ISLAND.r;
 // what's strange about where you stand: low gravity on Bouncia
 export const gravityAt = (x: number, z: number) => (Math.hypot(x - BOUNCE_ISLAND.x, z - BOUNCE_ISLAND.z) < BOUNCE_ISLAND.r * 1.05 ? 0.35 : 1);
-export const ALL_ISLANDS: Island[] = [...ISLANDS, SECRET_ISLAND, BOUNCE_ISLAND];
+// ----- more built islands, strange all over (their quirks are in quirks.ts) -----
+function openSeaNear(seed: number, r: number): { x: number; z: number } {
+  const random = rngFrom(seed);
+  for (let k = 0; k < 4000; k++) {
+    const x = Math.round((random() * 2 - 1) * 2650);
+    const z = Math.round((random() * 2 - 1) * 2650);
+    const avoid: { x: number; z: number; r: number }[] = [...ISLANDS, SECRET_ISLAND, BOUNCE_ISLAND, SKY_ISLAND, DOME];
+    if (avoid.every((o) => Math.hypot(o.x - x, o.z - z) > (o.r + r) * 1.3 + 200)) return { x, z };
+  }
+  return { x: 0, z: -2700 };
+}
+const built = (id: string, name: string, seed: number, r: number, core: Island['core'], mid: Island['mid'], blurb: string, avoid: Island[]): Island => {
+  const random = rngFrom(seed);
+  let at = openSeaNear(seed, r);
+  for (let k = 0; k < 50 && avoid.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < o.r + r + 260); k++) at = openSeaNear(seed + Math.floor(random() * 1e6), r);
+  return { id, name, x: at.x, z: at.z, r, size: 'medium', core, mid, profile: 'hills', amp: 2, seed, blurb };
+};
+const garden = built('giantsgarden', 'Giant’s Garden', 1201, 70, 'meadow', 'forest', 'Mushrooms as tall as towers, and flowers bigger than houses.', []);
+const glacia = built('glacia', 'Glacia', 1301, 66, 'snow', 'snow', 'A frozen island where the ground is solid ice. Slide!', [garden]);
+const clockwork = built('clockwork', 'Clockwork Isle', 1401, 62, 'badlands', 'plains', 'An island that ticks: steam vents, gear towers and conveyor tiles.', [garden, glacia]);
+const candy = built('candycove', 'Candy Cove', 1501, 64, 'cherry', 'cherry', 'Everything is sweet: sugar tiles, gumdrops and candy canes.', [garden, glacia, clockwork]);
+export const BUILT_ISLANDS: Island[] = [garden, glacia, clockwork, candy];
+export const ALL_ISLANDS: Island[] = [...ISLANDS, SECRET_ISLAND, BOUNCE_ISLAND, ...BUILT_ISLANDS];
 // The three relics, hidden on three islands. They only glow when you're close.
 export const RELICS = [
   { id: 'ember', name: 'Ember Relic', island: 'emberpeak' },

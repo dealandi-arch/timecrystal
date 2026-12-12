@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
+import { hashPassword, likeExact, passwordProblem } from '../../../../lib/passwords';
 import { getSupabase, isBackendConfigured } from '../../../../lib/supabase';
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_S } from '../../../../lib/session';
-import { generateProfileId, validateAvatarColor, validateNickname, validatePassword } from '../../../../lib/profileValidation';
+import { generateProfileId, validateAvatarColor, validateNickname } from '../../../../lib/profileValidation';
 import { enrollNewAccount } from '../../../../lib/leagueServer';
 
 export async function POST(req: NextRequest) {
@@ -12,18 +12,19 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const nickname = validateNickname(body?.nickname);
-  const password = validatePassword(body?.password);
   const avatarColor = validateAvatarColor(body?.avatarColor) ?? '#5865f2';
 
-  if (!nickname) return NextResponse.json({ error: 'Nickname must be 3-20 characters (letters, numbers, _ - and spaces).' }, { status: 400 });
-  if (!password) return NextResponse.json({ error: 'Password must be at least 6 characters.' }, { status: 400 });
+  if (!nickname) return NextResponse.json({ error: 'Pick a nickname of 3 to 20 letters or numbers.' }, { status: 400 });
+  const problem = passwordProblem(body?.password, nickname);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  const password = String(body.password);
 
   const supabase = getSupabase();
 
-  const { data: existing } = await supabase.from('profiles').select('id').ilike('nickname', nickname).maybeSingle();
+  const { data: existing } = await supabase.from('profiles').select('id').ilike('nickname', likeExact(nickname)).maybeSingle();
   if (existing) return NextResponse.json({ error: 'That nickname is already taken.' }, { status: 409 });
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
 
   let id = generateProfileId();
   for (let attempt = 0; attempt < 5; attempt++) {

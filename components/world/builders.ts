@@ -1266,6 +1266,121 @@ export function buildUpdraft(r: number): THREE.Group {
   return g;
 }
 
+// ===== the strange things on strange islands =====
+export function buildQuirkBlock(b: { w: number; h: number; kind: string; color: string }): THREE.Group {
+  const g = new THREE.Group();
+  if (b.kind === 'stem' || b.kind === 'cane') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.h, 12), mat(b.color));
+    c.position.y = b.h / 2;
+    g.add(c);
+    if (b.kind === 'cane') {
+      for (let i = 0; i < 5; i++) {
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2 + 0.02, b.w / 2 + 0.02, 0.3, 12), mat('#f8fafc'));
+        stripe.position.y = 0.6 + i * 1.1;
+        g.add(stripe);
+      }
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.7, b.w / 2, 8, 16, Math.PI), mat(b.color));
+      hook.position.set(0.7, b.h, 0);
+      g.add(hook);
+    }
+  } else if (b.kind === 'cap') {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2 * 0.7, b.w / 2, b.h, 18), mat(b.color));
+    cap.position.y = b.h / 2;
+    g.add(cap);
+    for (let i = 0; i < 5; i++) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(b.w * 0.05, 6, 5), mat('#f8fafc'));
+      dot.position.set(Math.cos(i * 1.26) * b.w * 0.28, b.h, Math.sin(i * 1.26) * b.w * 0.28);
+      g.add(dot);
+    }
+  } else if (b.kind === 'gear') {
+    const gear = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.h, 10), mat(b.color, { metalness: 0.6, roughness: 0.4 }));
+    gear.position.y = b.h / 2;
+    gear.name = 'spin';
+    g.add(gear);
+    for (let i = 0; i < 10; i++) {
+      const tooth = box(0.5, b.h * 0.9, 0.5, b.color, b.h / 2);
+      tooth.position.x = Math.cos(i * 0.628) * (b.w / 2 + 0.15);
+      tooth.position.z = Math.sin(i * 0.628) * (b.w / 2 + 0.15);
+      gear.add(tooth);
+      tooth.position.y = 0;
+    }
+  } else if (b.kind === 'sculpture') {
+    const ice = new THREE.Mesh(new THREE.OctahedronGeometry(b.w * 0.7, 0), new THREE.MeshStandardMaterial({ color: b.color, transparent: true, opacity: 0.75, roughness: 0.1, metalness: 0.1 }));
+    ice.scale.y = b.h / (b.w * 0.7) / 2;
+    ice.position.y = b.h / 2;
+    g.add(ice);
+  } else {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(b.w * 0.55, 0), mat(b.color));
+    rock.scale.set(1, b.h / (b.w * 0.9), 1);
+    rock.position.y = b.h / 2;
+    g.add(rock, box(b.w, 0.15, b.w, '#84cc16', b.h)); // moss on top
+  }
+  return g;
+}
+export function buildQuirkPad(kind: 'geyser' | 'mushroom' | 'gumdrop' | 'vent'): THREE.Group {
+  const g = new THREE.Group();
+  if (kind === 'geyser') {
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 0.4, 16), mat('#57534e'));
+    hole.position.y = 0.2;
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 3, 10), new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.6 }));
+    water.position.y = 1.8;
+    water.name = 'bob';
+    g.add(hole, water);
+  } else if (kind === 'gumdrop') {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(['#f43f5e', '#22c55e', '#facc15', '#a855f7'][Math.floor(Math.random() * 4)], { emissive: '#ffffff', emissiveIntensity: 0.1 }));
+    g.add(drop);
+  } else if (kind === 'vent') {
+    g.add(box(2.4, 0.3, 2.4, '#44403c', 0.15));
+    for (let i = 0; i < 3; i++) g.add(box(2, 0.1, 0.25, '#a8a29e', 0.35, 0, -0.7 + i * 0.7));
+    const steam = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshBasicMaterial({ color: '#f5f5f4', transparent: true, opacity: 0.5 }));
+    steam.position.y = 1.4;
+    steam.name = 'bob';
+    g.add(steam);
+  } else {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 6, 20), mat('#fde047', { emissive: '#facc15', emissiveIntensity: 0.6 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.1;
+    g.add(ring);
+  }
+  return g;
+}
+export function buildQuirkTile(kind: 'speed' | 'sugar' | 'conveyor'): THREE.Group {
+  if (kind === 'speed') return buildSpeedTile();
+  const g = new THREE.Group();
+  const color = kind === 'sugar' ? '#f9a8d4' : '#57534e';
+  g.add(box(2.4, 0.12, 4, color, 0.06, 0, 0, { emissive: kind === 'sugar' ? '#ec4899' : '#000000', emissiveIntensity: 0.4 }));
+  for (let i = 0; i < 4; i++) g.add(box(2.2, 0.06, 0.25, kind === 'sugar' ? '#ffffff' : '#fbbf24', 0.15, 0, -1.5 + i));
+  return g;
+}
+export function buildSpring(r: number): THREE.Group {
+  const g = new THREE.Group();
+  const pool = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.2, 24), new THREE.MeshStandardMaterial({ color: '#5eead4', transparent: true, opacity: 0.8, emissive: '#2dd4bf', emissiveIntensity: 0.3 }));
+  pool.position.y = 0.12;
+  g.add(pool);
+  for (let i = 0; i < 10; i++) {
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), mat('#a8a29e'));
+    stone.position.set(Math.cos(i * 0.63) * r, 0.2, Math.sin(i * 0.63) * r);
+    g.add(stone);
+  }
+  const steam = new THREE.Mesh(new THREE.SphereGeometry(r * 0.5, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25 }));
+  steam.position.y = 1.5;
+  steam.name = 'bob';
+  g.add(steam);
+  return g;
+}
+export function buildDigSpot(): THREE.Group {
+  const g = new THREE.Group();
+  const x1 = box(1.8, 0.08, 0.35, '#dc2626', 0.05);
+  const x2 = box(1.8, 0.08, 0.35, '#dc2626', 0.05);
+  x1.rotation.y = Math.PI / 4;
+  x2.rotation.y = -Math.PI / 4;
+  const shovel = box(0.12, 1.6, 0.12, '#78350f', 0.8, 0.9, 0);
+  shovel.rotation.z = 0.3;
+  g.add(x1, x2, shovel, box(0.5, 0.5, 0.08, '#94a3b8', 0.15, 0.6, 0));
+  g.name = 'dig';
+  return g;
+}
+
 // ===== each island's own kind of ground =====
 type IslandGround = { hue: number; sat: number; light: number; pattern: 'plain' | 'patches' | 'ripples' | 'flowers' | 'checker'; speck: string };
 const groundCache = new Map<string, IslandGround>();
@@ -1279,6 +1394,10 @@ export function islandGround(island: Island): IslandGround {
 function makeIslandGround(island: Island): IslandGround {
   const r = rngFrom(island.seed * 977 + 13);
   if (island.id === 'bouncia') return { hue: 0.08, sat: 0.1, light: 0.02, pattern: 'checker', speck: '#f0abfc' };
+  if (island.id === 'glacia') return { hue: 0.02, sat: -0.2, light: 0.12, pattern: 'ripples', speck: '#e0f2fe' };
+  if (island.id === 'candycove') return { hue: -0.04, sat: 0.25, light: 0.08, pattern: 'checker', speck: '#f472b6' };
+  if (island.id === 'clockwork') return { hue: 0.03, sat: -0.15, light: -0.04, pattern: 'checker', speck: '#fbbf24' };
+  if (island.id === 'giantsgarden') return { hue: 0, sat: 0.1, light: 0.03, pattern: 'flowers', speck: '#f472b6' };
   const patterns = ['plain', 'patches', 'ripples', 'flowers'] as const;
   return { hue: (r() - 0.5) * 0.08, sat: (r() - 0.5) * 0.2, light: (r() - 0.5) * 0.08, pattern: patterns[Math.floor(r() * patterns.length)], speck: ['#fde047', '#f472b6', '#f8fafc', '#a78bfa', '#fb923c'][Math.floor(r() * 5)] };
 }

@@ -14,6 +14,7 @@ export default function AuthWidget() {
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
+  const [peek, setPeek] = useState(false);
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ export default function AuthWidget() {
       <div className="auth-widget">
         <Avatar nickname={shownName(profile)} color={profile.avatarColor} pixels={profile.avatarPixels} size={28} />
         <span className="auth-nickname">{shownName(profile)}</span>
-        <span className="auth-id">#{profile.id}</span>
+        <span className="auth-id">Initial ID {profile.id}</span>
         {rank !== null && (
           <Link href="/quests" title="Rank quests">
             <RankBadge rank={rank} />
@@ -99,15 +100,47 @@ export default function AuthWidget() {
             type="text"
             placeholder="Nickname"
             value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            maxLength={20}
+            // when signing up, letters you can't use are left out as you type
+            onChange={(e) => setNickname(mode === 'signup' ? e.target.value.replace(/[^A-Za-z0-9_\- ]/g, '').replace(/^ +/, '').slice(0, 20) : e.target.value.slice(0, 40))}
+            maxLength={mode === 'signup' ? 20 : 40}
+            autoComplete="username"
           />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="auth-password">
+            <input
+              type={peek ? 'text' : 'password'}
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void submit();
+              }}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            />
+            <button type="button" className="auth-peek" onClick={() => setPeek((v) => !v)} aria-label={peek ? 'Hide password' : 'Show password'} title={peek ? 'Hide password' : 'Show password'}>
+              {peek ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              )}
+            </button>
+          </div>
+          {mode === 'signup' && password && (() => {
+            const score = (password.length >= 12 ? 1 : 0) + (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) + (/[0-9]/.test(password) ? 1 : 0) + (/[^A-Za-z0-9]/.test(password) ? 1 : 0);
+            const level = password.length < 8 ? 0 : Math.min(4, score + 1);
+            const label = ['Too short: use 8 or more', 'Okay', 'Good', 'Strong', 'Very strong'][level];
+            return (
+              <div className={`auth-strength s${level}`}>
+                <span />
+                <small>{label}</small>
+              </div>
+            );
+          })()}
           {mode === 'signup' && (
             <>
               <p className="auth-avatar-label">Pick an avatar color</p>
@@ -128,7 +161,7 @@ export default function AuthWidget() {
           <button className="auth-submit-btn" disabled={busy} onClick={submit}>
             {busy ? 'Please wait...' : mode === 'signup' ? 'Create profile' : 'Log in'}
           </button>
-          <p className="auth-note">No email needed. You will get a 7-digit ID. There is no password recovery, so remember it.</p>
+          <p className="auth-note">No email needed. You will get a 7-digit Initial ID. There is no password recovery, so remember it.</p>
         </div>
       )}
     </div>

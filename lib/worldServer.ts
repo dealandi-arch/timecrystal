@@ -5,7 +5,8 @@ import { adminTierOf } from './admin';
 import type { AdminTier } from '../components/admin/tiers';
 import { DEFAULT_EVENT, type TeamId, type TeamsEvent } from '../components/world/teams';
 import { MAX_WORLD_LEVEL, levelFromXp, xpToReach } from '../components/world/rules';
-import { TOWNS, decodeSeen, encodeSeen, mergeSeen } from '../components/world/atlas';
+import { TOWNS, decodeSeen, encodeSeen, islandAt, mergeSeen } from '../components/world/atlas';
+import { QUIRK_COINS, quirkOf } from '../components/world/quirks';
 import { COINS_PER_XP, START_CRYSTALS, type Stats, crystalsForMastery, masteryLevel, proficiencyFromKills } from '../components/world/economy';
 import { MONSTER_BY_ID } from '../components/world/monsters';
 import type { Look } from '../components/world/look';
@@ -44,6 +45,8 @@ export interface WorldSave {
   questsDone?: string[]; // person:day
   found?: string[]; // secret places found
   portalAt?: number;
+  served?: string[]; // svc:person:day, the islanders who did you a favour today
+  dug?: string[]; // spot:day, the treasure you dug up
 }
 export const MAX_XP = xpToReach(MAX_WORLD_LEVEL) + 1000;
 
@@ -94,7 +97,6 @@ export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown;
   if (flown > 0) next.flight = { level: 0, ...(old.flight ?? {}), xp: Math.round(((old.flight?.xp ?? 0) + flown) * 10) / 10 };
   const gain = add.gain ?? 0;
   next.xp = Math.min(MAX_XP, (old.xp ?? 0) + gain);
-  next.coins = (old.coins ?? 0) + Math.floor(gain * COINS_PER_XP);
   const hero = typeof add.hero === 'string' && CHARACTERS.some((c) => c.id === add.hero) ? add.hero : old.hero;
   if (hero && gain > 0) {
     const mastery = { ...(old.mastery ?? {}) };
@@ -129,7 +131,15 @@ export function mergeWorld(old: WorldSave, add: { gain?: number; seen?: unknown;
     next.monsters = kills;
   }
   if (Array.isArray(add.bar)) next.bar = (add.bar as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 5);
+  // coins come with XP; a Gold Rush island pays more
+  next.coins = (old.coins ?? 0) + Math.floor(gain * COINS_PER_XP * coinBonusAt(next.pos ?? old.pos));
   return next;
+}
+export function coinBonusAt(pos: { x: number; z: number } | undefined | null): number {
+  if (!pos) return 1;
+  const spot = islandAt(pos.x, pos.z);
+  const q = spot && spot.t < 1 ? quirkOf(spot.island.id) : null;
+  return (q && QUIRK_COINS[q.id]) || 1;
 }
 
 export interface Effects {

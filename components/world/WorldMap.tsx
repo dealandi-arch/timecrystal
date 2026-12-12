@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { BOUNCE_ISLAND, DOME, SKY_ISLAND, BIOMES, CELL, GRID, ISLANDS, type Island, LANDMARKS, NPCS, NPC_INFO, SEA_LEVEL, SECRET_ISLAND, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered } from './atlas';
+import { BUILT_ISLANDS, BOUNCE_ISLAND, DOME, SKY_ISLAND, BIOMES, CELL, GRID, ISLANDS, type Island, LANDMARKS, NPCS, NPC_INFO, SEA_LEVEL, SECRET_ISLAND, TOWNS, WORLD_HALF, biomeAt, cellOf, groundHeight, isSeen, islandDiscovered } from './atlas';
+import { quirkOf } from './quirks';
+
+const EVERY_ISLAND = [...ISLANDS, ...BUILT_ISLANDS];
 import { type MapView, MAX_ZOOM, WHOLE, clampView, panBy, spanOf, toMap, toWorld, zoomAt } from './mapView';
 
 // The map: the whole world, drawn from the same heights and biomes as the game, shaded like hills. It starts dark and
@@ -178,12 +181,12 @@ export default function WorldMap({
       }
     }
     // island names (only the nearest ones when zoomed right in)
-    for (const island of ISLANDS) {
+    for (const island of EVERY_ISLAND) {
       if (!inView(island.x, island.z, island.r)) continue;
       const found = islandDiscovered(seen, island);
       const size = Math.min(22, 12 + Math.log2(view.zoom) * 2);
       const y = view.zoom >= 8 ? Y(island.z - island.r * 0.8) : Y(island.z) + 5;
-      text(found ? island.name : '???', X(island.x), y, size, found ? '#ffffff' : '#94a3b8');
+      text(found ? `${quirkOf(island.id)?.icon ?? ''} ${island.name}`.trim() : '???', X(island.x), y, size, found ? '#ffffff' : '#94a3b8');
     }
     // the built islands
     for (const s of [{ ...SKY_ISLAND, label: '☁️ Aetheria (in the sky)' }, { ...DOME, label: '🫧 Abyssia (under the sea)' }, { ...BOUNCE_ISLAND, label: '🤸 Bouncia' }])
@@ -273,19 +276,19 @@ export default function WorldMap({
     if (!onTravel) return;
     const { fx, fy } = frac(e);
     const { x, z } = toWorld(view, fx, fy);
-    const hit = ISLANDS.filter((i) => Math.hypot(i.x - x, i.z - z) < i.r * 1.15).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    const hit = EVERY_ISLAND.filter((i) => Math.hypot(i.x - x, i.z - z) < i.r * 1.15).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     if (hit && (hit.id === ISLANDS[0].id || islandDiscovered(seen, hit))) onTravel(hit);
   }
   const zoomBy = (f: number) => setView((v) => zoomAt(v, 0.5, 0.5, f));
   const focus = (x: number, z: number, zoom: number) => setView(clampView({ cx: x, cz: z, zoom }));
 
-  const known = ISLANDS.filter((i) => islandDiscovered(seen, i));
+  const known = EVERY_ISLAND.filter((i) => islandDiscovered(seen, i));
   return (
     <div className="world-panel world-map">
       <div className="world-panel-head">
         <h2>{mode === 'pick' ? '🏝 Choose your island' : '🗺 World map'}</h2>
         <small>
-          {known.length}/{ISLANDS.length} islands found · the map fills in as you explore
+          {known.length}/{EVERY_ISLAND.length} islands found · the map fills in as you explore
         </small>
         {onClose && (
           <button className="ability-btn story-skip" onClick={onClose}>
@@ -315,7 +318,7 @@ export default function WorldMap({
           </div>
         </div>
         <ul className="world-islands">
-          {ISLANDS.map((island) => {
+          {EVERY_ISLAND.map((island) => {
             const found = island.id === ISLANDS[0].id || islandDiscovered(seen, island);
             return (
               <li key={island.id} className={found ? '' : 'unknown'}>
@@ -325,7 +328,7 @@ export default function WorldMap({
                   title={found ? island.blurb : 'Not found yet'}
                 >
                   <b>{found ? island.name : '???'}</b>
-                  <small>{found ? `${island.size} · ${BIOMES[island.core].name}${island.town ? ' · town' : ''}` : 'Explore to find it'}</small>
+                  <small>{found ? `${island.size} · ${BIOMES[island.core].name}${island.town ? ' · town' : ''}${quirkOf(island.id) ? ` · ${quirkOf(island.id)!.icon} ${quirkOf(island.id)!.name}` : ''}` : 'Explore to find it'}</small>
                 </button>
               </li>
             );

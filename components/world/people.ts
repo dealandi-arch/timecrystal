@@ -1,4 +1,4 @@
-import { BOUNCE_ISLAND, DOME, FIRST_NAMES, ISLANDS, LANDMARKS, SKY_ISLAND, TIER_INFO, TOWNS, type TownPlace, groundHeight, isLand, portOf, rngFrom } from './atlas';
+import { BUILT_ISLANDS, BOUNCE_ISLAND, DOME, FIRST_NAMES, ISLANDS, LANDMARKS, SKY_ISLAND, TIER_INFO, TOWNS, type TownPlace, groundHeight, isLand, portOf, rngFrom } from './atlas';
 import { type Look, randomLook } from './look';
 import { MONSTER_BY_ID, SPAWNS } from './monsters';
 
@@ -138,6 +138,24 @@ function mastersFor(): Person[] {
   out.push({ id: 'master:aetheria', name: 'Aeris the Cloud Keeper', title: 'Cloud Keeper', icon: '☁️', role: 'master', x: SKY_ISLAND.x - 6, z: SKY_ISLAND.z + 4, y: SKY_ISLAND.top, home: 'aetheria', lines: ['Welcome to Aetheria, the island that floats.', 'The updrafts round the edge fill your wings. Fly through them.', 'Mind the edge. It’s a long way down.'], look: { ...randomLook(random), hat: 6, hatColor: 200, shirt: 6, shirtColor: 210 }, wander: 0 });
   out.push({ id: 'master:abyssia', name: 'Coralie the Tide Keeper', title: 'Tide Keeper', icon: '🐚', role: 'master', x: DOME.x - 6, z: DOME.z + 4, y: DOME.floor, home: 'abyssia', lines: ['You walked into the sea and found us. Clever.', 'The dome keeps the water out. Mostly.', 'There’s a pearl cache somewhere down here…'], look: { ...randomLook(random), hat: 10, hatColor: 170, shirt: 7, shirtColor: 175 }, wander: 0 });
   out.push({ id: 'master:bouncia', name: 'Bop the Bounce Master', title: 'Bounce Master', icon: '🤸', role: 'master', x: BOUNCE_ISLAND.x + 6, z: BOUNCE_ISLAND.z + 6, home: 'bouncia', lines: ['Gravity? Never heard of her.', 'Stand on a purple pad and hold on to your hat!', 'The blue tiles make you zoom.'], look: { ...randomLook(random), hat: 15, hatColor: 120, shirt: 10, shirtColor: 130 }, wander: 0 });
+  // and a keeper on each of the newer strange islands
+  const KEEPERS: Record<string, { name: string; title: string; icon: string; lines: string[]; look: Partial<Look> }> = {
+    giantsgarden: { name: 'Big Bertha', title: 'Garden Giant', icon: '🍄', lines: ['Mind my mushrooms, little one. Their caps are bouncy.', 'Everything grows big here. The monsters too.', 'Climb the shelf mushrooms up the stems to reach the caps.'], look: { hat: 10, hatColor: 0, shirt: 14, shirtColor: 110 } },
+    glacia: { name: 'Sven the Ice Keeper', title: 'Ice Keeper', icon: '🧊', lines: ['Slide, don’t walk. The ice decides where you stop.', 'I carved every sculpture here with a spoon.', 'Start slowing down before you need to.'], look: { hat: 2, hatColor: 200, shirt: 2, shirtColor: 205 } },
+    clockwork: { name: 'Tock the Tinkerer', title: 'Clock Keeper', icon: '⚙️', lines: ['Tick, tock. The whole island is one big clock.', 'Step on a steam vent for a ride up.', 'The conveyor tiles never stop. Neither do I.'], look: { hat: 4, hatColor: 30, shirt: 3, shirtColor: 28 } },
+    candycove: { name: 'Taffy the Candy Keeper', title: 'Candy Keeper', icon: '🍬', lines: ['Don’t lick the candy canes. Well, maybe just one.', 'Bounce on the gumdrops! Zoom on the sugar tiles!', 'Everything here is sweet. Except the monsters.'], look: { hat: 15, hatColor: 130, shirt: 10, shirtColor: 125 } },
+  };
+  for (const island of BUILT_ISLANDS) {
+    const k = KEEPERS[island.id];
+    if (!k) continue;
+    let x = island.x;
+    let z = island.z + 4;
+    for (let a = 0; a < 16 && !isLand(x, z); a++) {
+      x = island.x + Math.cos(a) * (4 + a);
+      z = island.z + Math.sin(a) * (4 + a);
+    }
+    out.push({ id: `master:${island.id}`, name: k.name, title: k.title, icon: k.icon, role: 'master', x, z, home: island.id, lines: k.lines, look: { ...randomLook(random), ...k.look }, wander: 0 });
+  }
   return out;
 }
 
@@ -197,3 +215,74 @@ export const FOODS_BY_ROLE: Partial<Record<Role, string[]>> = { baker: ['bread']
 // Sparring: guards and hunters will find you a fighter to duel, for a fee.
 export const SPAR_PRICE = 150;
 export const SPAR_ROLES: Role[] = ['guard', 'hunter'];
+
+// ----- every kind of islander does something different for you, once a day each -----
+export type ServiceEffect = 'heal' | 'fullheal' | 'power' | 'guard' | 'speed' | 'jump' | 'luck' | 'regen' | 'totem' | 'swim' | 'stamina' | 'reveal' | 'track' | 'island';
+export interface Service {
+  label: string; // what you ask
+  price: number;
+  coins?: number;
+  xp?: number;
+  proficiency?: number;
+  crystals?: number;
+  effect?: ServiceEffect;
+  done: string; // what they say when it's done
+}
+export const SERVICES: Record<Role, Service> = {
+  fisher: { label: '🎣 Go fishing together', price: 0, coins: 60, effect: 'heal', done: 'You caught a fat one! They let you keep the coins and you share a grilled fish (heals 30%).' },
+  farmer: { label: '🌾 Help with the harvest', price: 0, coins: 80, xp: 40, done: 'A morning in the fields. Sore back, full pockets.' },
+  bard: { label: '📜 Make a song about my deeds', price: 0, xp: 60, effect: 'luck', done: 'Your legend spreads! 30% more XP for two minutes.' },
+  guard: { label: '🛡 Teach me the guard’s stance', price: 0, proficiency: 150, effect: 'guard', done: 'Feet apart, shield up. You take 30% less damage for two minutes.' },
+  merchant: { label: '💎 Trade coins for a crystal (🪙300)', price: 300, crystals: 1, done: 'A fair deal, for once. One 💠 crystal.' },
+  explorer: { label: '🗺 Let me copy your map', price: 0, proficiency: 100, effect: 'reveal', done: 'They sketch a far island onto your map.' },
+  scholar: { label: '📖 Give me a lesson', price: 0, proficiency: 500, done: 'An hour of monster lore. +500 ✦ proficiency.' },
+  chef: { label: '🍽 Cook me your special (🪙40)', price: 40, effect: 'fullheal', done: 'The chef’s special! Fully healed and stronger for a minute.' },
+  child: { label: '🏃 Play tag!', price: 0, xp: 30, effect: 'speed', done: 'Tag, you’re it! All that running makes you 40% faster for a minute and a half.' },
+  elder: { label: '🙏 Ask for a blessing', price: 0, proficiency: 120, effect: 'regen', done: 'The elder’s blessing: you heal a little every second for two minutes.' },
+  miner: { label: '⛏ Dig with me', price: 0, coins: 110, done: 'Hours underground. You found a vein of silver ore and sold it.' },
+  gardener: { label: '🌻 Plant a healing flower', price: 0, effect: 'totem', done: 'A healing flower blooms where you stand. Stay close to heal.' },
+  sailor: { label: '🌊 Teach me the tides', price: 0, xp: 40, effect: 'swim', done: 'Kick with the current! You swim 80% faster for three minutes.' },
+  painter: { label: '🖼 Paint my portrait', price: 0, xp: 200, done: 'A fine portrait. You look heroic. +200 XP.' },
+  hunter: { label: '🐾 Track a monster for me', price: 0, proficiency: 80, effect: 'track', done: '' },
+  hermit: { label: '🧘 Meditate with me', price: 0, proficiency: 200, effect: 'stamina', done: 'Calm mind, full wings. Your flight stamina is full.' },
+  traveller: { label: '🧳 Tell me about a far island', price: 0, xp: 50, effect: 'island', done: '' },
+  inventor: { label: '🔧 Let me try a gadget', price: 0, effect: 'jump', done: 'Spring boots! You jump much higher for two minutes.' },
+  dancer: { label: '💃 Dance with me', price: 0, xp: 40, effect: 'power', done: 'Step, spin, strike! You hit 25% harder for a minute and a half.' },
+  baker: { label: '🥐 Help bake the morning bread', price: 0, coins: 50, effect: 'heal', done: 'Warm bread for your trouble (heals 30%) and a few coins.' },
+};
+export const serviceKey = (personId: string, day: number) => `svc:${personId}:${day}`;
+export const serviceOf = (p: Person): Service | null => (p.role === 'master' ? null : SERVICES[p.role]);
+
+// ----- more things to talk about, different for every islander -----
+const STORIES: Record<Role, string[]> = {
+  fisher: ['My grandmother taught me to tie knots before I could walk.', 'I once sailed three islands chasing one silver fish. Worth it.'],
+  farmer: ['These fields were rocks when my father came here. Now look at them.', 'I grow the biggest pumpkins on the island. Ask anyone.'],
+  bard: ['I’ve played in every tavern from here to the sunset. Some twice. Some were not happy about it.', 'I write a new song every day. Most of them are about the sea.'],
+  guard: ['Twelve years on watch. Never missed a shift. Well, once. There was cake.', 'I joined the guard after a monster ate my hat. Never again.'],
+  merchant: ['I started with one apple. Traded it up to a ship. Then the ship sank.', 'Every coin has a story. Most of them are boring.'],
+  explorer: ['I mapped half these islands myself, with a stick and a lot of patience.', 'Every island has something strange about it. Every single one.'],
+  scholar: ['I study the shards of the Time Crystal. Each one hums a different note.', 'I’ve read every book on this island. All four of them.'],
+  chef: ['I cooked for a king once. He asked for seconds. Then thirds.', 'The secret is butter. It’s always butter.'],
+  child: ['I’m seven and three quarters! Almost eight!', 'I found a shiny rock today. It’s my best friend now.'],
+  elder: ['I’ve watched this town grow from three huts.', 'When I was young, the monsters were bigger. Or I was smaller.'],
+  miner: ['I can tell rock by its taste. Don’t ask how I learned.', 'Deepest tunnel I ever dug went all the way under the sea.'],
+  gardener: ['Every plant here has a name. That one is Gerald.', 'Flowers heal more than the eyes, you know. Ask the healers.'],
+  sailor: ['Born on a boat, I was. Land still makes me dizzy.', 'I’ve crossed the great sea forty times. Lost my hat thirty-nine.'],
+  painter: ['I paint what I see. Mostly I see monsters, lately.', 'My best painting is of a sunset I made up.'],
+  hunter: ['I know every monster by its footprint.', 'I track them, I don’t hunt them. Not always.'],
+  hermit: ['I came out here for the quiet. Then you showed up.', 'I talk to the trees. They’re good listeners.'],
+  traveller: ['I’ve slept on twenty islands this year.', 'Home is wherever my boots are.'],
+  inventor: ['My last invention exploded. My next one will explode less.', 'I’m building a flying machine. It flies down very well so far.'],
+  dancer: ['I dance to keep the rain away. It mostly works.', 'Every island has its own dance. I know all of them.'],
+  baker: ['I bake four hundred loaves a day. My arms are very strong.', 'The trick is waking up before the sun. And the birds.'],
+};
+const JOKES = ['Why did the slime cross the road? It was too sticky to stay.', 'What do you call a crystal that tells jokes? A gem-dian.', 'I’d tell you a joke about the mist, but you wouldn’t see it coming.', 'What’s a pirate’s favourite letter? The sea.', 'Why don’t dragons tell secrets? They always blow them.', 'How does a mountain hide? It peaks around corners.'];
+const FAVOURITE = ['the sound of waves at night', 'warm bread with honey', 'the view from the top of a landmark', 'a long nap in the sun', 'the first fish of the morning', 'a good song by the fire', 'when the boats come in', 'snow on the mountains'];
+export function storyOf(p: Person): string {
+  if (p.role === 'master') return p.lines[0];
+  const s = STORIES[p.role];
+  return s[hashText(p.id) % s.length];
+}
+export const jokeOf = (p: Person, day: number) => JOKES[hashText(`${p.id}:${day}:j`) % JOKES.length];
+export const favouriteOf = (p: Person) => `My favourite thing in the whole world? ${FAVOURITE[hashText(`${p.id}:f`) % FAVOURITE.length].replace(/^./, (c) => c.toUpperCase())}.`;
+export { hashText };

@@ -8,10 +8,11 @@ import { HOUSE_BY_ID, NPCS, RELICS, RELIC_REACH, SECRET_SHRINE, START_TOWN, TOWN
 import { ART_BY_ID, MAX_SMITH, PROFICIENCY, PROFICIENCY_FOR, SECRET_REWARD, SWITCH_COST, WARE_BY_ID, bountyFor, cleanStats, pointsFor, totalKills, dayOf, masteryLevel, smithCost, stackLimit } from '../../../../components/world/economy';
 import { cleanLook } from '../../../../components/world/look';
 import { FLIGHT_LEVELS, MAX_FLIGHT, flightLevel, trainCost } from '../../../../components/world/flight';
-import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PERSON_BY_ID, SPAR_PRICE, SPAR_ROLES, jobFor } from '../../../../components/world/people';
+import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PERSON_BY_ID, SPAR_PRICE, SPAR_ROLES, jobFor, serviceKey, serviceOf } from '../../../../components/world/people';
+import { DIG_BY_ID, DIG_REACH, DIG_REWARD, compass, describeIsland, farIslandFor } from '../../../../components/world/quirks';
 import { PORTAL_BY_ID, PORTAL_REACH, SECRET_BY_ID, SECRET_REACH, SECRET_REWARD as SPOT_REWARD } from '../../../../components/world/specials';
 import { TEAM_POINTS } from '../../../../components/world/teams';
-import { MONSTER_BY_ID } from '../../../../components/world/monsters';
+import { HABITATS, MONSTER_BY_ID } from '../../../../components/world/monsters';
 import { ITEM_BY_ID, usesOf } from '../../../../components/world/items';
 
 export const dynamic = 'force-dynamic';
@@ -224,6 +225,49 @@ export async function POST(req: NextRequest) {
       if (coins < SPAR_PRICE) return bad(`A fighter costs 🪙${SPAR_PRICE}. You have 🪙${coins}.`);
       w.coins = coins - SPAR_PRICE;
       reply = { message: '⚔ A fighter steps up. Good luck!', fighter: { level: levelOfWorld(w), seed: `${me}:${now}` } };
+    } else if (action === 'service') {
+      // every kind of islander does one thing for you, once a day each
+      const person = PERSON_BY_ID.get(String(body?.person ?? ''));
+      const svc = person ? serviceOf(person) : null;
+      if (!person || !svc) return bad('They can’t help with that.');
+      const at = await wherePlayerIs(me);
+      if (!at || Math.hypot(at.x - person.x, at.z - person.z) > 16) return bad('Walk up to them first.');
+      const day = dayOf(now);
+      const key = serviceKey(person.id, day);
+      if ((w.served ?? []).includes(key)) return bad(`${person.name} already helped you today. Come back tomorrow.`);
+      if (coins < svc.price) return bad(`That costs 🪙${svc.price}. You have 🪙${coins}.`);
+      w.served = [...(w.served ?? []).slice(-150), key];
+      w.coins = coins - svc.price + (svc.coins ?? 0);
+      if (svc.xp) w.xp = (w.xp ?? 0) + svc.xp;
+      if (svc.crystals) w.crystals = crystals + svc.crystals;
+      if (svc.proficiency) addProficiency(w, w.hero, svc.proficiency);
+      let message = svc.done;
+      const extra: Record<string, unknown> = {};
+      if (svc.effect === 'track') {
+        // the nearest home of a monster you've never beaten
+        const site = HABITATS.filter((h) => !(w.monsters?.[h.kind] ?? 0)).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+        const m = site ? MONSTER_BY_ID.get(site.kind) : null;
+        message = site && m ? `Fresh tracks! A ${m.name} (level ${m.level}) lives ${Math.round(Math.hypot(site.x - at.x, site.z - at.z))} m to the ${compass(at.x, at.z, site.x, site.z)}. You’ve never beaten one.` : 'You’ve beaten every kind of monster there is. Nothing left to track!';
+        if (site) extra.mark = { x: site.x, z: site.z };
+      }
+      if (svc.effect === 'island' || svc.effect === 'reveal') {
+        const isl = farIslandFor(person.id, day, at.x, at.z);
+        message = svc.effect === 'island' ? `Have you been to ${describeIsland(isl, at.x, at.z)}` : `${svc.done} ${describeIsland(isl, at.x, at.z)}`;
+        extra.reveal = { x: isl.x, z: isl.z, r: isl.r * 1.4 };
+      }
+      reply = { message: `${person.icon} ${message}${svc.coins ? ` +🪙${svc.coins}` : ''}${svc.xp ? ` +${svc.xp} XP` : ''}${svc.proficiency ? ` +${svc.proficiency} ✦` : ''}${svc.crystals ? ` +💠${svc.crystals}` : ''}`, effect: svc.effect ?? null, served: w.served, ...extra };
+    } else if (action === 'dig') {
+      // buried treasure: each spot once a day
+      const spot = DIG_BY_ID.get(String(body?.spot ?? ''));
+      const at = await wherePlayerIs(me);
+      if (!spot || !at || Math.hypot(at.x - spot.x, at.z - spot.z) > DIG_REACH + 8) return bad('There’s nothing buried here.');
+      const key = `${spot.id}:${dayOf(now)}`;
+      if ((w.dug ?? []).includes(key)) return bad('You already dug here today. It fills up again tomorrow.');
+      w.dug = [...(w.dug ?? []).slice(-150), key];
+      w.coins = coins + DIG_REWARD.coins;
+      w.xp = (w.xp ?? 0) + DIG_REWARD.xp;
+      teamPts += 3;
+      reply = { message: `🗺 Treasure! 🪙${DIG_REWARD.coins} and ${DIG_REWARD.xp} XP.`, dug: w.dug };
     } else if (action === 'meet') {
       // meeting a master for the first time is worth a reward
       const person = PERSON_BY_ID.get(String(body?.person ?? ''));
@@ -281,7 +325,7 @@ export async function POST(req: NextRequest) {
     if (await saveWorld(me, w)) {
       if (moved) await getSupabase().from('world_players').update({ x: moved.x, z: moved.z }).eq('profile_id', me);
       if (teamPts) await addTeamPoints(me, teamPts);
-      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {}, flight: w.flight ?? { level: 0, xp: 0 }, bonusPoints: w.bonusPoints ?? 0, met: w.met ?? [] });
+      return NextResponse.json({ ...reply, coins: w.coins ?? 0, crystals: crystalsOf(w), inv: w.inv ?? {}, smith: w.smith ?? 0, stats: w.stats ?? {}, hero: w.hero ?? null, arts: w.arts ?? {}, look: w.look ?? null, bounty: w.bounty ?? null, bountyDone: w.bountyDone ?? [], relics: w.relics ?? [], secretDone: !!w.secretDone, xp: w.xp ?? 0, mastery: w.mastery ?? {}, flight: w.flight ?? { level: 0, xp: 0 }, bonusPoints: w.bonusPoints ?? 0, met: w.met ?? [], served: w.served ?? [], dug: w.dug ?? [] });
     }
   }
   return bad('Busy. Try again.', 409);

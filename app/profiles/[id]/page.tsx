@@ -118,7 +118,7 @@ export default function ProfileViewPage() {
             <div>
               <h1 style={{ margin: 0 }}>{profile.displayName ?? profile.nickname}</h1>
               <span className="profile-username">
-                @{profile.nickname} · #{profile.id}
+                @{profile.nickname} · Initial ID {profile.id}
               </span>
               {isMe && (
                 <DisplayNameEditor

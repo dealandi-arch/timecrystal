@@ -1,5 +1,6 @@
 import { LANDMARKS, SKY_ISLAND, TOWNS, groundHeight } from './atlas';
 import { SKY_FLOOR, SKY_TILE } from './specials';
+import { QUIRK_BLOCKS } from './quirks';
 import { houseHeight, layoutOf } from './townLayout';
 
 // Things in the world you can bump into, jump onto and climb: houses, the landmarks (pyramid steps, temple, baobab,
@@ -60,6 +61,8 @@ function build(): Solid[] {
   }
   // the floating island: a floor of solid blocks high in the sky
   for (const tile of SKY_FLOOR) out.push({ x: tile.x, z: tile.z, hw: SKY_TILE / 2 + 0.05, hd: SKY_TILE / 2 + 0.05, yaw: 0, bottom: SKY_ISLAND.top - 5, top: SKY_ISLAND.top });
+  // the strange things on strange islands: floating rocks, mushrooms, gear towers, candy canes, ice sculptures
+  for (const b of QUIRK_BLOCKS) out.push({ x: b.x, z: b.z, hw: b.w / 2, hd: b.w / 2, yaw: 0, bottom: b.bottom, top: b.bottom + b.h });
   for (const l of LANDMARKS) {
     const y = groundHeight(l.x, l.z);
     for (const [w, hgt, d, cy, ox = 0, oz = 0] of LANDMARK_BOXES[l.kind] ?? []) {
