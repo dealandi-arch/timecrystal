@@ -2521,3 +2521,57 @@ body { background-attachment: fixed; }
 .update-tabs { display: flex; gap: 0.4rem; margin: 0.5rem 0; flex-wrap: wrap; }
 .update-group { margin: 0.8rem 0 0.2rem; font-size: 0.85rem; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.05em; }
 .regnum-heading { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.08em; }
+
+/* ===== home page: account bar, groups, the big Divisions card (19.6.0) ===== */
+.home-top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 0.2rem; margin-bottom: 0.4rem; border-bottom: 1px solid rgba(103, 232, 249, 0.18); }
+.home-logo { font-weight: 800; font-size: 1.1rem; color: inherit; text-decoration: none; }
+.home-top-links { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+.auth-widget.auth-inline { position: relative; top: auto; left: auto; z-index: 30; flex-wrap: wrap; justify-content: flex-end; }
+.auth-widget.auth-inline .auth-popover { left: auto; right: 0; }
+.home-tutorials { font-weight: 700; }
+.home-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; margin: 0.9rem 0 0.6rem; }
+.home-main .home-button.main { grid-column: auto; padding: 1rem; font-size: 1.2rem; }
+.home-main-text { display: flex; flex-direction: column; line-height: 1.15; }
+.home-main-text small { font-size: 0.75rem; font-weight: 600; opacity: 0.75; }
+.home-group { margin: 1rem 0; padding: 0.9rem 1rem 1rem; border-radius: 1rem; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(103, 232, 249, 0.15); }
+.home-group-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
+.home-group-head h2 { margin: 0; font-size: 1.15rem; }
+.home-howto { font-size: 0.85rem; color: #67e8f9; text-decoration: none; white-space: nowrap; }
+.home-howto:hover { text-decoration: underline; }
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; }
+.home-tile { display: flex; align-items: center; gap: 0.55rem; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: rgba(2, 6, 23, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); color: inherit; text-decoration: none; transition: border-color 0.15s, transform 0.15s; }
+.home-tile:hover { border-color: #67e8f9; transform: translateY(-1px); }
+.home-tile-icon { font-size: 1.35rem; }
+.home-tile-text { display: flex; flex-direction: column; line-height: 1.2; }
+.home-tile-text b { font-size: 0.92rem; }
+.home-tile-text small { font-size: 0.72rem; opacity: 0.7; }
+.home-compete { border-color: rgba(251, 191, 36, 0.4); }
+.home-divisions { display: flex; align-items: center; gap: 0.9rem; padding: 1.1rem 1.2rem; border-radius: 0.9rem; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #1c1003; text-decoration: none; box-shadow: 0 6px 20px rgba(245, 158, 11, 0.25); transition: transform 0.15s; }
+.home-divisions:hover { transform: translateY(-2px); }
+.home-divisions-icon { font-size: 2.4rem; }
+.home-divisions-text { display: flex; flex-direction: column; flex: 1; }
+.home-divisions-text b { font-size: 1.45rem; }
+.home-divisions-text small { font-size: 0.85rem; font-weight: 600; opacity: 0.85; }
+.home-divisions-go { font-weight: 800; white-space: nowrap; padding: 0.45rem 0.8rem; border-radius: 999px; background: rgba(28, 16, 3, 0.85); color: #fde68a; }
+.home-steps-title { margin: 0.8rem 0 0.4rem; font-size: 0.85rem; font-weight: 700; opacity: 0.8; }
+@media (max-width: 640px) {
+  .home-main { grid-template-columns: 1fr; }
+  .home-divisions { flex-wrap: wrap; }
+  .home-divisions-go { width: 100%; text-align: center; }
+  .home-tiles { grid-template-columns: 1fr 1fr; }
+}
+/* tutorials */
+.tutorial-index { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0 1rem; }
+.tutorial-group { margin: 1.4rem 0; scroll-margin-top: 1rem; }
+.tutorial-blurb { margin: 0 0 0.6rem; opacity: 0.75; }
+.tutorial-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.7rem; }
+.tutorial-card { padding: 0.9rem 1rem; border-radius: 0.9rem; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(103, 232, 249, 0.18); }
+.tutorial-card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.tutorial-card ol { margin: 0 0 0.6rem; padding-left: 1.2rem; font-size: 0.9rem; line-height: 1.45; }
+.tutorial-go { font-weight: 700; color: #67e8f9; text-decoration: none; font-size: 0.88rem; }
+/* change password, on your profile */
+.password-changer { display: grid; gap: 0.5rem; max-width: 22rem; margin: 0.6rem 0; padding: 0.8rem; border-radius: 0.8rem; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(103, 232, 249, 0.2); }
+.password-changer label { display: grid; gap: 0.2rem; font-size: 0.85rem; }
+.password-changer input[type='password'], .password-changer input[type='text'] { padding: 0.45rem 0.6rem; border-radius: 0.5rem; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(2, 6, 23, 0.6); color: #f8fafc; }
+.password-changer .password-peek { display: flex; align-items: center; gap: 0.4rem; }
+.password-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

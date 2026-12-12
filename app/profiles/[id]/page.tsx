@@ -9,6 +9,7 @@ import { formatTime } from '../../../components/profile/formatTime';
 import Avatar from '../../../components/profile/Avatar';
 import AvatarEditor from '../../../components/profile/AvatarEditor';
 import DisplayNameEditor from '../../../components/profile/DisplayNameEditor';
+import PasswordChanger from '../../../components/profile/PasswordChanger';
 import EmailLink from '../../../components/profile/EmailLink';
 import { useProfile } from '../../../components/profile/ProfileContext';
 import { CHARACTERS } from '../../../components/rpg/pixelArt';
@@ -131,6 +132,7 @@ export default function ProfileViewPage() {
                 />
               )}
               {isMe && <EmailLink email={me?.email ?? null} onChange={setEmail} />}
+              {isMe && <PasswordChanger />}
               {isMe && (
                 <div>
                   <button className="ability-btn profile-edit-avatar" onClick={() => setEditing(true)}>

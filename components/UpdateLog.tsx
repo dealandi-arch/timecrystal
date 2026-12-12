@@ -15,6 +15,19 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
   {
     update: '19.6.0',
+    icon: '🏠',
+    title: 'A tidier home page, and tutorials',
+    text: 'Your account is now at the top of the home page: sign up, log in, My profile, Chat, Admin and log out, without opening a level first. Everything else is in groups (Compete, Events, Worlds & kingdoms, More ways to play, Heroes & money, Community), with a big Divisions button that tells you how to score. Every group has a 📘 How it works link, and the new Tutorials page explains everything in a few steps each.',
+    href: '/tutorials',
+  },
+  {
+    update: '19.6.0',
+    icon: '🔑',
+    title: 'Change your password',
+    text: 'Open My profile and press 🔑 Change password. Type your current password, then the new one twice.',
+  },
+  {
+    update: '19.6.0',
     icon: '🍄',
     title: 'Every island is strange now',
     text: 'Every island on The Island has its own quirk, shown when you land and on the map: low gravity, slippery ice, deep mud, great winds, healing springs, gold rush (50% more coins), hunting grounds, an endless storm with lightning, slow time, giant or tiny monsters, eternal night, hot ground, buried treasure to dig up once a day, geysers, floating rocks to climb, giant mushrooms and speedways. Four new islands are strange all over: Giant’s Garden, Glacia, Clockwork Isle and Candy Cove, each with its own keeper.',

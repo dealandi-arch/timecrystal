@@ -8,7 +8,8 @@ import Avatar from './Avatar';
 import { shownName } from './displayName';
 import { AVATAR_COLORS } from './avatarData';
 
-export default function AuthWidget() {
+// inline: sits in a page's top bar (the home page) instead of floating in the corner
+export default function AuthWidget({ inline = false }: { inline?: boolean } = {}) {
   const { profile, loading, signUp, logIn, logOut } = useProfile();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
@@ -33,7 +34,7 @@ export default function AuthWidget() {
 
   if (profile) {
     return (
-      <div className="auth-widget">
+      <div className={`auth-widget${inline ? ' auth-inline' : ''}`}>
         <Avatar nickname={shownName(profile)} color={profile.avatarColor} pixels={profile.avatarPixels} size={28} />
         <span className="auth-nickname">{shownName(profile)}</span>
         <span className="auth-id">Initial ID {profile.id}</span>
@@ -51,6 +52,11 @@ export default function AuthWidget() {
         <Link href="/chat" className="auth-link">
           💬 Chat
         </Link>
+        {!inline && (
+          <Link href="/tutorials" className="auth-link">
+            📘 Tutorials
+          </Link>
+        )}
         {profile.isAdmin && (
           <Link href="/admin" className="auth-link auth-admin">
             🛡 Admin
@@ -82,10 +88,38 @@ export default function AuthWidget() {
   }
 
   return (
-    <div className="auth-widget">
-      <button className="auth-signin-btn" onClick={() => setOpen((v) => !v)}>
-        Sign in
-      </button>
+    <div className={`auth-widget${inline ? ' auth-inline' : ''}`}>
+      {inline ? (
+        <>
+          <button
+            className="auth-signin-btn"
+            onClick={() => {
+              setMode('signup');
+              setOpen((v) => !v || mode !== 'signup');
+            }}
+          >
+            Sign up
+          </button>
+          <button
+            className="auth-link auth-login-btn"
+            onClick={() => {
+              setMode('login');
+              setOpen((v) => !v || mode !== 'login');
+            }}
+          >
+            Log in
+          </button>
+        </>
+      ) : (
+        <>
+          <button className="auth-signin-btn" onClick={() => setOpen((v) => !v)}>
+            Sign in
+          </button>
+          <Link href="/tutorials" className="auth-link">
+            📘 Tutorials
+          </Link>
+        </>
+      )}
       {open && (
         <div className="auth-popover">
           <div className="auth-tabs">
