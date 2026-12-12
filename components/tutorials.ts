@@ -199,7 +199,7 @@ export const GUIDE_GROUPS: GuideGroup[] = [
           'Rule a kingdom on a hand-drawn map, all on one page. Click a parcel of land to build on it.',
           'Hire people with Crowns 👑 and give them jobs. Farms feed them, houses give them room.',
           'Craft things for your pack, delve into the mines, go through portals, beat camps and join an alliance.',
-          'Your kingdom keeps working while you’re away. Every 25 Glory is a division point (up to 40 a season).',
+          'Your kingdom keeps working while you’re away. Every Glory you earn this season is a division point.',
         ],
       },
       {
@@ -217,6 +217,18 @@ export const GUIDE_GROUPS: GuideGroup[] = [
     title: 'More ways to play',
     blurb: 'Stories, paths and other modes.',
     guides: [
+      {
+        id: 'academy',
+        icon: '⛩',
+        title: 'Daisanshinkan Academy',
+        href: '/academy',
+        steps: [
+          'Enrol in one of three houses: 紅竜 Kōryū, 青嵐 Seiran or 白虎 Byakko. Your house is for life.',
+          'Take today’s three classes (Reflexes, Memory, Aim, Timing or Lore). Each gives a grade from S to D, and your best grade today counts.',
+          'Grades give credits (S is 5, D is 1), and every credit pays 2 Emerald Shards. Climb from 1st year to 3rd year, then graduate at 180 credits for a 300-shard gift.',
+          'Your credits also count for your house in the weekly House Cup.',
+        ],
+      },
       { id: 'story', icon: '📖', title: 'Story mode', href: '/story', steps: ['Follow Archivist Oren through eleven chapters to rebuild the crystal.', 'Switch between the original and human look whenever you like.'] },
       { id: 'paths', icon: '🗺️', title: 'Paths', href: '/paths', steps: ['Six stories, each its own path: Normal, Nature, Shadow, Sea, Politics and Fire.', 'Pick one and play its levels in order.'] },
       { id: '3d', icon: '🧊', title: '3D maps', href: '/3d', steps: ['Play levels in 3D. They have their own rank.'] },

@@ -667,9 +667,11 @@ export const BOSS_GLORY = 40;
 
 // ----- Glory and the divisions -----
 // Glory earned in a season adds Regnum points to your division table: 1 point per 25 Glory, up to a cap.
-export const GLORY_PER_POINT = 25;
+export const GLORY_PER_POINT = 1;
 export const REGNUM_POINT_CAP = 40;
-export const regnumPoints = (glory: number) => Math.min(REGNUM_POINT_CAP, Math.floor(Math.max(0, glory) / GLORY_PER_POINT));
+// your division points are the Glory you earned this season, one for one (GLORY_PER_POINT and REGNUM_POINT_CAP are
+// kept for older pages, but nothing is divided or capped any more)
+export const regnumPoints = (glory: number) => Math.floor(Math.max(0, glory));
 
 // tidy up anything loaded from storage
 export function cleanKingdom(raw: unknown, now: number): Kingdom {

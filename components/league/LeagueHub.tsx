@@ -7,7 +7,6 @@ import { getLevel } from '../rpg/levels';
 import { useProfile } from '../profile/ProfileContext';
 import { RankBadge } from '../profile/RankBadge';
 import { formatTime } from '../profile/formatTime';
-import { GLORY_PER_POINT, REGNUM_POINT_CAP } from '../regnum/rules';
 import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, type Zone } from './rules';
 
 interface Row {
@@ -268,7 +267,7 @@ export default function LeagueHub() {
             🌀 <b>Rift Run.</b> One point for every floor of your deepest Rift run this season (up to {RIFT_POINT_CAP}).
           </li>
           <li>
-            👑 <b>Regnum.</b> Rule your kingdom: every {GLORY_PER_POINT} Glory you earn this season is a point (up to {REGNUM_POINT_CAP}). <Link href="/regnum">Play Regnum</Link>.
+            👑 <b>Regnum.</b> Rule your kingdom: your points are the Glory you earn this season (12 Glory is 12 points). <Link href="/regnum">Play Regnum</Link>.
           </li>
           <li>
             💎 <b>Crystal Stack (pure skill).</b> Your points are your best tower this season: a best of 61 is 61 points. <Link href="/stack">Play Crystal Stack</Link>.

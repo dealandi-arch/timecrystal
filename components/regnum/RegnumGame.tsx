@@ -180,7 +180,7 @@ export default function RegnumGame() {
           ❤ {Math.round(k.hp)}/{maxHp(k)}
         </span>
         <span title="Power">⚔ {view.power.toLocaleString()}</span>
-        <span title={`Glory (${regnumPoints(k.glory)} division points if earned this season)`}>✶ {k.glory.toLocaleString()} Glory</span>
+        <span title={`Glory: every Glory you earn this season is a division point (all-time ${regnumPoints(k.glory)})`}>✶ {k.glory.toLocaleString()} Glory</span>
         {RESOURCES.map((r) => (
           <span key={r.id} title={`${r.name}: ${rate[r.id] >= 0 ? '+' : ''}${rate[r.id].toFixed(1)} an hour`} className={rate[r.id] < 0 ? 'neg' : ''}>
             <ResArt id={r.id} />

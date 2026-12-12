@@ -2582,3 +2582,77 @@ body { background-attachment: fixed; }
 .finals-skip { background: rgba(248, 113, 113, 0.18); border-color: #f87171; }
 .finals-history { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .finals-history th, .finals-history td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid rgba(148, 163, 184, 0.15); }
+/* notifications: the first-visit ask, and Preferences */
+.notify-ask { position: fixed; right: 1rem; bottom: 1rem; z-index: 60; max-width: 21rem; padding: 0.9rem 1rem; border-radius: 1rem; background: rgba(2, 6, 23, 0.96); border: 1px solid rgba(103, 232, 249, 0.45); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.notify-ask p { margin: 0.35rem 0 0.6rem; font-size: 0.88rem; opacity: 0.85; }
+.notify-ask-buttons { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.notify-ask-more { font-size: 0.82rem; color: #67e8f9; }
+@media (max-width: 480px) { .notify-ask { left: 0.6rem; right: 0.6rem; bottom: 0.6rem; max-width: none; } }
+.prefs { max-width: 40rem; }
+.prefs-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0; }
+.prefs-topics { display: grid; gap: 0.4rem; }
+.notice-sender { display: grid; gap: 0.45rem; max-width: 34rem; margin: 0.8rem 0 1.2rem; }
+.notice-sender input, .notice-sender textarea { padding: 0.5rem 0.65rem; border-radius: 0.6rem; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(2, 6, 23, 0.6); color: #f8fafc; font: inherit; }
+/* the loading screen: a spinning crystal for the first few seconds */
+html.tc-loading body { overflow: hidden; }
+.tc-loader { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; background: radial-gradient(circle at 50% 40%, #12224a 0%, #070b1a 60%, #03050d 100%); transition: opacity 0.6s ease; }
+.tc-loader.fade { opacity: 0; pointer-events: none; }
+.tc-loader-stage { position: relative; width: min(320px, 60vw); height: min(320px, 60vw); display: grid; place-items: center; }
+.tc-loader-canvas { position: absolute; inset: 0; display: grid; place-items: center; }
+.tc-loader-canvas canvas { display: block; }
+.tc-loader-glow { position: absolute; width: 60%; height: 60%; border-radius: 50%; background: radial-gradient(circle, rgba(103, 232, 249, 0.35), rgba(167, 139, 250, 0.12) 55%, transparent 70%); filter: blur(10px); animation: tc-pulse 2.2s ease-in-out infinite; }
+/* shown until the 3D one is ready (and if there's no WebGL) */
+.tc-loader-fallback { width: 70px; height: 120px; background: linear-gradient(135deg, #a5f3fc, #22d3ee 45%, #7c3aed); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); animation: tc-spin 1.6s linear infinite; filter: drop-shadow(0 0 18px rgba(103, 232, 249, 0.7)); }
+.tc-loader-canvas:not(:empty) + .tc-loader-fallback, .tc-loader-stage:has(canvas) .tc-loader-fallback { display: none; }
+.tc-loader-title { margin: 0.4rem 0 0; font-size: clamp(1.6rem, 5vw, 2.4rem); letter-spacing: 0.08em; background: linear-gradient(90deg, #a5f3fc, #f0abfc, #a5f3fc); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tc-shine 3s linear infinite; }
+.tc-loader-bar { width: min(260px, 60vw); height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; }
+.tc-loader-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22d3ee, #a78bfa); transition: width 0.4s ease; }
+.tc-loader-tip { margin: 0; font-size: 0.85rem; opacity: 0.7; }
+@keyframes tc-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+@keyframes tc-pulse { 0%, 100% { transform: scale(0.9); opacity: 0.8; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes tc-shine { from { background-position: 0% 0; } to { background-position: 200% 0; } }
+@media (prefers-reduced-motion: reduce) { .tc-loader-fallback, .tc-loader-glow, .tc-loader-title { animation: none; } }
+/* Daisanshinkan Academy */
+.academy-page h1 { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.academy-sub { font-size: 0.9rem; font-weight: 500; opacity: 0.7; }
+.academy-kanji { font-size: 2.4rem; font-weight: 800; line-height: 1; font-family: 'Hiragino Mincho ProN', 'Yu Mincho', serif; }
+.academy-kanji.small { font-size: 1.1rem; }
+.academy-houses { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.7rem; }
+.academy-house { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 1rem; border-radius: 1rem; border: 2px solid; background: rgba(15, 23, 42, 0.75); color: inherit; cursor: pointer; transition: transform 0.15s; }
+.academy-house:hover { transform: translateY(-2px); }
+.academy-house em { font-size: 0.8rem; opacity: 0.75; }
+.academy-card { display: flex; gap: 1rem; align-items: center; padding: 0.9rem 1rem; border-radius: 1rem; border: 2px solid; background: rgba(15, 23, 42, 0.7); margin: 0.6rem 0 1rem; }
+.academy-card > div:last-child { flex: 1; display: grid; gap: 0.35rem; }
+.academy-progress { height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); overflow: hidden; }
+.academy-progress span { display: block; height: 100%; border-radius: inherit; }
+.academy-classes { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.7rem; }
+.academy-class { padding: 0.9rem 1rem; border-radius: 1rem; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(244, 114, 182, 0.3); }
+.academy-class h3 { margin: 0; }
+.academy-class p { font-size: 0.88rem; }
+.academy-cup { display: grid; gap: 0.35rem; max-width: 28rem; }
+.academy-cup-row { display: grid; grid-template-columns: 2rem 2rem 1fr auto; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 0.6rem; background: rgba(15, 23, 42, 0.6); }
+.academy-top { padding-left: 1.2rem; line-height: 1.7; }
+.academy-lesson { max-width: 40rem; }
+.lesson-stage { display: grid; place-items: center; gap: 0.6rem; min-height: 18rem; padding: 1rem; border-radius: 1rem; background: radial-gradient(circle at 50% 40%, #1e1b4b, #0b1020); user-select: none; touch-action: manipulation; }
+.lesson-crystal { width: 9rem; height: 9rem; font-size: 5rem; border-radius: 50%; border: 0; background: rgba(103, 232, 249, 0.08); color: #475569; cursor: pointer; transition: color 0.05s, box-shadow 0.05s; }
+.lesson-crystal.go { color: #67e8f9; box-shadow: 0 0 40px #22d3ee; }
+.lesson-crystal.early { color: #f87171; }
+.lesson-gems { display: grid; grid-template-columns: repeat(2, 5.5rem); gap: 0.7rem; }
+.lesson-gem { width: 5.5rem; height: 5.5rem; border: 0; border-radius: 1rem; opacity: 0.35; cursor: pointer; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: opacity 0.1s; }
+.lesson-gem.lit { opacity: 1; filter: drop-shadow(0 0 12px white); }
+.lesson-field { position: relative; width: 100%; height: 16rem; border-radius: 0.8rem; background: rgba(2, 6, 23, 0.5); overflow: hidden; }
+.lesson-target { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 0; background: radial-gradient(circle, #f0abfc, #a855f7); color: white; cursor: crosshair; font-size: 1rem; }
+.lesson-bar { position: relative; width: 100%; height: 3rem; border-radius: 999px; background: rgba(148, 163, 184, 0.15); }
+.lesson-bar-centre { position: absolute; left: 50%; top: 0; bottom: 0; width: 6%; transform: translateX(-50%); background: rgba(74, 222, 128, 0.35); border-radius: 0.4rem; }
+.lesson-bar-shard { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 2rem; color: #67e8f9; }
+.lesson-q { text-align: center; }
+.lesson-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 100%; }
+.lesson-options .right { background: rgba(74, 222, 128, 0.35); }
+.lesson-options .wrong { background: rgba(248, 113, 113, 0.35); }
+.lesson-result { display: grid; place-items: center; gap: 0.3rem; padding: 1rem; }
+.grade { font-size: 4.5rem; font-weight: 900; line-height: 1; }
+.grade-S { color: #facc15; text-shadow: 0 0 20px #facc15; }
+.grade-A { color: #4ade80; }
+.grade-B { color: #38bdf8; }
+.grade-C { color: #c084fc; }
+.grade-D { color: #94a3b8; }

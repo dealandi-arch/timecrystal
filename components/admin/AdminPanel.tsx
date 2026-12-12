@@ -1,5 +1,7 @@
 'use client';
 
+import NoticeSender from './NoticeSender';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useProfile } from '../profile/ProfileContext';
@@ -86,6 +88,7 @@ export default function AdminPanel() {
           💬 Admin chat
         </Link>
       </p>
+      {atLeast(myTier, 'co') && <NoticeSender />}
       <CheatCatcher />
       <FeedbackInbox />
       <h2>Players</h2>

@@ -46,6 +46,9 @@ export default function AuthWidget({ inline = false }: { inline?: boolean } = {}
         <Link href={`/profiles/${profile.id}`} className="auth-link">
           My profile
         </Link>
+        <Link href="/settings" className="auth-link" title="Notifications and preferences">
+          ⚙️ Preferences
+        </Link>
         <Link href="/profiles" className="auth-link">
           Browse
         </Link>

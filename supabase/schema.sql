@@ -611,3 +611,46 @@ language sql as $$
   where id = pid
   returning quests;
 $$;
+
+-- Update 19.6: phone and computer notifications (Web Push). One row per browser that said yes.
+create table if not exists push_subscriptions (
+  endpoint text primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  p256dh text,
+  auth text,
+  prefs jsonb not null default '{}',
+  site text,
+  chat_at timestamptz,
+  last_title text,
+  last_body text,
+  last_url text,
+  last_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_profile_idx on push_subscriptions (profile_id);
+alter table push_subscriptions enable row level security;
+
+-- Update 19.6: Daisanshinkan Academy
+create table if not exists academy_students (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  house text not null,
+  credits int not null default 0,
+  best jsonb not null default '{}',
+  graduated boolean not null default false,
+  rev int not null default 0,
+  joined_at timestamptz not null default now()
+);
+create index if not exists academy_students_credits_idx on academy_students (credits desc);
+create table if not exists academy_lessons (
+  id bigserial primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  house text not null,
+  class_id text not null,
+  score real not null,
+  grade text not null,
+  credits int not null,
+  at timestamptz not null default now()
+);
+create index if not exists academy_lessons_at_idx on academy_lessons (at);
+alter table academy_students enable row level security;
+alter table academy_lessons enable row level security;

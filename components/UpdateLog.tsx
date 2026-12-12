@@ -15,6 +15,26 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
   {
     update: '19.6.0',
+    icon: '⛩',
+    title: 'New: Daisanshinkan Academy',
+    text: 'A school for heroes. Join one of three houses (紅竜 Kōryū, 青嵐 Seiran or 白虎 Byakko) and take three classes a day: Reflexes, Memory, Aim, Timing and Lore. Each class has its own sensei. Earn grades from S to D, collect credits (and Emerald Shards), climb from 1st year to graduation, and win the weekly House Cup for your house.',
+    href: '/academy',
+  },
+  {
+    update: '19.6.0',
+    icon: '🔔',
+    title: 'Notifications on your phone and computer',
+    text: 'Turn on notifications to hear about battle challenges, your finals, chat and notices from the admins, even when Time Crystal is closed. You’re asked the first time you come in (and again after 5 days if you say not now), and you can turn them on, test them or choose what you get any time in ⚙️ Preferences. On an iPhone or iPad, add the site to your Home Screen first.',
+    href: '/settings',
+  },
+  {
+    update: '19.6.0',
+    icon: '💠',
+    title: 'A loading screen',
+    text: 'When you open Time Crystal, a spinning crystal shows for a moment while everything loads, so nothing starts half-ready.',
+  },
+  {
+    update: '19.6.0',
     icon: '🏆',
     title: 'Finals won in many ways, and a winners history',
     text: 'A finals tie is now won in many ways: 2 race legs, the deepest Rift run, the tallest Crystal Stack, the most Regnum Glory and up to 2 Player Fights. Only what you play during the finals round counts. Finalists are told when to play, and reminded when less than a day is left. Pressing Skip puts you out, and your opponent goes through. The Divisions page now shows every season’s champion and runner-up.',
@@ -30,8 +50,8 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
   {
     update: '19.6.0',
     icon: '💎',
-    title: 'Crystal Stack points = your best tower',
-    text: 'In the divisions, your Crystal Stack points are now your best tower of the season: a best of 61 is 61 points.',
+    title: 'Crystal Stack and Regnum score their real numbers',
+    text: 'In the divisions, your Crystal Stack points are now your best tower of the season (a best of 61 is 61 points), and your Regnum points are the Glory you earned this season (12 Glory is 12 points, not 0).',
     href: '/league',
   },
   {

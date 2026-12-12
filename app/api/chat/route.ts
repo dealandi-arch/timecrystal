@@ -3,6 +3,7 @@ import { getSupabase, isBackendConfigured } from '../../../lib/supabase';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '../../../lib/session';
 import { isAdmin, logAdmin } from '../../../lib/admin';
 import { selectWithFallback, shownNameOf } from '../../../lib/profileFields';
+import { pushAll } from '../../../lib/push';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,5 +76,11 @@ export async function POST(req: NextRequest) {
   if (last && Date.now() - new Date(last.created_at).getTime() < SLOW_MODE_MS) return NextResponse.json({ error: 'Slow down a little.' }, { status: 429 });
   const { data, error } = await supabase.from('chat_messages').insert({ channel, profile_id: session.id, body: text }).select('id').single();
   if (error || !data) return NextResponse.json({ error: 'Could not send your message.' }, { status: 500 });
+  // players who turned on chat notifications hear about it (not the admin chat; at most one every 5 minutes each)
+  if (channel !== 'admin') {
+    const { data: who } = await supabase.from('profiles').select('nickname, display_name').eq('id', session.id).maybeSingle();
+    const name = shownNameOf(who as { nickname: string; display_name?: string | null } | null);
+    await pushAll('chat', { title: `💬 ${name}`, body: text.slice(0, 200), url: channel === 'island' ? '/world' : '/chat' }, session.id);
+  }
   return NextResponse.json({ ok: true, id: data.id });
 }
