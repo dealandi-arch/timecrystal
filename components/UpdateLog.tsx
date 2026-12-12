@@ -30,6 +30,13 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
   {
     update: '19.6.0',
     icon: '💎',
+    title: 'Crystal Stack points = your best tower',
+    text: 'In the divisions, your Crystal Stack points are now your best tower of the season: a best of 61 is 61 points.',
+    href: '/league',
+  },
+  {
+    update: '19.6.0',
+    icon: '💎',
     title: 'Crystal Stack towers always save',
     text: 'Every tower you finish now goes straight onto the Crystal Stack world rank. No more runs turned away. If the connection drops, your tower is kept and saved the next time you open Crystal Stack.',
     href: '/stack',

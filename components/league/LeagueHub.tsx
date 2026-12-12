@@ -8,7 +8,7 @@ import { useProfile } from '../profile/ProfileContext';
 import { RankBadge } from '../profile/RankBadge';
 import { formatTime } from '../profile/formatTime';
 import { GLORY_PER_POINT, REGNUM_POINT_CAP } from '../regnum/rules';
-import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, STACK_MIN_SCORE, type Zone } from './rules';
+import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, type Zone } from './rules';
 
 interface Row {
   id: string;
@@ -271,7 +271,7 @@ export default function LeagueHub() {
             👑 <b>Regnum.</b> Rule your kingdom: every {GLORY_PER_POINT} Glory you earn this season is a point (up to {REGNUM_POINT_CAP}). <Link href="/regnum">Play Regnum</Link>.
           </li>
           <li>
-            💎 <b>Crystal Stack (pure skill).</b> Everyone in your division with a tower of {STACK_MIN_SCORE} or more is placed by their best tower this season, with the same points as a race track. <Link href="/stack">Play Crystal Stack</Link>.
+            💎 <b>Crystal Stack (pure skill).</b> Your points are your best tower this season: a best of 61 is 61 points. <Link href="/stack">Play Crystal Stack</Link>.
           </li>
           <li>
             At the end of the season, Division 1’s top {FINALISTS} play a finals tournament (1 v 4 and 2 v 3, then the final: {FINALS_ROUND_DAYS} days a round. A tie is won in many ways, played only during the round: two race legs, the deepest Rift run, the tallest Crystal Stack, the most Regnum Glory and up to two Player Fights. Pressing Skip puts you out). The champion wins 💎 {CHAMPION_SHARDS} and the runner-up
@@ -370,7 +370,6 @@ export default function LeagueHub() {
                     <td>{r.rift}</td>
                     <td>
                       {r.stack}
-                      {r.stackBest ? <small> ({r.stackBest})</small> : null}
                     </td>
                     <td>
                       {r.regnum ?? 0}

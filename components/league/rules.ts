@@ -24,7 +24,7 @@ export const FIGHT_LOSS_POINTS = 3;
 export const RIFT_POINT_CAP = 30;
 // Crystal Stack points (a pure skill game): everyone in the division with a score is placed by their best tower this
 // season, with the same points as a race track.
-export const STACK_MIN_SCORE = 3; // a tower this tall or taller counts
+export const STACK_MIN_SCORE = 1; // (kept for older pages: any tower counts, and your points are your best tower)
 
 export type Stage = 'season' | 'semi' | 'final';
 
@@ -95,10 +95,8 @@ export function divisionStandings(members: string[], times: Times, levels: [numb
       .sort((a, b) => rows.get(a)!.times[leg]! - rows.get(b)!.times[leg]!) // (a stable sort: equal times keep joining order)
       .forEach((id, place) => (rows.get(id)!.track += trackPoints(place)));
   });
-  members
-    .filter((id) => rows.get(id)!.stackBest >= STACK_MIN_SCORE)
-    .sort((a, b) => rows.get(b)!.stackBest - rows.get(a)!.stackBest)
-    .forEach((id, place) => (rows.get(id)!.stack += trackPoints(place)));
+  // Crystal Stack: your points are your best tower this season (a best of 61 is 61 points)
+  for (const r of rows.values()) r.stack = r.stackBest;
   for (const f of countingFights(members, fights)) {
     const winner = rows.get(f.winner)!;
     const loser = rows.get(f.winner === f.a ? f.b : f.a)!;
