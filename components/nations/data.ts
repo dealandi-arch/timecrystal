@@ -61,7 +61,7 @@ export const NATIONS: Nation[] = [
   },
   {
     id: 'eastyre',
-    name: 'East Yre',
+    name: 'East Yore',
     emblem: '⚓',
     color: '#ef4444',
     blurb: 'Yore’s restless sister nation: sailors, traders and storytellers.',
@@ -98,12 +98,12 @@ export interface City {
   bonus?: 'trade' | 'defend'; // counts double here
 }
 export const CITIES: City[] = [
-  { id: 'rahafaar', name: 'Rahafaar', nation: 'konavolo', at: [815, 405], icon: '🏰', bonus: 'defend', special: 'The walled city of the north, facing Yore and East Yre. Defending here counts double.' },
+  { id: 'rahafaar', name: 'Rahafaar', nation: 'konavolo', at: [815, 405], icon: '🏰', bonus: 'defend', special: 'The walled city of the north, facing Yore and East Yore. Defending here counts double.' },
   { id: 'okofaar', name: 'Okofaar', nation: 'konavolo', at: [820, 600], icon: '⚓', bonus: 'trade', special: 'The harbour city of the south, looking out to Shravea. Trading from here counts double.' },
   { id: 'verdanth', name: 'Verdanth', nation: 'nakinea', at: [610, 470], icon: '🌳', special: 'Nakinea’s capital, a city built round one enormous tree.' },
   { id: 'kragmoor', name: 'Kragmoor', nation: 'halvah', at: [455, 560], icon: '⛰', special: 'Halvah’s capital, carved into the mountainside.' },
   { id: 'oldyore', name: 'Old Yore', nation: 'yore', at: [700, 290], icon: '📚', special: 'Yore’s capital, home of the Great Library.' },
-  { id: 'portyre', name: 'Port Yre', nation: 'eastyre', at: [890, 300], icon: '⛵', special: 'East Yre’s capital, its docks always busy.' },
+  { id: 'portyre', name: 'Port Yore', nation: 'eastyre', at: [890, 300], icon: '⛵', special: 'East Yore’s capital, its docks always busy.' },
   { id: 'tidehold', name: 'Tidehold', nation: 'shravea', at: [952, 652], icon: '🐚', special: 'Shravea’s only town, hidden for a hundred years behind the storms.' },
 ];
 export const CITY_BY_ID = new Map(CITIES.map((c) => [c.id, c]));

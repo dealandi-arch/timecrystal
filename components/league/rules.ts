@@ -1,3 +1,4 @@
+import { regnumPoints } from '../regnum/rules';
 // The rules of the main game's divisions (this is not the Cup of Unity). Nothing here touches the database.
 //
 // Everyone is in a division: new accounts start in the lowest one, and the first time divisions were switched on,
@@ -43,6 +44,8 @@ export interface Standing {
   rift: number; // points from the Rift
   stack: number; // points from Crystal Stack
   stackBest: number; // your best tower this season
+  regnum: number; // points from Regnum (Glory earned this season)
+  glory: number; // the Glory itself
   w: number; // fights won
   l: number; // fights lost
   times: (number | null)[]; // best time on each track
@@ -79,11 +82,11 @@ export const trackPoints = (place: number) => PLACE_POINTS[place] ?? FINISH_POIN
 
 // One division's table. `members` is in joining order, which settles anything still level.
 // `rift` is each player's deepest Rift floor this season.
-export function divisionStandings(members: string[], times: Times, levels: [number, number], fights: Fight[], rift: Record<string, number> = {}, stack: Record<string, number> = {}): Standing[] {
+export function divisionStandings(members: string[], times: Times, levels: [number, number], fights: Fight[], rift: Record<string, number> = {}, stack: Record<string, number> = {}, glory: Record<string, number> = {}): Standing[] {
   const rows = new Map<string, Standing>(
     members.map((id) => {
       const mine = levels.map((l) => times[id]?.[l] ?? null);
-      return [id, { id, pts: 0, track: 0, fight: 0, rift: Math.min(RIFT_POINT_CAP, Math.max(0, Math.floor(rift[id] ?? 0))), stack: 0, stackBest: Math.max(0, Math.floor(stack[id] ?? 0)), w: 0, l: 0, times: mine, active: false }];
+      return [id, { id, pts: 0, track: 0, fight: 0, rift: Math.min(RIFT_POINT_CAP, Math.max(0, Math.floor(rift[id] ?? 0))), stack: 0, stackBest: Math.max(0, Math.floor(stack[id] ?? 0)), regnum: regnumPoints(glory[id] ?? 0), glory: Math.max(0, Math.floor(glory[id] ?? 0)), w: 0, l: 0, times: mine, active: false }];
     })
   );
   levels.forEach((_, leg) => {
@@ -106,7 +109,7 @@ export function divisionStandings(members: string[], times: Times, levels: [numb
   }
   const order = new Map(members.map((id, i) => [id, i]));
   for (const r of rows.values()) {
-    r.pts = r.track + r.fight + r.rift + r.stack;
+    r.pts = r.track + r.fight + r.rift + r.stack + r.regnum;
     r.active = r.pts > 0;
   }
   return [...rows.values()].sort((a, b) => b.pts - a.pts || b.track - a.track || b.w - a.w || order.get(a.id)! - order.get(b.id)!);

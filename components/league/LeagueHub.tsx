@@ -7,6 +7,7 @@ import { getLevel } from '../rpg/levels';
 import { useProfile } from '../profile/ProfileContext';
 import { RankBadge } from '../profile/RankBadge';
 import { formatTime } from '../profile/formatTime';
+import { GLORY_PER_POINT, REGNUM_POINT_CAP } from '../regnum/rules';
 import { CHAMPION_SHARDS, FIGHT_LOSS_POINTS, FIGHT_WIN_POINTS, FINALISTS, FINALS_ROUND_DAYS, LEAGUE_SIZE, PLACE_POINTS, RIFT_POINT_CAP, RUNNER_UP_SHARDS, STACK_MIN_SCORE, type Zone } from './rules';
 
 interface Row {
@@ -20,6 +21,8 @@ interface Row {
   rift: number;
   stack: number;
   stackBest: number;
+  regnum?: number;
+  glory?: number;
   w: number;
   l: number;
   times: (number | null)[];
@@ -193,6 +196,9 @@ export default function LeagueHub() {
             🌀 <b>Rift Run.</b> One point for every floor of your deepest Rift run this season (up to {RIFT_POINT_CAP}).
           </li>
           <li>
+            👑 <b>Regnum.</b> Rule your kingdom: every {GLORY_PER_POINT} Glory you earn this season is a point (up to {REGNUM_POINT_CAP}). <Link href="/regnum">Play Regnum</Link>.
+          </li>
+          <li>
             💎 <b>Crystal Stack (pure skill).</b> Everyone in your division with a tower of {STACK_MIN_SCORE} or more is placed by their best tower this season, with the same points as a race track. <Link href="/stack">Play Crystal Stack</Link>.
           </li>
           <li>
@@ -255,6 +261,9 @@ export default function LeagueHub() {
               </Link>{' '}
               <Link href="/stack" className="ability-btn">
                 💎 Crystal Stack
+              </Link>{' '}
+              <Link href="/regnum" className="ability-btn">
+                👑 Regnum
               </Link>
             </p>
           )}
@@ -268,6 +277,7 @@ export default function LeagueHub() {
                   <th title="Player Fight points">⚔️</th>
                   <th title="Rift points">🌀</th>
                   <th title="Crystal Stack points">💎</th>
+                  <th title="Regnum points (from Glory)">👑</th>
                   <th>Pts</th>
                   <th>Best times</th>
                   <th />
@@ -287,6 +297,10 @@ export default function LeagueHub() {
                     <td>
                       {r.stack}
                       {r.stackBest ? <small> ({r.stackBest})</small> : null}
+                    </td>
+                    <td>
+                      {r.regnum ?? 0}
+                      {r.glory ? <small> ({r.glory})</small> : null}
                     </td>
                     <td>
                       <strong>{r.pts}</strong>

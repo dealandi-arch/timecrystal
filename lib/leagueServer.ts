@@ -120,12 +120,20 @@ async function stackInWindow(from: string, to: string): Promise<Record<string, n
   return best;
 }
 
+// Each player's Regnum Glory earned inside the window.
+async function regnumInWindow(from: string, to: string): Promise<Record<string, number>> {
+  const rows = await pages<{ profile_id: string; glory: number }>((a, b) => getSupabase().from('regnum_glory').select('profile_id, glory').gte('at', from).lte('at', to).order('id', { ascending: true }).range(a, b)).catch(() => []);
+  const sum: Record<string, number> = {};
+  for (const r of rows) sum[r.profile_id] = (sum[r.profile_id] ?? 0) + r.glory;
+  return sum;
+}
+
 // The tables of one season, Division 1 first.
 export async function tablesOf(season: Season, members: Member[]): Promise<{ tier: number; rows: Standing[] }[]> {
   const tiers = [...new Set(members.map((m) => m.tier))].sort((a, b) => a - b);
-  const [times, fights, rift, stack] = await Promise.all([timesOf(season.id, 'season'), fightsInWindow(season.starts_at, season.ends_at), riftInWindow(season.starts_at, season.ends_at), stackInWindow(season.starts_at, season.ends_at)]);
+  const [times, fights, rift, stack, glory] = await Promise.all([timesOf(season.id, 'season'), fightsInWindow(season.starts_at, season.ends_at), riftInWindow(season.starts_at, season.ends_at), stackInWindow(season.starts_at, season.ends_at), regnumInWindow(season.starts_at, season.ends_at)]);
   const levels = levelsFor(season, 'season');
-  return tiers.map((tier) => ({ tier, rows: divisionStandings(members.filter((m) => m.tier === tier).map((m) => m.profile_id), times, levels, fights, rift, stack) }));
+  return tiers.map((tier) => ({ tier, rows: divisionStandings(members.filter((m) => m.tier === tier).map((m) => m.profile_id), times, levels, fights, rift, stack, glory) }));
 }
 
 async function claim(season: Season, patch: Record<string, unknown>): Promise<boolean> {
@@ -236,7 +244,7 @@ export async function pingEveryone(season: Season): Promise<number> {
         profile_id: m.profile_id,
         kind: 'info',
         title: `🏅 You’re in Division ${m.tier}`,
-        message: 'Everyone is in a division now. Score points four ways: race tracks, Player Fights, the Rift and Crystal Stack (a pure skill game). Open Divisions to see your table, then play to climb. The season runs 14 days.',
+        message: 'Everyone is in a division now. Score points five ways: race tracks, Player Fights, the Rift, Crystal Stack (a pure skill game) and Regnum. Open Divisions to see your table, then play to climb. The season runs 14 days.',
       }))
     );
   }

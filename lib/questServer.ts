@@ -147,6 +147,30 @@ export interface QuestState {
   saved: boolean; // false until the database has the quests column
 }
 
+// Add solved quests to a player's list. This only ever ADDS: it never writes back an older list, so two checks at
+// the same moment (say, finishing a Rift floor while a page checks your quests) can't wipe out quests already won.
+// With the add_quests database function it's done in one step; without it, merge with the newest list and make sure
+// it stuck.
+export async function addSolved(profileId: string, ids: string[]): Promise<{ ok: boolean; quests: string[] }> {
+  const supabase = getSupabase();
+  const unique = [...new Set(ids)];
+  if (typeof (supabase as { rpc?: unknown }).rpc === 'function') {
+    const { data, error } = await supabase.rpc('add_quests', { pid: profileId, ids: unique });
+    if (!error && Array.isArray(data)) return { ok: true, quests: data as string[] };
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: now, error } = await supabase.from('profiles').select('quests').eq('id', profileId).maybeSingle();
+    if (error) return { ok: false, quests: unique };
+    const latest = ((now as { quests?: string[] } | null)?.quests ?? []) as string[];
+    const merged = [...new Set([...latest, ...unique])];
+    if (merged.length !== latest.length) await supabase.from('profiles').update({ quests: merged }).eq('id', profileId);
+    const { data: back } = await supabase.from('profiles').select('quests').eq('id', profileId).maybeSingle();
+    const stored = ((back as { quests?: string[] } | null)?.quests ?? []) as string[];
+    if (merged.every((id) => stored.includes(id))) return { ok: true, quests: stored };
+  }
+  return { ok: false, quests: unique };
+}
+
 // Checks every unsolved quest. A solved quest stays solved, even if you later change your squad or your vote.
 export async function checkQuests(profileId: string): Promise<QuestState> {
   const supabase = getSupabase();
@@ -157,11 +181,12 @@ export async function checkQuests(profileId: string): Promise<QuestState> {
   for (const quest of QUESTS) {
     if (!before.includes(quest.id) && (await quest.solved(facts))) newlySolved.push(quest.id);
   }
-  const solved = [...before, ...newlySolved];
+  let solved = [...before, ...newlySolved];
   let saved = !stored.error;
   if (saved && newlySolved.length) {
-    const { error } = await supabase.from('profiles').update({ quests: solved }).eq('id', profileId);
-    saved = !error;
+    const result = await addSolved(profileId, newlySolved);
+    saved = result.ok;
+    if (result.ok) solved = [...new Set([...result.quests, ...solved])];
     const rank = rankFromSolved(solved);
     if (saved && rank > rankFromSolved(before)) await addNotification(profileId, 'info', `${PLAYER_RANKS[rank].icon} You’re now ${PLAYER_RANKS[rank].name}!`, 'Open Quests to see your next riddles.');
   }

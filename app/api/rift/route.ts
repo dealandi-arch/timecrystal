@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 // Rift Run. The server keeps each run: how deep you are, your boons, and what you may choose next.
 //   GET                                  your record, the leaderboard and any run in progress
 //   POST { action: 'start', heroId }     a new run (ends any other)
-//   POST { action: 'enter', runId }      step onto the next floor
+//   POST { action: 'enter', runId }      step onto the next floor (or back onto one you left part-way)
 //   POST { action: 'clear', runId, timeMs }
 //   POST { action: 'pick', runId, boon } choose one of the offered boons
 //   POST { action: 'fall', runId }       knocked out (or giving up)
@@ -94,14 +94,11 @@ export async function GET(req: NextRequest) {
   const { ready, run } = await activeRun(auth.profileId);
   if (!ready) return notReady();
   if (run) await unstick(run);
-  // Leaving in the middle of a floor ends the run (otherwise you could reload just before being knocked out).
+  // Leaving in the middle of a floor keeps your run: it's saved after the last floor you cleared, and you carry on
+  // from there (that floor starts again).
   let left = false;
-  let shown = run;
-  if (run?.in_floor && (await writeRun(run, { status: 'over' }))) {
-    left = true;
-    shown = null;
-  }
-  return NextResponse.json({ ...(await overview(auth.profileId, shown)), ...(left ? { message: `You left in the middle of a floor, so that run ended after floor ${run!.floor}.` } : {}) });
+  if (run?.in_floor && (await writeRun(run, { in_floor: false, floor_started_at: null }))) left = true;
+  return NextResponse.json({ ...(await overview(auth.profileId, run)), ...(left ? { message: `You left in the middle of floor ${run!.floor + 1}. Your run is saved after floor ${run!.floor}: press Continue to carry on.` } : {}) });
 }
 
 // A new best, and today's Emerald Shards (up to a daily limit).
@@ -164,10 +161,7 @@ export async function POST(req: NextRequest) {
 
   if (action === 'enter') {
     if (run.offered) return bad('Choose a boon first.');
-    if (run.in_floor) {
-      await writeRun(run, { status: 'over' });
-      return bad('You left that floor part-way, so the run is over.', 409);
-    }
+    // (if you left a floor part-way, it simply starts again)
     return (await writeRun(run, { in_floor: true, floor_started_at: new Date().toISOString() })) ? NextResponse.json({ run: publicRun(run) }) : busy();
   }
 

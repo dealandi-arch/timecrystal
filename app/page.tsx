@@ -4,9 +4,11 @@ import { WhatsNewButton } from '../components/UpdateLog';
 
 // Every place to go, as buttons on the first screen (no scrolling needed).
 const BUTTONS = [
-  { href: '/play', icon: '⚔️', label: 'Play', main: true },
-  { href: '/nations', icon: '🗺', label: 'Nations (new: a shared map game)' },
-  { href: '/world', icon: '🏝', label: 'The Island (invite-only 3D world)' },
+  { href: '/play', icon: '⚔️', label: 'Basic levels', main: 'play' },
+  { href: '/levels', icon: '🧱', label: 'Public levels', main: 'levels' },
+  { href: '/world', icon: '🏝', label: 'The Island', main: 'island' },
+  { href: '/regnum', icon: '👑', label: 'Regnum (new: rule a kingdom)' },
+  { href: '/nations', icon: '🗺', label: 'Nations (a shared map game)' },
   { href: '/stack', icon: '💎', label: 'Crystal Stack (new game)' },
   { href: '/quests', icon: '📜', label: 'Rank quests' },
   { href: '/rift', icon: '🌀', label: 'Rift Run (new mode)' },
@@ -20,7 +22,6 @@ const BUTTONS = [
   { href: '/craze', icon: '👾', label: 'Multienemy Craze' },
   { href: '/pvp', icon: '🏁', label: 'PvP: Fights & Races' },
   { href: '/daily', icon: '🎡', label: 'Daily wheel & quests' },
-  { href: '/levels', icon: '🧱', label: 'Public levels' },
   { href: '/events', icon: '🎟️', label: 'Events' },
   { href: '/gacha', icon: '🃏', label: 'Card gacha' },
   { href: '/trade', icon: '🤝', label: 'Trading' },
@@ -45,12 +46,15 @@ export default function Home() {
         <WalletBar />
         <div className="home-buttons">
           {BUTTONS.map((b) => (
-            <Link key={b.href} href={b.href} className={`home-button${b.main ? ' main' : ''}`}>
+            <Link key={b.href} href={b.href} className={`home-button${'main' in b && b.main ? ` main main-${b.main}` : ''}`}>
               <span aria-hidden="true">{b.icon}</span>
               {b.label}
             </Link>
           ))}
         </div>
+        <p className="home-nudge">
+          🧱 <b>Try the public levels!</b> Hundreds of levels made by players, new ones every day, with their own world records and a rank. <Link href="/levels">Play one now</Link>, or <Link href="/levels">make your own</Link>.
+        </p>
         <WhatsNewButton />
       </section>
     </main>

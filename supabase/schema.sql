@@ -571,3 +571,43 @@ create index if not exists nations_feed_recent on nations_feed (id desc);
 alter table nations_players enable row level security;
 alter table nations_state enable row level security;
 alter table nations_feed enable row level security;
+
+-- Regnum: rule a kingdom (safe to re-run).
+create table if not exists regnum_kingdoms (
+  profile_id text primary key references public.profiles(id) on delete cascade,
+  name text not null default '',
+  data jsonb not null default '{}'::jsonb,
+  power int not null default 0,
+  alliance text,
+  v int not null default 1,
+  updated_at timestamptz not null default now()
+);
+create index if not exists regnum_kingdoms_power on regnum_kingdoms (power desc);
+create table if not exists regnum_alliances (
+  id text primary key,
+  name text not null,
+  banner text not null default '🦁',
+  leader text not null,
+  data jsonb not null default '{}'::jsonb,
+  v int not null default 1,
+  created_at timestamptz not null default now()
+);
+create table if not exists regnum_glory (
+  id bigserial primary key,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  glory int not null,
+  at timestamptz not null default now()
+);
+create index if not exists regnum_glory_at on regnum_glory (at);
+alter table regnum_kingdoms enable row level security;
+alter table regnum_alliances enable row level security;
+alter table regnum_glory enable row level security;
+
+-- Rank quests are only ever added, in one step (so two checks at once can't wipe out quests). Safe to re-run.
+create or replace function public.add_quests(pid text, ids jsonb) returns jsonb
+language sql as $$
+  update public.profiles
+  set quests = (select coalesce(jsonb_agg(distinct q), '[]'::jsonb) from jsonb_array_elements_text(coalesce(quests, '[]'::jsonb) || ids) as q)
+  where id = pid
+  returning quests;
+$$;

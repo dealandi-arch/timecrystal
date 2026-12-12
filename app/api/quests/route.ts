@@ -6,12 +6,14 @@ import { PLAYER_RANKS, questIdsFor } from '../../../lib/playerRank';
 export const dynamic = 'force-dynamic';
 
 // GET            checks your quests and returns them all.
-// GET ?mine=1    just your saved rank (the quick one, used beside your name)
+// GET ?mine=1    just your rank (used beside your name); it checks your quests too
 export async function GET(req: NextRequest) {
   const auth = requireSession(req);
   if (!auth.ok) return auth.response;
   if (req.nextUrl.searchParams.get('mine')) {
-    return NextResponse.json({ rank: (await ranksOf([auth.profileId])).get(auth.profileId) ?? 0 });
+    // also checks your quests, so a quest you've finished counts as soon as you come back (not only on the Quests page)
+    const quick = await checkQuests(auth.profileId).catch(() => null);
+    return NextResponse.json({ rank: quick ? quick.rank : (await ranksOf([auth.profileId])).get(auth.profileId) ?? 0 });
   }
   const state = await checkQuests(auth.profileId);
   const byId = new Map(QUESTS.map((q) => [q.id, q]));
