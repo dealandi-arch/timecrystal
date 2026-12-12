@@ -2,7 +2,7 @@
 // delve into the mines, step through portals, fight bandits and raiders, raid rivals, join an alliance, and win Glory
 // that counts in the divisions. Every rule lives here (pure functions), shared by the server and the screen.
 
-export type Res = 'wood' | 'stone' | 'ore' | 'gold' | 'food' | 'gems' | 'mana';
+export type Res = 'wood' | 'stone' | 'ore' | 'gold' | 'food' | 'gems' | 'mana' | 'crowns';
 export const RESOURCES: { id: Res; name: string; icon: string }[] = [
   { id: 'food', name: 'Food', icon: '🌾' },
   { id: 'wood', name: 'Wood', icon: '🪵' },
@@ -11,6 +11,7 @@ export const RESOURCES: { id: Res; name: string; icon: string }[] = [
   { id: 'gold', name: 'Gold', icon: '🪙' },
   { id: 'gems', name: 'Gems', icon: '💎' },
   { id: 'mana', name: 'Mana', icon: '✨' },
+  { id: 'crowns', name: 'Crowns', icon: '👑' }, // the currency for hiring people
 ];
 export type Bag = Partial<Record<Res, number>>;
 
@@ -27,6 +28,10 @@ export const JOBS: { id: Job; name: string; icon: string; blurb: string }[] = [
   { id: 'mage', name: 'Mages', icon: '🔮', blurb: 'Gather mana in the mage tower.' },
 ];
 export const FOOD_PER_PERSON = 1.5; // an hour
+// People: houses give them somewhere to live, but you hire each one with Crowns. Each new hire costs a little more.
+export const hireCost = (citizens: number) => 4 + citizens * 2;
+export const START_CROWNS = 10;
+export const START_CITIZENS = 3;
 
 // ----- buildings -----
 export type BuildingId = 'house' | 'farm' | 'lumber' | 'quarry' | 'mine' | 'market' | 'workshop' | 'barracks' | 'wall' | 'tower' | 'storehouse' | 'portal';
@@ -47,7 +52,7 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'lumber', name: 'Lumber camp', icon: '🪓', blurb: 'Cuts wood.', cost: { wood: 20, food: 10 }, makes: 'wood', rate: 28, job: 'woodcutter', max: 6 },
   { id: 'quarry', name: 'Quarry', icon: '🪨', blurb: 'Cuts stone.', cost: { wood: 35 }, makes: 'stone', rate: 22, job: 'quarrier', max: 6 },
   { id: 'mine', name: 'Mine', icon: '⛰', blurb: 'Digs iron ore, and its level is how deep you can delve.', cost: { wood: 60, stone: 40 }, makes: 'ore', rate: 14, job: 'miner', max: 4 },
-  { id: 'market', name: 'Market', icon: '🏪', blurb: 'Trades for gold.', cost: { wood: 60, stone: 30 }, makes: 'gold', rate: 18, job: 'merchant', max: 4 },
+  { id: 'market', name: 'Market', icon: '🏪', blurb: 'Trades for gold, and earns a few Crowns.', cost: { wood: 60, stone: 30 }, makes: 'gold', rate: 18, job: 'merchant', max: 4 },
   { id: 'workshop', name: 'Workshop', icon: '🔨', blurb: 'Where crafters make things. Its level unlocks better recipes.', cost: { wood: 80, stone: 40, ore: 10 }, makes: 'gold', rate: 8, job: 'crafter', max: 2 },
   { id: 'barracks', name: 'Barracks', icon: '⚔', blurb: 'Room for 5 soldiers a level.', cost: { wood: 80, stone: 60, ore: 20 }, max: 3 },
   { id: 'wall', name: 'Wall', icon: '🧱', blurb: 'Defence against raiders and rivals.', cost: { stone: 80 }, max: 4 },
@@ -197,6 +202,7 @@ export interface Kingdom {
   attacksToday: number;
   bestDepth: number;
   realms: string[]; // realms cleared
+  citizens: number; // the people you've hired
 }
 export const START_NAME = 'New Kingdom';
 export function newKingdom(now: number, name = START_NAME): Kingdom {
@@ -209,7 +215,7 @@ export function newKingdom(now: number, name = START_NAME): Kingdom {
     name,
     banner: '🏰',
     at: now,
-    res: { wood: 120, stone: 80, ore: 0, gold: 50, food: 100, gems: 0, mana: 0 },
+    res: { wood: 120, stone: 80, ore: 0, gold: 50, food: 100, gems: 0, mana: 0, crowns: START_CROWNS },
     land,
     jobs: { farmer: 1, woodcutter: 1, quarrier: 1, miner: 0, merchant: 0, crafter: 0, soldier: 0, mage: 0 },
     bag: { bread: 3, club: 1 },
@@ -223,13 +229,16 @@ export function newKingdom(now: number, name = START_NAME): Kingdom {
     attacksToday: 0,
     bestDepth: 0,
     realms: [],
+    citizens: START_CITIZENS,
   };
 }
 
 const levelsOf = (k: Kingdom, b: BuildingId) => k.land.filter((p) => p?.b === b).reduce((n, p) => n + (p?.lv ?? 0), 0);
 const countOf = (k: Kingdom, b: BuildingId) => k.land.filter((p) => p?.b === b).length;
 export const buildingLevels = levelsOf;
-export const population = (k: Kingdom) => 3 + levelsOf(k, 'house') * 4;
+// room for people (from houses), and the people you've actually hired
+export const housing = (k: Kingdom) => 3 + levelsOf(k, 'house') * 4;
+export const population = (k: Kingdom) => Math.min(k.citizens ?? START_CITIZENS, housing(k));
 export const employed = (k: Kingdom) => Object.values(k.jobs).reduce((n, v) => n + v, 0);
 export const soldierRoom = (k: Kingdom) => levelsOf(k, 'barracks') * 5;
 export const workshopLevel = (k: Kingdom) => Math.max(0, ...k.land.filter((p) => p?.b === 'workshop').map((p) => p!.lv));
@@ -243,7 +252,7 @@ const say = (k: Kingdom, line: string) => {
 
 // What you make an hour, with the people you have in each job.
 export function production(k: Kingdom): Record<Res, number> {
-  const out: Record<Res, number> = { wood: 0, stone: 0, ore: 0, gold: 0, food: 0, gems: 0, mana: 0 };
+  const out: Record<Res, number> = { wood: 0, stone: 0, ore: 0, gold: 0, food: 0, gems: 0, mana: 0, crowns: 0 };
   for (const def of BUILDINGS) {
     if (!def.makes || !def.rate || !def.job) continue;
     const levels = levelsOf(k, def.id);
@@ -252,7 +261,8 @@ export function production(k: Kingdom): Record<Res, number> {
     out[def.makes] += def.rate * levels * (0.25 + 0.75 * staffed); // even an empty farm grows a little
   }
   out.gems += levelsOf(k, 'mine') * 0.08 * Math.min(1, k.jobs.miner / Math.max(1, levelsOf(k, 'mine')));
-  out.food -= employed(k) * FOOD_PER_PERSON + 3 * FOOD_PER_PERSON;
+  out.crowns += levelsOf(k, 'market') * 0.4 * Math.min(1, k.jobs.merchant / Math.max(1, levelsOf(k, 'market')));
+  out.food -= population(k) * FOOD_PER_PERSON;
   return out;
 }
 
@@ -267,7 +277,7 @@ export function advance(k: Kingdom, now: number, random: () => number = Math.ran
   const starving = k.res.food + rate.food * hours < 0;
   for (const r of RESOURCES) {
     const add = rate[r.id] * hours * (starving && r.id !== 'food' ? 0.5 : 1);
-    k.res[r.id] = Math.max(0, Math.min(r.id === 'gems' || r.id === 'mana' ? cap / 4 : cap, k.res[r.id] + add));
+    k.res[r.id] = Math.max(0, r.id === 'crowns' ? k.res[r.id] + add : Math.min(r.id === 'gems' || r.id === 'mana' ? cap / 4 : cap, k.res[r.id] + add));
   }
   if (starving) say(k, '🍞 Food ran out! Your people worked at half pace. Build farms and put farmers on them.');
   k.hp = Math.min(maxHp(k), k.hp + hours * 30);
@@ -348,7 +358,7 @@ function addItem(k: Kingdom, id: string, n = 1): boolean {
 }
 function addRes(k: Kingdom, bag: Bag) {
   const cap = storeCap(k);
-  for (const [r, n] of Object.entries(bag)) k.res[r as Res] = Math.min(r === 'gems' || r === 'mana' ? cap / 4 : cap, k.res[r as Res] + (n ?? 0));
+  for (const [r, n] of Object.entries(bag)) k.res[r as Res] = r === 'crowns' ? k.res[r as Res] + (n ?? 0) : Math.min(r === 'gems' || r === 'mana' ? cap / 4 : cap, k.res[r as Res] + (n ?? 0));
 }
 const describe = (bag: Bag, items: Record<string, number> = {}) =>
   [...Object.entries(bag).filter(([, n]) => n).map(([r, n]) => `${RESOURCES.find((x) => x.id === r)!.icon}${Math.round(n!)}`), ...Object.entries(items).map(([id, n]) => `${ITEM_BY_ID.get(id)?.icon}${ITEM_BY_ID.get(id)?.name}${n > 1 ? ` ×${n}` : ''}`)].join(' ');
@@ -411,10 +421,21 @@ export function assign(k: Kingdom, jobs: Partial<Record<Job, number>>): Outcome 
     if (!Number.isFinite(n) || n < 0) return no('That isn’t a number of people.');
     next[j.id] = n;
   }
-  if (Object.values(next).reduce((a, b) => a + b, 0) > population(k)) return no(`You only have ${population(k)} people. Build more houses!`);
+  if (Object.values(next).reduce((a, b) => a + b, 0) > population(k)) return no(`You only have ${population(k)} people. Hire more with Crowns (and build houses for them).`);
   if (next.soldier > soldierRoom(k)) return no(`Your barracks hold ${soldierRoom(k)} soldiers.`);
   k.jobs = next;
   return { ok: true, message: 'Jobs given out.', glory: 0 };
+}
+export function hire(k: Kingdom, count = 1): Outcome {
+  const n = Math.max(1, Math.min(10, Math.floor(count)));
+  let cost = 0;
+  for (let i = 0; i < n; i++) cost += hireCost(k.citizens + i);
+  if (k.citizens + n > housing(k)) return no(`Your houses have room for ${housing(k)} people. Build or upgrade houses first.`);
+  if (k.res.crowns < cost) return no(`Hiring ${n === 1 ? 'someone' : `${n} people`} costs 👑${cost}. You have 👑${Math.floor(k.res.crowns)}.`);
+  k.res.crowns -= cost;
+  k.citizens += n;
+  say(k, `👑 ${n === 1 ? 'A new person joins' : `${n} new people join`} your kingdom.`);
+  return { ok: true, message: `👑 Hired ${n === 1 ? 'one person' : `${n} people`} for 👑${cost}. Give them a job!`, glory: n };
 }
 export function craft(k: Kingdom, id: string, times = 1): Outcome {
   const r = RECIPE_BY_ID.get(id);
@@ -476,7 +497,7 @@ export function delve(k: Kingdom, depth: number, random: () => number = Math.ran
   if (k.hp < maxHp(k) * 0.2) return no('You’re too hurt. Rest, or eat something.');
   k.res.food -= DELVE_FOOD;
   const luck = luckOf(k);
-  const loot: Bag = { ore: Math.round((10 + d * 8) * (0.7 + random() * 0.6) * luck), stone: Math.round(8 * d * luck) };
+  const loot: Bag = { ore: Math.round((10 + d * 8) * (0.7 + random() * 0.6) * luck), stone: Math.round(8 * d * luck), crowns: Math.ceil(d / 2) };
   const items: Record<string, number> = {};
   if (random() < 0.15 + d * 0.06) loot.gems = Math.ceil(d / 3);
   if (d >= 6 && random() < 0.25 * luck) items.mithril = 1 + (d >= 9 ? 1 : 0);
@@ -533,7 +554,7 @@ export function enterRealm(k: Kingdom, id: string, random: () => number = Math.r
   }
   const luck = luckOf(k);
   const items: Record<string, number> = {};
-  const loot: Bag = { mana: Math.round(20 * cleared * luck), gold: Math.round(40 * cleared * luck) };
+  const loot: Bag = { mana: Math.round(20 * cleared * luck), gold: Math.round(40 * cleared * luck), crowns: cleared * 3 * realm.portal };
   if (cleared) items[realm.material] = Math.round(cleared * luck + (cleared === 3 ? 1 : 0));
   if (cleared === 3 && random() < 0.35) items.dragonscale = 1;
   addRes(k, loot);
@@ -558,7 +579,7 @@ export function campsFor(day: number): Camp[] {
   return names.map((name, i) => {
     const level = i + 1;
     const wobble = 1 + (((day * 7 + i * 13) % 10) - 5) / 50;
-    return { id: `camp-${day}-${i}`, name, icon: icons[i], level, hp: Math.round((50 + level * level * 40) * wobble), atk: Math.round((7 + level * 6) * wobble), def: 2 + level * 2, reward: { gold: 30 * level * level, food: 20 * level, wood: 15 * level }, drops: [['leather'], ['leather', 'bread'], ['ironbar', 'leather'], ['ironbar', 'potion'], ['cutgem', 'potion'], ['cutgem', 'dragonscale']][i] };
+    return { id: `camp-${day}-${i}`, name, icon: icons[i], level, hp: Math.round((50 + level * level * 40) * wobble), atk: Math.round((7 + level * 6) * wobble), def: 2 + level * 2, reward: { gold: 30 * level * level, food: 20 * level, wood: 15 * level, crowns: level * 2 }, drops: [['leather'], ['leather', 'bread'], ['ironbar', 'leather'], ['ironbar', 'potion'], ['cutgem', 'potion'], ['cutgem', 'dragonscale']][i] };
   });
 }
 export const dayOf = (now: number) => Math.floor(now / 86400000);
@@ -622,7 +643,7 @@ export function raidPlayer(me: Kingdom, them: Kingdom, now: number, random: () =
       stolen[r] = Math.round(them.res[r] * 0.12);
       them.res[r] -= stolen[r]!;
     }
-    addRes(me, stolen);
+    addRes(me, { ...stolen, crowns: 5 });
     me.wins++;
     say(me, `⚔ You raided ${them.banner} ${them.name} and took ${describe(stolen)}.`);
     say(them, `🔥 ${me.banner} ${me.name} raided you and took ${describe(stolen)}.`);
@@ -661,5 +682,6 @@ export function cleanKingdom(raw: unknown, now: number): Kingdom {
   k.gear = k.gear ?? {};
   k.log = Array.isArray(k.log) ? k.log : [];
   k.realms = Array.isArray(k.realms) ? k.realms : [];
+  if (!Number.isFinite(k.citizens)) k.citizens = Math.max(START_CITIZENS, employed(k));
   return k;
 }

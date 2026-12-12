@@ -17,7 +17,7 @@ const NOTES: { icon: string; title: string; text: string; href?: string; update?
     update: '19.5.1',
     icon: '👑',
     title: 'New game: Regnum',
-    text: 'Regnum is Latin for “kingdom”: rule one. Build houses, farms, lumber camps, quarries, mines, markets, a workshop, barracks, walls, a mage tower and a portal gate on your land, and give your people jobs. Your kingdom keeps working while you’re away. Craft over 40 kinds of things for your backpack, delve 10 levels into the mines, step through portals into four realms, beat bandit camps, hold off raiders, raid rivals, and found or join an alliance to fight a boss together every week.',
+    text: 'Regnum is Latin for “kingdom”: rule one, on a hand-drawn map, all on one page. Build houses, farms, lumber camps, quarries, mines, markets, a workshop, barracks, walls, a mage tower and a portal gate on your land, hire your people with Crowns 👑 (won in battles, mines and portals) and give them jobs. Your kingdom keeps working while you’re away. Craft over 40 kinds of things for your backpack, delve 10 levels into the mines, step through portals into four realms, beat bandit camps, hold off raiders, raid rivals, and found or join an alliance to fight a boss together every week.',
     href: '/regnum',
   },
   {

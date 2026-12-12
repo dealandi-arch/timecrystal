@@ -29,6 +29,7 @@ import {
   eat,
   enterRealm,
   equip,
+  hire,
   newKingdom,
   powerOf,
   raidPlayer,
@@ -39,7 +40,7 @@ export const dynamic = 'force-dynamic';
 
 // Regnum: your kingdom, kept on the server (it grows while you're away).
 //   GET                       your kingdom (brought up to date), today's camps, rivals to raid, your alliance, the rankings
-//   POST { action, ... }      name, build, upgrade, demolish, assign, craft, equip, eat, delve, realm, camp, raid,
+//   POST { action, ... }      name, build, upgrade, demolish, hire, assign, craft, equip, eat, delve, realm, camp, raid,
 //                             allianceCreate, allianceJoin, allianceLeave, donate, boss
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const notReady = () => bad('Regnum isn’t set up yet. The site owner has to run the new SQL (regnum_kingdoms, regnum_alliances, regnum_glory).', 503);
@@ -185,6 +186,9 @@ export async function POST(req: NextRequest) {
       case 'demolish':
         out = demolish(k, Number(body?.plot));
         break;
+      case 'hire':
+        out = hire(k, Number(body?.count ?? 1));
+        break;
       case 'assign':
         out = assign(k, (body?.jobs ?? {}) as Partial<Record<Job, number>>);
         break;
@@ -288,6 +292,7 @@ export async function POST(req: NextRequest) {
           return { ...x, data: { ...x.data, boss, log: [beaten ? `🐲 ${row.name} landed the final blow! The boss is beaten.` : `⚔ ${row.name} hit the boss for ${hit}.`, ...x.data.log].slice(0, 40) } };
         });
         if (typeof done === 'string') return bad(done);
+        k.res.crowns += beaten ? 10 : 3;
         if (beaten) for (const h of helpers) if (h !== me) await addNotification(h, 'info', `${done.banner} Alliance boss beaten!`, `${done.name} beat this week’s alliance boss in Regnum. +${BOSS_GLORY} Glory for everyone who fought.`);
         if (beaten) for (const h of helpers) if (h !== me) await addGlory(h, BOSS_GLORY);
         out = { ok: true, message: beaten ? `🐲 You landed the final blow on the alliance boss! +${BOSS_GLORY} Glory to everyone who fought.` : `⚔ You hit the alliance boss for ${hit}.`, glory: beaten ? BOSS_GLORY : 5 };
