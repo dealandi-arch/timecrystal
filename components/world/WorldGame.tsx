@@ -57,6 +57,7 @@ import { type LiveTrack, type Move, type Sample, IDLE_EVERY_MS, SEND_EVERY_MS, a
 import { BODY, JUMP_SPEED, floorAt, headroom, slide, stepBody } from './solids';
 import { SKY_CEILING, canTakeOff, stepFlight, FLIGHT_LEVELS, GROUND_REFILL, MAX_FLIGHT, START_COST, flightFor, flightLevel, flightOf, flightStep, trainCost } from './flight';
 import { FOODS, FOODS_BY_ROLE, MASTER_REWARD, PEOPLE, PERSON_REACH, type Person, SPAR_PRICE, SPAR_ROLES, favouriteOf, jobFor, jokeOf, personY, serviceKey, serviceOf, storyOf } from './people';
+import { TELEPORT_ISLANDS } from './teleport';
 import { DIG_REACH, DIG_SPOTS, QUIRK_BLOCKS, QUIRK_PADS, QUIRK_SPRINGS, QUIRK_TILES, QUIRK_XP, type QuirkId, describeIsland, farIslandFor, quirkOf, windOf } from './quirks';
 import { PADS, PAD_LAUNCH, PAD_REACH, PORTALS, PORTAL_REACH, SECRETS, SECRET_REACH, SECRET_SHOW, SIGNS, SIGN_REACH, SPEED_TILES, UPDRAFTS } from './specials';
 import { TEAMS, TEAM_BY_ID } from './teams';
@@ -1390,7 +1391,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         const d = await r.json();
         if (d.hurt > 0) hurtMe(d.hurt);
         if (d.tp && Number.isFinite(d.tp.x)) {
-          applyWarp({ x: d.tp.x, z: d.tp.z });
+          applyWarp({ x: d.tp.x, z: d.tp.z, y: Number.isFinite(d.tp.y) ? d.tp.y : undefined });
           say(`🌀 ${d.tp.why ?? 'Teleported.'}`);
         }
         myTeam = d.team ?? null;
@@ -2036,7 +2037,7 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
         const r = await fetch('/api/world/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d?.error ?? 'That didn’t work.');
-        if (d.self && Number.isFinite(d.x)) applyWarp({ x: d.x, z: d.z });
+        if (d.self && Number.isFinite(d.x)) applyWarp({ x: d.x, z: d.z, y: Number.isFinite(d.y) ? d.y : undefined });
         if (d.coins !== undefined) merge({ coins: d.coins, crystals: d.crystals });
         if (body.action === 'teleport' && (body.to as { secret?: boolean })?.secret && d.self) P.secretUntil = Date.now() + 2 * 3600_000;
         publish();
@@ -3388,15 +3389,15 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
                       <select
                         defaultValue=""
                         onChange={(e) => {
-                          if (e.target.value) doIt({ action: 'teleport', target: 'me', to: { town: e.target.value } });
+                          if (e.target.value) doIt({ action: 'teleport', target: 'me', to: { island: e.target.value } });
                           e.target.value = '';
                         }}
-                        aria-label="Teleport me to a town"
+                        aria-label="Teleport me to an island"
                       >
-                        <option value="">Teleport me to a town…</option>
-                        {TOWNS.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
+                        <option value="">Teleport me to an island…</option>
+                        {TELEPORT_ISLANDS.map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.name}
                           </option>
                         ))}
                       </select>
@@ -3413,9 +3414,21 @@ export default function WorldGame({ heroId, appearance, heroLevel, me, onChangeH
                               <button className="ability-btn story-skip" onClick={() => doIt({ action: 'teleport', target: p.id, to: { player: meId } })}>
                                 Bring them here
                               </button>{' '}
-                              <button className="ability-btn story-skip" onClick={() => doIt({ action: 'teleport', target: p.id, to: { town: TOWNS[0].id } })}>
-                                Send to {TOWNS[0].name}
-                              </button>{' '}
+                              <select
+                                defaultValue=""
+                                onChange={(e) => {
+                                  if (e.target.value) doIt({ action: 'teleport', target: p.id, to: { island: e.target.value } });
+                                  e.target.value = '';
+                                }}
+                                aria-label={`Send ${p.name} to an island`}
+                              >
+                                <option value="">Send them to an island…</option>
+                                {TELEPORT_ISLANDS.map((i) => (
+                                  <option key={i.id} value={i.id}>
+                                    {i.name}
+                                  </option>
+                                ))}
+                              </select>{' '}
                               <button className="ability-btn story-skip" onClick={() => doIt({ action: 'pass', target: p.id })}>
                                 Give a Secret Isle pass
                               </button>

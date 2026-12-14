@@ -1,0 +1,98 @@
+{| class="wikitable" style="float:right; width:300px; margin:0 0 1em 1em; text-align:left;"
+|-
+! colspan="2" style="text-align:center; font-size:130%; background:#f59e0b; color:#111;" | Ovenhead
+|-
+| colspan="2" style="text-align:center;" | [[File:Ovenhead.png|250px]]<br><small>''A baker who got very good at his job''</small>
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Hero
+|-
+! Rarity
+| <span style="color:#0284c7; font-weight:bold;">Rare</span>
+|-
+! Element
+| 🔥 Fire
+|-
+! Species
+| Oven (formerly a baker)
+|-
+! How to get
+| Card Gacha (2 cards), or the Shop
+|-
+! Price
+| 450 Emerald Shards in the Shop
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Stats
+|-
+! Health
+| 7
+|-
+! Move speed
+| 145 ms per step
+|-
+! Attack speed
+| 229 ms between shots
+|-
+! Recovery after a hit
+| 1.1 seconds
+|-
+! Bullet speed
+| 9
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Powers
+|-
+! Special weapon
+| Oven Door
+|-
+! Speciality
+| Slow Roast
+|-
+! Perks
+| Regeneration, Thorns
+|-
+! Story nemesis
+| Inspector Crumb
+|}
+'''Ovenhead''' is a '''Rare''' hero in ''Time Crystal''. He is a Fire hero: a baker who leaned too close to his own oven and became it.
+
+== Story ==
+He was the baker of a little town at the edge of time, and one morning he leaned too close to his own oven and simply became it. Nobody minded: the bread has never been better.
+
+When the crystal broke, every oven in the world went cold except his. Ovenhead is slow to get going but very hard to put out, and anyone who touches him gets burned.
+
+=== In Story mode ===
+Ovenhead's nemesis is '''Inspector Crumb''', who closed every bakery in the land and calls Ovenhead "one open flame, unlicensed and walking around".
+
+<blockquote>"Sorry, Inspector. I only have one setting, and it is HOT." ― Ovenhead</blockquote>
+
+When they clash, Ovenhead flings his door wide open, and a wave of heat sends Inspector Crumb's clipboard, citations and hat up in smoke. Every bakery opens again, and the first thing he bakes is a cake for Oren.
+
+== Oven Door ==
+'''Oven Door''' is Ovenhead's special weapon.
+* He flings the oven door open, and a '''ring of heat rolls out 3 tiles''' around him.
+* It scorches everything it passes and '''leaves it burning'''.
+* '''Damage:''' 1.2 per hit, plus the burning.
+* '''Reload:''' about 1 second.
+
+== Speciality: Slow Roast ==
+Tough and toasty; takes a while to get going.
+
+== Perks ==
+{| class="wikitable"
+! Perk !! What it does
+|-
+| '''Regeneration''' || Heal 1 HP every 9.2 seconds.
+|-
+| '''Thorns''' || Enemies that touch you take 1.3 damage.
+|}
+
+== How to get ==
+* '''Card Gacha:''' every draw gives a card for a random Gacha hero. Collect '''2 Ovenhead cards''' to unlock him. A single draw costs 7 Emerald Shards, and ten draws cost 60.
+* '''Shop:''' buy him straight away for '''450 Emerald Shards'''.
+
+== Trivia ==
+* With Thorns, enemies that run into Ovenhead get burned, just like his story says.
+* He needs only 2 cards, so he is one of the easiest Gacha heroes to unlock.
+
+[[Category:Heroes]]
+[[Category:Rare heroes]]
+[[Category:Fire heroes]]

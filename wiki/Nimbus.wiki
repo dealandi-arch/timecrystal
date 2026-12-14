@@ -1,0 +1,99 @@
+{| class="wikitable" style="float:right; width:300px; margin:0 0 1em 1em; text-align:left;"
+|-
+! colspan="2" style="text-align:center; font-size:130%; background:#93c5fd; color:#111;" | Nimbus
+|-
+| colspan="2" style="text-align:center;" | [[File:Nimbus.png|250px]]<br><small>''A small grey cloud with a very large opinion about the weather''</small>
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Hero
+|-
+! Rarity
+| <span style="color:#0d9488; font-weight:bold;">Secret</span>
+|-
+! Element
+| ⚡ Storm
+|-
+! Species
+| Cloud
+|-
+! How to get
+| A 0.1% chance each time you clear a level
+|-
+! Price
+| Can't be bought
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Stats
+|-
+! Health
+| 4
+|-
+! Move speed
+| 165 ms per step
+|-
+! Attack speed
+| 280 ms between shots
+|-
+! Recovery after a hit
+| 0.8 seconds
+|-
+! Bullet speed
+| 9
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Powers
+|-
+! Special weapon
+| Cloudburst
+|-
+! Speciality
+| Silver Lining
+|-
+! Perks
+| Heavy Presence
+|-
+! Story nemesis
+| The Drought
+|}
+'''Nimbus''' is a '''Secret''' hero in ''Time Crystal'', and the rarest Secret hero of all. She is a Storm hero: a small rain cloud who slows down everything around her.
+
+== Story ==
+She drifts above the timelines as a small grey cloud with a very large opinion about the weather. When the crystal broke, the skies cracked open with it, and Nimbus came down to stitch them shut.
+
+She is slow to anger and slower to move, but nothing ruins an enemy's day quite like a personal rain cloud.
+
+=== In Story mode ===
+The sky cracked when the crystal did, and all the rain is leaking out. Nimbus's nemesis is '''the Drought''', who has been drinking the skies empty, and wants the last water in her.
+
+<blockquote>"Clouds do not dry up. They rain." ― Nimbus</blockquote>
+
+When they clash, Nimbus bursts into a storm so heavy that the Drought is washed clean out of the sky. Afterwards she goes off "to rain on something nice".
+
+== Cloudburst ==
+'''Cloudburst''' is Nimbus's special weapon.
+* A small rain cloud settles around her, soaking enemies right next to her (1 tile).
+* '''Damage:''' about 1 per hit.
+* '''Slow:''' enemies it soaks are briefly slowed.
+* '''Lasts:''' 2 seconds.
+* '''Reload:''' about 1.9 seconds.
+* '''Cinematic:''' Nimbus is one of seven heroes with a 3D cinematic for her special attack. A storm breaks and the word '''THUNDER''' slams onto the screen.
+
+== Speciality: Silver Lining ==
+Drifts along gently: a little slow and easily blown about.
+
+== Perks ==
+{| class="wikitable"
+! Perk !! What it does
+|-
+| '''Heavy Presence''' || Enemies within 3 tiles of you move at half speed.
+|}
+
+== How to get ==
+Secret heroes never appear in the Gacha or the Shop. Every level you clear has a '''0.1% chance''' to give you Nimbus if you don't have her yet, the lowest chance of any Secret hero. Once you have her, she's yours to keep.
+
+You can also try her for free with a Secret hero code on the Events page.
+
+== Trivia ==
+* Nimbus is one of only five heroes with fixed stats. The others are Parkster, Debug, Avcooon and Unknown. Her stats are fixed below her rarity's usual budget, which is why she is slow and fragile.
+* She is the only Secret hero with just one perk, but Heavy Presence halves the speed of every enemy that comes near her.
+
+[[Category:Heroes]]
+[[Category:Secret heroes]]
+[[Category:Storm heroes]]

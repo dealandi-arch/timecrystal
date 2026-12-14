@@ -1,0 +1,103 @@
+{| class="wikitable" style="float:right; width:300px; margin:0 0 1em 1em; text-align:left;"
+|-
+! colspan="2" style="text-align:center; font-size:130%; background:#22c55e; color:#111;" | Gamer
+|-
+| colspan="2" style="text-align:center;" | [[File:Gamer.png|250px]]<br><small>''Never, ever stops to read the tutorial''</small>
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Hero
+|-
+! Rarity
+| <span style="color:#e11d48; font-weight:bold;">Mythic</span>
+|-
+! Element
+| ⚙ Tech
+|-
+! Species
+| Human
+|-
+! How to get
+| Card Gacha (8 cards), or the Shop
+|-
+! Price
+| 7,500 Emerald Shards in the Shop
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Stats
+|-
+! Health
+| 6
+|-
+! Move speed
+| 93 ms per step
+|-
+! Attack speed
+| 118 ms between shots
+|-
+! Recovery after a hit
+| 1.5 seconds
+|-
+! Bullet speed
+| 16
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Powers
+|-
+! Special weapon
+| Combo Blaster
+|-
+! Speciality
+| Speedrun
+|-
+! Perks
+| Echo, Overcharge, Critical Hits
+|-
+! Story nemesis
+| Lady Lag
+|}
+'''Gamer''' is a '''Mythic''' hero in ''Time Crystal''. He is a Tech hero who treats the broken timeline like one more level to beat.
+
+== Story ==
+He has finished every game in every timeline on the hardest setting, and he was halfway through a world-record run when the crystal shattered and the screen went dark.
+
+Gamer treats the broken timeline like one more level to beat: learn the patterns, find the shortcuts, and never, ever stop to read the tutorial.
+
+=== In Story mode ===
+Gamer was one jump away from a world record when the whole world froze on a single frame. His nemesis is '''Lady Lag''', who stutters every world she touches and has paused the whole timeline.
+
+<blockquote>"Everything is a game if you are good enough at it." ― Gamer</blockquote>
+
+When they clash, Gamer threads a perfect combo through the one gap in Lady Lag's frozen frames, and the whole timeline snaps back to full speed. "Run complete. New world record."
+
+== Combo Blaster ==
+'''Combo Blaster''' is Gamer's special weapon.
+* Fires '''five quick pixel shots''' in a tight spread.
+* The shots '''bounce off walls twice''' and never stop combo-ing.
+* '''Damage:''' 2 per hit.
+* '''Range:''' 12 tiles.
+* '''Reload:''' about 0.27 seconds.
+* '''Cinematic:''' Gamer is one of seven heroes with a 3D cinematic for his special attack. It plays like an arcade game, and the word '''COMBO''' slams onto the screen.
+
+== Speciality: Speedrun ==
+Quick hands, a sharp eye for shortcuts, and combos that never drop.
+
+== Perks ==
+As a Mythic hero, Gamer has strong versions of his perks.
+{| class="wikitable"
+! Perk !! What it does
+|-
+| '''Echo''' || Every 2nd attack fires twice.
+|-
+| '''Overcharge''' || Each kill cuts your skill's cooldown by 3.8 seconds.
+|-
+| '''Critical Hits''' || 30% chance for any hit to deal double damage.
+|}
+
+== How to get ==
+* '''Card Gacha:''' every draw gives a card for a random Gacha hero. Collect '''8 Gamer cards''' to unlock him. A single draw costs 7 Emerald Shards, and ten draws cost 60.
+* '''Shop:''' buy him straight away for '''7,500 Emerald Shards'''.
+
+== Trivia ==
+* Gamer used to be a Rare hero. He was moved up to Mythic because he is one of the top 5 heroes in the game.
+* Echo makes every second Combo Blaster fire twice: ten bouncing shots at once.
+
+[[Category:Heroes]]
+[[Category:Mythic heroes]]
+[[Category:Tech heroes]]

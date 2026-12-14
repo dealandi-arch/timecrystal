@@ -1,0 +1,109 @@
+{| class="wikitable" style="float:right; width:300px; margin:0 0 1em 1em; text-align:left;"
+|-
+! colspan="2" style="text-align:center; font-size:130%; background:#a78bfa; color:#111;" | Unknown
+|-
+| colspan="2" style="text-align:center;" | [[File:Unknown.png|250px]]<br><small>''He came back from outside every clock''</small>
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Hero
+|-
+! Rarity
+| <span style="color:#65a30d; font-weight:bold;">Almost OP</span>
+|-
+! Element
+| ✷ Arcane
+|-
+! Species
+| Human
+|-
+! How to get
+| Bought with Maromono earned in the Cup of Unity
+|-
+! Price
+| 40,000 Maromono
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Stats
+|-
+! Health
+| 13
+|-
+! Move speed
+| 78 ms per step
+|-
+! Attack speed
+| 105 ms between shots
+|-
+! Recovery after a hit
+| 2.7 seconds
+|-
+! Bullet speed
+| 19
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Powers
+|-
+! Special weapon
+| Nameless Rift
+|-
+! Speciality
+| Return From Nowhere
+|-
+! Perks
+| Second Life, Time Drag, Barrier, Critical Hits
+|-
+! Story nemesis
+| Omega
+|-
+! Family
+| The Mage (wife); Glitch, Debug, Error, Hacker and Gameover (children)
+|}
+'''Unknown''' is an '''Almost OP''' hero in ''Time Crystal''. He is the father of the Arcane family, who vanished the day the crystal broke and came back stronger than anyone remembered.
+
+== Story ==
+He is the Mage's husband, and father to Glitch, Debug, Error, Hacker and Gameover. He vanished the day the crystal broke. Some said he was lost in another timeline, others that he had died.
+
+Then one day he walked back through the door, stronger than anyone remembered, with one promotional Secret card to give away.
+
+=== In Story mode ===
+The break threw him past every clock there is, and he has been walking back ever since. His nemesis is '''Omega''', who says nobody comes back from outside the schedule.
+
+<blockquote>"Then the total is wrong." ― Unknown</blockquote>
+
+When they clash, Unknown opens a rift with nothing on the other side of it, and Omega's perfect sum falls in.
+
+In the ending, he has one promotional Secret card to give. Glitch is already Secret, and the records put Hacker next, because she did better than her brother. Unknown chooses to give it to his son Debug, who came third. He knows Hacker won't forget that, and he doesn't expect her to.
+
+== Nameless Rift ==
+'''Nameless Rift''' is Unknown's special weapon.
+* Opens a '''hole in the timeline''' up to 6 tiles ahead that '''drags enemies in''' (3 tiles around it) and grinds them down.
+* '''Damage:''' 6 per hit.
+* '''Lasts:''' 2.6 seconds.
+* '''Reload:''' about 1.4 seconds.
+* '''Cinematic:''' Unknown is one of seven heroes with a 3D cinematic for his special attack. The void opens and '''???''' slams onto the screen.
+
+== Speciality: Return From Nowhere ==
+Enormous health, great speed and a long recovery window.
+
+== Perks ==
+As an Almost OP hero, Unknown has the strongest version of each perk.
+{| class="wikitable"
+! Perk !! What it does
+|-
+| '''Second Life''' || Once per level, survive a fatal hit and recover 85% of your health.
+|-
+| '''Time Drag''' || All enemies move 41% slower.
+|-
+| '''Barrier''' || A barrier blocks one hit, then recharges in 4.4 seconds.
+|-
+| '''Critical Hits''' || 41% chance for any hit to deal double damage.
+|}
+
+== How to get ==
+Unknown can't be summoned in the Gacha. He is bought for '''40,000 Maromono''', and only Maromono earned by playing the Cup of Unity counts.
+
+== Trivia ==
+* Unknown is one of only five heroes with fixed stats. The others are Parkster, Debug, Nimbus and Avcooon.
+* He has the second-most health of any hero (13), after Avcooon (14).
+* His name comes from the story: nobody knew where he had gone.
+
+[[Category:Heroes]]
+[[Category:Almost OP heroes]]
+[[Category:Arcane heroes]]

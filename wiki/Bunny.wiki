@@ -1,0 +1,102 @@
+{| class="wikitable" style="float:right; width:300px; margin:0 0 1em 1em; text-align:left;"
+|-
+! colspan="2" style="text-align:center; font-size:130%; background:#fb923c; color:#111;" | Bunny
+|-
+| colspan="2" style="text-align:center;" | [[File:Bunny.png|250px]]<br><small>''Only for travellers who are very, very lucky''</small>
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Hero
+|-
+! Rarity
+| <span style="color:#0d9488; font-weight:bold;">Secret</span>
+|-
+! Element
+| 🌿 Nature
+|-
+! Species
+| Bunny
+|-
+! How to get
+| A 0.3% chance each time you clear a level
+|-
+! Price
+| Can't be bought
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Stats
+|-
+! Health
+| 6
+|-
+! Move speed
+| 75 ms per step
+|-
+! Attack speed
+| 169 ms between shots
+|-
+! Recovery after a hit
+| 2 seconds
+|-
+! Bullet speed
+| 14
+|-
+! colspan="2" style="text-align:center; background:#1f2937; color:#fff;" | Powers
+|-
+! Special weapon
+| Carrot Barrage
+|-
+! Speciality
+| Hop Skip
+|-
+! Perks
+| Adrenaline, Treasure Sense, Second Life
+|-
+! Story nemesis
+| Farmer Snare
+|}
+'''Bunny''' is a '''Secret''' hero in ''Time Crystal''. He is a Nature hero with some of the fastest feet in any timeline, and he only shows himself to the very lucky.
+
+== Story ==
+He lives in a meadow at the edge of every timeline, where the clover never stops growing and the carrots are always in season. Nobody knows where he came from, and he is not telling.
+
+Bunny is the fastest thing on four paws or two, and he only shows himself to travellers who are very, very lucky.
+
+=== In Story mode ===
+One night the clover in Bunny's meadow stops growing. His nemesis is '''Farmer Snare''', who has been setting traps all over the meadow to catch "the rarest catch in any timeline".
+
+<blockquote>"Then you will have to catch me first." ― Bunny</blockquote>
+
+When they clash, Bunny hops through every trap without touching one, and Farmer Snare ends up tangled in his own nets. When Oren asks if they'll meet again, Bunny says: "Only if you are very, very lucky."
+
+== Carrot Barrage ==
+'''Carrot Barrage''' is Bunny's special weapon.
+* Fires '''two carrots''' at once that '''hop off walls three times''' and '''curve toward enemies'''.
+* '''Damage:''' about 1.6 per hit.
+* '''Range:''' 12 tiles.
+* '''Reload:''' about 0.3 seconds.
+
+== Speciality: Hop Skip ==
+The fastest feet in any timeline.
+
+== Perks ==
+As a Secret hero, Bunny has strong versions of his perks.
+{| class="wikitable"
+! Perk !! What it does
+|-
+| '''Adrenaline''' || Move 50% faster for 4 seconds after each kill.
+|-
+| '''Treasure Sense''' || Hidden Emerald Shards within 5 tiles of you sparkle.
+|-
+| '''Second Life''' || Once per level, survive a fatal hit and recover 66% of your health.
+|}
+
+== How to get ==
+Secret heroes never appear in the Gacha or the Shop. Every level you clear has a '''0.3% chance''' to give you Bunny if you don't have him yet, and once you have him he's yours to keep.
+
+You can also try him for free with a Secret hero code on the Events page.
+
+== Trivia ==
+* With Treasure Sense, Bunny is one of the best heroes for finding the hidden Emerald Shards in every level.
+* His carrots curve towards enemies on their own, so they hit even when you don't aim perfectly.
+
+[[Category:Heroes]]
+[[Category:Secret heroes]]
+[[Category:Nature heroes]]

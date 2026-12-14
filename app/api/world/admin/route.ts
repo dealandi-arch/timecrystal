@@ -5,6 +5,7 @@ import { addNotification } from '../../../../lib/notify';
 import { crystalsOf, loadWorld, movePlayerTo, saveWorld, teamsEvent } from '../../../../lib/worldServer';
 import { SECRET_SHRINE, TOWNS, WORLD_HALF } from '../../../../components/world/atlas';
 import { shownNameOf } from '../../../../lib/profileFields';
+import { TELEPORT_ISLANDS, islandLanding } from '../../../../components/world/teleport';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 //                    and start a new Teams Battle season.
 //   GET   the access list, who's on the island right now, and the Teams Battle
 //   POST  { action: 'grant' | 'revoke', player }
-//         { action: 'teleport', target: 'me' | id, to: { x, z } | { player: id } | { town: id } | { secret: true } }
+//         { action: 'teleport', target: 'me' | id, to: { x, z } | { player: id } | { island: id } | { town: id } | { secret: true } }
 //         { action: 'pass', target: 'me' | id }      { action: 'give', coins, crystals }      { action: 'season' }
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const notReady = () => bad('The island’s admin tables aren’t set up yet. Run the new SQL (world_access, world_settings, world_teams).', 503);
@@ -78,7 +79,16 @@ export async function POST(req: NextRequest) {
     const to = body?.to ?? {};
     let x: number | null = null;
     let z: number | null = null;
-    if (to.player) {
+    let y: number | undefined;
+    let place = '';
+    if (to.island) {
+      const land = islandLanding(String(to.island));
+      if (!land) return bad('Unknown island.');
+      x = land.x;
+      z = land.z;
+      y = land.y;
+      place = TELEPORT_ISLANDS.find((i) => i.id === to.island)?.name ?? '';
+    } else if (to.player) {
       const other = await findPlayer(to.player);
       const { data } = other ? await supabase.from('world_players').select('x, z').eq('profile_id', other.id).maybeSingle() : { data: null };
       const at = data as { x: number; z: number } | null;
@@ -98,14 +108,14 @@ export async function POST(req: NextRequest) {
       z = Math.max(-WORLD_HALF + 10, Math.min(WORLD_HALF - 10, Number(to.z)));
     }
     if (x === null || z === null) return bad('Where to?');
-    await movePlayerTo(target.id, x, z, target.id === me ? 'You teleported.' : 'An admin teleported you.');
+    await movePlayerTo(target.id, x, z, target.id === me ? `You teleported${place ? ` to ${place}` : ''}.` : `An admin teleported you${place ? ` to ${place}` : ''}.`, y);
     if (to.secret) {
       // a trip to the Secret Isle opens the mist for a while
       const { world } = await loadWorld(target.id);
       await saveWorld(target.id, { ...world, secretUntil: Date.now() + 2 * 3600_000, pos: { x, z, at: Date.now() } });
     }
-    if (target.id !== me) await logAdmin(me, target.id, 'worldTeleport', `teleported ${target.name} to ${Math.round(x)}, ${Math.round(z)}`);
-    return NextResponse.json({ message: `Teleported ${target.name}.`, x, z, self: target.id === me });
+    if (target.id !== me) await logAdmin(me, target.id, 'worldTeleport', `teleported ${target.name} to ${place || `${Math.round(x)}, ${Math.round(z)}`}`);
+    return NextResponse.json({ message: `Teleported ${target.name}${place ? ` to ${place}` : ''}.`, x, z, y, self: target.id === me });
   }
 
   if (action === 'pass') {

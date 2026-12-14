@@ -197,7 +197,7 @@ export async function addTeamPoints(profileId: string, points: number): Promise<
 
 // Move a player somewhere (an admin teleport, a portal, going home): their saved position and their place in the
 // shared world both change, and their game is told to jump there.
-export async function movePlayerTo(profileId: string, x: number, z: number, why: string): Promise<boolean> {
+export async function movePlayerTo(profileId: string, x: number, z: number, why: string, y?: number): Promise<boolean> {
   const supabase = getSupabase();
   let saved = false;
   for (let attempt = 0; attempt < 3 && !saved; attempt++) {
@@ -205,7 +205,7 @@ export async function movePlayerTo(profileId: string, x: number, z: number, why:
     saved = await saveWorld(profileId, { ...world, pos: { x, z, at: Date.now() } });
   }
   const { data } = await supabase.from('world_players').select('effects').eq('profile_id', profileId).maybeSingle();
-  const effects = { ...(((data as { effects?: Record<string, unknown> } | null)?.effects ?? {}) as Record<string, unknown>), tp: { x, z, why, at: Date.now() } };
+  const effects = { ...(((data as { effects?: Record<string, unknown> } | null)?.effects ?? {}) as Record<string, unknown>), tp: { x, z, ...(y !== undefined ? { y } : {}), why, at: Date.now() } };
   await supabase.from('world_players').update({ x, z, effects }).eq('profile_id', profileId);
   return saved;
 }
