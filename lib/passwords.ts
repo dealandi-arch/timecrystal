@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { getSupabase } from './supabase';
 
 // Passwords: hashed with bcrypt (stronger for new and returning players), checked in the same time whether or not
-// the nickname exists, and too many wrong guesses lock that nickname (and that connection) for a while.
+// the nickname exists, and too many wrong guesses from one connection lock that nickname there for a while.
 
 export const HASH_COST = 12;
 export const MIN_PASSWORD = 8;
@@ -12,7 +12,8 @@ const COMMON = new Set(['password', 'password1', 'password123', '12345678', '123
 export const hashPassword = (password: string) => bcrypt.hash(password, HASH_COST);
 
 // a hash of nothing, so a wrong nickname takes as long as a wrong password
-const DUMMY = bcrypt.hashSync('not-a-real-password', HASH_COST);
+// (worked out once and written here, so the server doesn't stop to compute it every time it starts)
+const DUMMY = '$2b$12$Ztp.UWZ7u0mYeTnijKsLtu7OOTPcGrK55hO6K225KPpqUhdEqoihq';
 export async function checkPassword(password: string, hash: string | null | undefined): Promise<boolean> {
   if (!hash) {
     await bcrypt.compare(password, DUMMY);
@@ -49,8 +50,9 @@ export const loginPassword = (password: unknown): string | null => (typeof passw
 export const likeExact = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // ----- too many wrong guesses -----
-export const MAX_FAILS = 5; // per nickname
-export const MAX_FAILS_IP = 25; // per connection
+export const MAX_FAILS = 5; // for one nickname from one connection: someone else's wrong guesses don't lock you out
+export const MAX_FAILS_NICK = 60; // for one nickname from everywhere together
+export const MAX_FAILS_IP = 100; // from one connection (a whole school or family can share one)
 export const LOCK_MS = 15 * 60_000;
 type Fail = { count: number; first: number; lockedUntil: number };
 const memory = new Map<string, Fail>(); // used when the database table isn't there yet
@@ -75,7 +77,7 @@ async function writeFail(key: string, f: Fail | null) {
     // the memory copy is enough
   }
 }
-const keysFor = (nickname: string, ip: string) => [`n:${nickname.trim().toLowerCase()}`, `ip:${ip}`];
+const keysFor = (nickname: string, ip: string) => [`p:${nickname.trim().toLowerCase()}|${ip}`, `all:${nickname.trim().toLowerCase()}`, `ip:${ip}`];
 
 // how long until you can try again (0 = go ahead)
 export async function lockedFor(nickname: string, ip: string, now = Date.now()): Promise<number> {
@@ -87,9 +89,10 @@ export async function lockedFor(nickname: string, ip: string, now = Date.now()):
   return wait;
 }
 export async function noteFailure(nickname: string, ip: string, now = Date.now()) {
-  const [nick, conn] = keysFor(nickname, ip);
+  const [pair, nick, conn] = keysFor(nickname, ip);
   for (const [key, max] of [
-    [nick, MAX_FAILS],
+    [pair, MAX_FAILS],
+    [nick, MAX_FAILS_NICK],
     [conn, MAX_FAILS_IP],
   ] as const) {
     const old = await readFail(key);
@@ -98,7 +101,7 @@ export async function noteFailure(nickname: string, ip: string, now = Date.now()
     await writeFail(key, { count, first: fresh ? now : old.first, lockedUntil: count >= max ? now + LOCK_MS : 0 });
   }
 }
-export async function noteSuccess(nickname: string) {
-  await writeFail(`n:${nickname.trim().toLowerCase()}`, null);
+export async function noteSuccess(nickname: string, ip: string) {
+  await writeFail(keysFor(nickname, ip)[0], null);
 }
 export const ipOf = (headers: Headers) => (headers.get('x-forwarded-for')?.split(',')[0] ?? headers.get('x-real-ip') ?? 'local').trim().slice(0, 64);

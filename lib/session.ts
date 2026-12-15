@@ -52,5 +52,12 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   }
 }
 
+// How the cookie is set. "Secure" only when the page really is https: a browser throws a Secure cookie away on http,
+// which looked like being logged out straight after logging in.
+export function sessionCookieOptions(req: { headers: Headers; nextUrl: { protocol: string } }) {
+  const proto = (req.headers.get('x-forwarded-proto') ?? req.nextUrl.protocol).split(',')[0].trim().replace(':', '');
+  return { httpOnly: true, sameSite: 'lax' as const, secure: proto === 'https', path: '/', maxAge: MAX_AGE_S };
+}
+
 export const SESSION_COOKIE_NAME = COOKIE_NAME;
 export const SESSION_MAX_AGE_S = MAX_AGE_S;

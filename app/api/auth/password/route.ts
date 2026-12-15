@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     await noteFailure(row.nickname, ip);
     return NextResponse.json({ error: 'Your current password isn’t right.' }, { status: 401 });
   }
-  await noteSuccess(row.nickname);
+  await noteSuccess(row.nickname, ip);
 
   const problem = passwordProblem(body?.next, row.nickname);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });

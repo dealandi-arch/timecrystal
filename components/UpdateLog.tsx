@@ -7,12 +7,18 @@ import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
 // Versions are humble and follow how big an update is: X.Y.Z, where a fix or small change adds to Z (19.5.1 → 19.5.2),
 // a normal update adds to Y (19.5 → 19.6), and only a huge one adds to X (19 → 20).
-export const CURRENT_UPDATE = '19.6.0';
+export const CURRENT_UPDATE = '19.6.1';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string; update?: string }[] = [
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
+  {
+    update: '19.6.1',
+    icon: '🔑',
+    title: 'Logging in fixed',
+    text: 'A busy server could make you look logged out, or tell you your password was wrong when it wasn’t. Now the site asks again instead, and only real wrong passwords count. Someone else guessing your password can’t easily lock you out any more, and if something does go wrong you’re told what it is.',
+  },
   {
     update: '19.6.0',
     icon: '⛩',

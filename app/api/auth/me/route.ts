@@ -4,6 +4,8 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from '../../../../lib/session
 import { adminTierOf } from '../../../../lib/admin';
 import { BASE_PUBLIC, LAST_SEEN_EVERY_MS, selectWithFallback, shownNameOf } from '../../../../lib/profileFields';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
   if (!isBackendConfigured()) return NextResponse.json({ profile: null });
 
@@ -11,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ profile: null });
 
   const supabase = getSupabase();
-  const { data: profile } = await selectWithFallback(
+  const { data: profile, error } = await selectWithFallback(
     (columns) => supabase.from('profiles').select(columns).eq('id', session.id).maybeSingle(),
     `${BASE_PUBLIC}, avatar_pixels, last_seen_at, display_name, display_name_changed_at, is_admin, email`,
     `${BASE_PUBLIC}, avatar_pixels, last_seen_at, display_name, display_name_changed_at, is_admin`,
@@ -19,6 +21,8 @@ export async function GET(req: NextRequest) {
     `${BASE_PUBLIC}, avatar_pixels, last_seen_at`,
     BASE_PUBLIC
   );
+  // Signed in, but the database didn't answer. Never report that as "signed out".
+  if (error) return NextResponse.json({ error: 'The server is busy.' }, { status: 503 });
   if (!profile) return NextResponse.json({ profile: null });
   const row = profile as unknown as { id: string; nickname: string; is_admin?: boolean; email?: string | null; display_name?: string | null; display_name_changed_at?: string | null; avatar_color: string; avatar_pixels?: string | null; last_seen_at?: string | null };
 

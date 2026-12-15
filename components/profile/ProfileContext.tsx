@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 export interface Profile {
   id: string;
@@ -39,10 +39,23 @@ async function parseJson(res: Response) {
   return res.json().catch(() => ({}));
 }
 
+// Who is signed in: a profile, null (nobody), or 'unknown' when the server couldn't say (busy, or no connection).
+async function whoAmI(): Promise<Profile | null | 'unknown'> {
+  try {
+    const res = await fetch('/api/auth/me', { cache: 'no-store' });
+    if (!res.ok) return 'unknown';
+    const data = await res.json();
+    return data && 'profile' in data ? data.profile : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const signedIn = !!profile;
+  const changes = useRef(0); // goes up when you log in or out, so an older, slower check can't undo it
 
   // While signed in, check in every few minutes so "last online" stays current.
   useEffect(() => {
@@ -67,46 +80,73 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/me')
-      .then(parseJson)
-      .then((data) => {
-        if (!cancelled) setProfile(data?.profile ?? null);
-      })
-      .catch(() => {})
-      .finally(() => {
+    let timer = 0;
+    const waits = [1000, 2500, 6000, 15000, 30000]; // a busy server is asked again, instead of showing you as signed out
+    const check = async (attempt: number) => {
+      const before = changes.current;
+      const who = await whoAmI();
+      if (cancelled || changes.current !== before) {
         if (!cancelled) setLoading(false);
-      });
+        return;
+      }
+      if (who !== 'unknown') {
+        setProfile(who);
+        setLoading(false);
+        return;
+      }
+      if (attempt >= 1) setLoading(false);
+      if (attempt < waits.length) timer = window.setTimeout(() => void check(attempt + 1), waits[attempt]);
+    };
+    void check(0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, []);
 
   const signUp = useCallback(async (nickname: string, password: string, avatarColor: string): Promise<AuthResult> => {
-    const res = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname, password, avatarColor })
-    });
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, password, avatarColor }) });
+    } catch {
+      return { ok: false, error: 'No connection. Check your internet and try again.' };
+    }
     const data = await parseJson(res);
-    if (!res.ok) return { ok: false, error: data?.error ?? 'Sign up failed.' };
+    if (!res.ok || !data?.profile) return { ok: false, error: data?.error ?? 'The server didn’t answer properly. Try again in a moment.' };
+    changes.current++;
     setProfile(data.profile);
+    // make sure the browser really kept the sign-in, so you don't find out on the next page
+    if ((await whoAmI()) === null) {
+      changes.current++;
+      setProfile(null);
+      return { ok: false, error: 'Your browser didn’t keep the sign-in. Allow cookies for this site (and leave private mode), then try again.' };
+    }
     return { ok: true };
   }, []);
 
   const logIn = useCallback(async (nickname: string, password: string): Promise<AuthResult> => {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname, password })
-    });
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, password }) });
+    } catch {
+      return { ok: false, error: 'No connection. Check your internet and try again.' };
+    }
     const data = await parseJson(res);
-    if (!res.ok) return { ok: false, error: data?.error ?? 'Login failed.' };
+    if (!res.ok || !data?.profile) return { ok: false, error: data?.error ?? 'The server didn’t answer properly. Try again in a moment.' };
+    changes.current++;
     setProfile(data.profile);
+    // make sure the browser really kept the sign-in, so you don't find out on the next page
+    if ((await whoAmI()) === null) {
+      changes.current++;
+      setProfile(null);
+      return { ok: false, error: 'Your browser didn’t keep the sign-in. Allow cookies for this site (and leave private mode), then try again.' };
+    }
     return { ok: true };
   }, []);
 
   const logOut = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
+    changes.current++;
     setProfile(null);
   }, []);
 
