@@ -654,3 +654,153 @@ create table if not exists academy_lessons (
 create index if not exists academy_lessons_at_idx on academy_lessons (at);
 alter table academy_students enable row level security;
 alter table academy_lessons enable row level security;
+
+-- Update 19.7: Crystal Royale (battle royale rooms, joined with a code). Safe to re-run.
+create table if not exists royale_rooms (
+  code text primary key,
+  host_id text not null,
+  status text not null default 'lobby', -- lobby, playing, done
+  pick_mode text not null default 'vote', -- vote (everyone) or host
+  host_stage text,
+  stage text,
+  tied int not null default 0, -- how many stages shared the most votes
+  round int not null default 0,
+  starters int not null default 0, -- 1 = practice on your own
+  ring jsonb,
+  starts_at timestamptz,
+  winner_id text,
+  feed jsonb not null default '[]',
+  created_at timestamptz not null default now(),
+  touched_at timestamptz not null default now()
+);
+create table if not exists royale_players (
+  code text not null references royale_rooms(code) on delete cascade,
+  profile_id text not null references public.profiles(id) on delete cascade,
+  name text not null,
+  hero text not null,
+  weapon text not null default 'rifle',
+  vote text,
+  seat int not null default 0,
+  playing boolean not null default false, -- in the match being played (not just waiting in the room)
+  hp real not null default 100,
+  lives int not null default 3,
+  kills int not null default 0,
+  wins int not null default 0,
+  place int,
+  safe_until timestamptz,
+  hit_at timestamptz,
+  state jsonb not null default '{}', -- where they are and what they just fired, for everyone else to draw
+  ticked_at timestamptz,
+  seen_at timestamptz not null default now(),
+  joined_at timestamptz not null default now(),
+  primary key (code, profile_id)
+);
+alter table royale_rooms enable row level security;
+alter table royale_players enable row level security;
+
+-- One player is hurt. Used only by royale_tick, which holds the room's lock.
+create or replace function royale_hurt(p_code text, p_victim text, p_by text, p_with text, p_damage real, p_now timestamptz) returns void language plpgsql as $$
+declare
+  v royale_players;
+  alive int;
+begin
+  select * into v from royale_players where code = p_code and profile_id = p_victim for update;
+  if not found or not v.playing or v.lives <= 0 or p_damage <= 0 or (v.safe_until is not null and v.safe_until > p_now) then return; end if;
+  if v.hp - p_damage > 0 then
+    update royale_players set hp = v.hp - p_damage, hit_at = p_now where code = p_code and profile_id = p_victim;
+    return;
+  end if;
+  select count(*) into alive from royale_players where code = p_code and playing and lives > 0;
+  update royale_players set
+    lives = v.lives - 1,
+    hp = case when v.lives > 1 then 100 else 0 end,
+    hit_at = null,
+    safe_until = p_now + interval '3 seconds',
+    place = case when v.lives > 1 then null else alive end
+  where code = p_code and profile_id = p_victim;
+  if p_by is not null and p_by <> p_victim then
+    update royale_players set kills = kills + 1 where code = p_code and profile_id = p_by;
+  end if;
+  -- the last few knockouts, newest last
+  update royale_rooms r set feed = (
+    select coalesce(jsonb_agg(e order by o), '[]'::jsonb) from (
+      select e, o from jsonb_array_elements(r.feed || jsonb_build_array(jsonb_build_object(
+        'n', coalesce((r.feed -> -1 ->> 'n')::int, 0) + 1, 'by', p_by, 'who', p_victim, 'with', p_with, 'out', v.lives <= 1))) with ordinality as t(e, o)
+      order by o desc limit 6) last
+  ) where r.code = p_code;
+end $$;
+
+-- One beat of a match: saves where you are, applies the hits you landed, the ring, healing, and who has won, all at
+-- once (the room is locked meanwhile, so two people's hits can never overwrite each other). Returns everyone.
+create or replace function royale_tick(p_code text, p_me text, p_state jsonb, p_hits jsonb, p_round int) returns jsonb language plpgsql as $$
+declare
+  r royale_rooms;
+  me royale_players;
+  h jsonb;
+  p record;
+  t timestamptz := clock_timestamp();
+  ms double precision;
+  radius double precision;
+  dt double precision;
+  alive int;
+  champion text;
+begin
+  select * into r from royale_rooms where code = p_code for update;
+  if not found then return null; end if;
+  select * into me from royale_players where code = p_code and profile_id = p_me;
+  if not found then return null; end if;
+  t := clock_timestamp(); -- (after waiting for the lock)
+
+  if r.status = 'playing' and p_round = r.round then
+    ms := extract(epoch from (t - r.starts_at)) * 1000;
+    dt := least(1.5, greatest(0, extract(epoch from (t - coalesce(me.ticked_at, t)))));
+    update royale_players set state = coalesce(p_state, state), seen_at = t, ticked_at = t where code = p_code and profile_id = p_me;
+    if ms >= 0 and me.playing and me.lives > 0 then
+      -- hits you landed
+      for h in select * from jsonb_array_elements(coalesce(p_hits, '[]'::jsonb)) loop
+        perform royale_hurt(p_code, h ->> 't', p_me, h ->> 'w', (h ->> 'd')::real, t);
+      end loop;
+      -- the ring, or getting better
+      radius := (r.ring ->> 'r0')::float8 * (1 - greatest(0, least(1, (ms - (r.ring ->> 't0')::float8) / ((r.ring ->> 't1')::float8 - (r.ring ->> 't0')::float8))));
+      if sqrt(power(coalesce((p_state ->> 'x')::float8, 0), 2) + power(coalesce((p_state ->> 'z')::float8, 0), 2)) > radius then
+        perform royale_hurt(p_code, p_me, null, 'ring', ((r.ring ->> 'dps')::float8 * dt)::real, t);
+      else
+        update royale_players set hp = least(100, hp + 12 * dt)
+          where code = p_code and profile_id = p_me and lives > 0 and hp < 100 and (hit_at is null or hit_at < t - interval '5 seconds');
+      end if;
+    end if;
+    -- anyone who has gone quiet is out
+    if ms >= 0 then
+      for p in select profile_id from royale_players where code = p_code and playing and lives > 0 and seen_at < t - interval '20 seconds' order by profile_id loop
+        select count(*) into alive from royale_players where code = p_code and playing and lives > 0;
+        update royale_players set lives = 0, hp = 0, place = alive where code = p_code and profile_id = p.profile_id;
+      end loop;
+    end if;
+    -- the last one standing wins (on your own it's practice, and goes on until you're out)
+    select count(*), min(profile_id) into alive, champion from royale_players where code = p_code and playing and lives > 0;
+    if alive = 0 or (alive = 1 and r.starters > 1) then
+      update royale_rooms set status = 'done', winner_id = case when r.starters > 1 then champion end where code = p_code;
+      if r.starters > 1 and champion is not null then
+        update royale_players set place = 1, wins = wins + 1 where code = p_code and profile_id = champion;
+      end if;
+    end if;
+    update royale_rooms set touched_at = t where code = p_code and touched_at < t - interval '30 seconds';
+  else
+    update royale_players set seen_at = t where code = p_code and profile_id = p_me;
+  end if;
+
+  select * into r from royale_rooms where code = p_code;
+  return jsonb_build_object(
+    'now', floor(extract(epoch from t) * 1000),
+    'status', r.status, 'round', r.round, 'stage', r.stage, 'ring', r.ring, 'starters', r.starters, 'winner', r.winner_id, 'feed', r.feed,
+    'startsAt', floor(extract(epoch from r.starts_at) * 1000),
+    'players', (select coalesce(jsonb_agg(jsonb_build_object(
+      'id', profile_id, 'name', name, 'hero', hero, 'weapon', weapon, 'seat', seat, 'playing', playing, 'hp', round(hp), 'lives', lives, 'kills', kills, 'place', place,
+      'safe', safe_until is not null and safe_until > t, 'at', floor(extract(epoch from coalesce(ticked_at, seen_at)) * 1000), 's', state) order by seat), '[]'::jsonb)
+      from royale_players where code = p_code));
+end $$;
+-- only the game's own server may call these
+revoke all on function royale_hurt(text, text, text, text, real, timestamptz) from public, anon, authenticated;
+revoke all on function royale_tick(text, text, jsonb, jsonb, int) from public, anon, authenticated;
+grant execute on function royale_hurt(text, text, text, text, real, timestamptz) to service_role;
+grant execute on function royale_tick(text, text, jsonb, jsonb, int) to service_role;

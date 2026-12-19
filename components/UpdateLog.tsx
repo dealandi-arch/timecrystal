@@ -7,12 +7,26 @@ import { CHARACTERS, getCharacterLook, getSpriteCanvas } from './rpg/pixelArt';
 // What's new: pops up once per browser for each update, and can be reopened from the home page.
 // Versions are humble and follow how big an update is: X.Y.Z, where a fix or small change adds to Z (19.5.1 → 19.5.2),
 // a normal update adds to Y (19.5 → 19.6), and only a huge one adds to X (19 → 20).
-export const CURRENT_UPDATE = '19.6.1';
+export const CURRENT_UPDATE = '19.7.0';
 const SEEN_KEY = 'timeCrystalSeenUpdate';
 export const SHOW_UPDATES_EVENT = 'timeCrystal:showUpdates';
 
 const NOTES: { icon: string; title: string; text: string; href?: string; update?: string }[] = [
   // Newest first. Every update gets an entry here (tagged with its version) and a bump of CURRENT_UPDATE above.
+  {
+    update: '19.7.0',
+    icon: '🏟️',
+    title: 'New mode: Crystal Royale',
+    text: 'A battle royale for up to 12 players. Make a room, share its code, and vote for one of six very wide stages: Crystal Colosseum, Neon Rooftops, Sunken Temple, Frost Yard, Sky Foundry and Moonlit Gardens. A tied vote is settled at random, or the host can pick. Choose from five main weapons, dash, and ride launch pads to the high ground. Everyone has three lives, a ring closes in, and the last one standing wins.',
+    href: '/royale',
+  },
+  {
+    update: '19.7.0',
+    icon: '🎬',
+    title: 'You can turn animations off',
+    text: 'In Preferences, or in a level’s Settings, untick Animations for no cinematics, no loading screen and no moving effects. Special attacks then hit straight away.',
+    href: '/settings',
+  },
   {
     update: '19.6.1',
     icon: '🔑',

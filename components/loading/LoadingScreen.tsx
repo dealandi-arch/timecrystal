@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { applyAnimations, loadSettings } from '../rpg/settings';
 
 // The first few seconds on the site: a spinning 3D crystal while everything loads (the page, fonts, the 3D engine and
 // your profile), so nothing half-loaded can go wrong. Shown once per visit (per tab), at least 2 seconds, at most 7.
@@ -21,7 +22,9 @@ export default function LoadingScreen() {
     } catch {
       /* no storage: show it */
     }
-    if (seen) {
+    const animated = loadSettings().animations;
+    applyAnimations(animated);
+    if (seen || !animated) {
       setPhase('gone');
       return;
     }

@@ -39,6 +39,7 @@ const GROUPS: { id: string; icon: string; title: string; items: Item[] }[] = [
     icon: '🎮',
     title: 'More ways to play',
     items: [
+      { href: '/royale', icon: '🏟️', label: 'Crystal Royale', note: 'Battle royale with friends' },
       { href: '/academy', icon: '⛩', label: 'Daisanshinkan Academy', note: 'Classes, grades, houses' },
       { href: '/story', icon: '📖', label: 'Story mode' },
       { href: '/paths', icon: '🗺️', label: 'Paths', note: '6 stories' },

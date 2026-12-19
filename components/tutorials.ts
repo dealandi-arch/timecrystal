@@ -218,6 +218,19 @@ export const GUIDE_GROUPS: GuideGroup[] = [
     blurb: 'Stories, paths and other modes.',
     guides: [
       {
+        id: 'royale',
+        icon: '🏟️',
+        title: 'Crystal Royale',
+        href: '/royale',
+        steps: [
+          'Make a room and give its 5-letter code to your friends, or type in a code to join theirs. Up to 12 players.',
+          'Vote for one of six very wide stages (or let the host pick). A tie is settled at random.',
+          'Pick a main weapon. Your hero is only for looks: everyone is equally strong.',
+          'Everyone has 3 lives. Stay inside the red ring as it closes, and be the last one standing to win.',
+          'On a computer: WASD, mouse, Space to jump and Shift to dash. On a phone: thumbs on the stick and the buttons.',
+        ],
+      },
+      {
         id: 'academy',
         icon: '⛩',
         title: 'Daisanshinkan Academy',

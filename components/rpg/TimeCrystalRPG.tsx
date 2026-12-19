@@ -1100,7 +1100,7 @@ function LevelRunner({ level, save, sound, characterId, theme, appearance, displ
         const weapon = basic ? gearRef.current.normalAttack : gearRef.current.signature;
         p.attackTimer = effectiveStats.attackDurationMs;
         p.attackCooldown = basic ? effectiveStats.attackCooldownMs : weapon.cooldownMs;
-        const special = !basic && !!GRAPHIC_HEROES[charDef.id];
+        const special = !basic && !!GRAPHIC_HEROES[charDef.id] && loadSettings().animations; // (animations off: no cinematic, it just hits)
         const cinematic = special && !dimensionShownRef.current;
         if (cinematic) {
           dimensionShownRef.current = true;

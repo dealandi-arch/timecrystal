@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useProfile } from '../profile/ProfileContext';
+import { loadSettings, persistSettings } from '../rpg/settings';
 import { type PushState, disablePush, enablePush, pushState } from './client';
 
 type Topic = 'chat' | 'challenge' | 'league' | 'notice' | 'other';
@@ -12,6 +13,32 @@ const TOPICS: { id: Topic; icon: string; label: string; blurb: string }[] = [
   { id: 'chat', icon: '💬', label: 'Chat', blurb: 'New chat messages (at most one every 5 minutes).' },
   { id: 'other', icon: '🔔', label: 'Everything else', blurb: 'Rewards, warnings, the Island, trades and more.' },
 ];
+
+// Animations on or off, for everyone (signed in or not), kept in this browser.
+export function AnimationChoice() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => setOn(loadSettings().animations), []);
+  return (
+    <section className="prefs">
+      <h2>🎬 Animations</h2>
+      <label className="settings-row">
+        <input
+          type="checkbox"
+          checked={on ?? true}
+          disabled={on === null}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            persistSettings({ ...loadSettings(), animations: e.target.checked });
+          }}
+        />
+        <span>
+          <strong>Show animations</strong>
+          <small>Special-attack cinematics, the loading screen and moving effects. Turn this off for no animations: attacks just hit straight away.</small>
+        </span>
+      </label>
+    </section>
+  );
+}
 
 // Notifications: turn them on or off in this browser, and choose which kinds you get (on all your devices).
 export default function Preferences() {

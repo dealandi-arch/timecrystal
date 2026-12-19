@@ -29,6 +29,7 @@ import {
 import { buildArena } from './arenaScenery';
 import AttackCutscene from '../rpg/AttackCutscene';
 import { GRAPHIC_HEROES } from '../rpg/spectacle';
+import { loadSettings } from '../rpg/settings';
 import FixedStick from '../FixedStick';
 import { type AbilityStats, abilityOf, fightStatsOf, simulateHp } from './fightHeroes';
 
@@ -374,7 +375,7 @@ export default function FightGame3D({ matchId, side, heroId, opponentName, view,
       // A graphic character's special plays its cinematic (one at a time).
       if (s.ab && ab) {
         const who = mine ? heroId : opp?.hero;
-        if (who && GRAPHIC_HEROES[who]) setCast((c) => c ?? { id: Date.now(), hero: who, damage: ab.damage });
+        if (who && GRAPHIC_HEROES[who] && loadSettings().animations) setCast((c) => c ?? { id: Date.now(), hero: who, damage: ab.damage });
       }
       const color = mine ? ab?.color ?? '#67e8f9' : ab?.color ?? '#fb923c';
       if (kind === 's') {

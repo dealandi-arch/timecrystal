@@ -68,6 +68,17 @@ export default function SettingsPanel({ settings, onChange, onClose }: SettingsP
             <small>Shots, hits, pickups and menu clicks.</small>
           </span>
         </label>
+        <label className="settings-row">
+          <input
+            type="checkbox"
+            checked={settings.animations}
+            onChange={(e) => onChange({ ...settings, animations: e.target.checked })}
+          />
+          <span>
+            <strong>Animations</strong>
+            <small>Special-attack cinematics, the loading screen and moving effects. Turn this off and attacks just hit straight away.</small>
+          </span>
+        </label>
         <button className="ability-btn settings-done" onClick={onClose}>Done</button>
       </div>
     </div>

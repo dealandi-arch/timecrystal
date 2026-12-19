@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Preferences from '../../components/push/Preferences';
+import Preferences, { AnimationChoice } from '../../components/push/Preferences';
 
 export const metadata: Metadata = { title: 'Preferences' };
 
@@ -11,6 +11,7 @@ export default function SettingsPage() {
         ← Back home
       </Link>
       <h1>⚙️ Preferences</h1>
+      <AnimationChoice />
       <Preferences />
     </main>
   );
